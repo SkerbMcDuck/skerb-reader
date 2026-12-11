@@ -17,7 +17,7 @@
 #include "ImageFolderIndex.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "images/Logo120.h"
+#include "images/SkerbLogo256.h"
 
 namespace {
 
@@ -130,9 +130,11 @@ void drawDefaultBootLogo(const GfxRenderer& renderer) {
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSINK), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_BOOTING));
+  // Skerb Reader lockup: the eyeball and stacked "SKERB READER" wordmark are one bitmap.
+  constexpr int kLogoSize = 256;
+  const int logoY = (pageHeight - kLogoSize) / 2 - 20;
+  renderer.drawImage(SkerbLogo256, (pageWidth - kLogoSize) / 2, logoY, kLogoSize, kLogoSize);
+  renderer.drawCenteredText(SMALL_FONT_ID, logoY + kLogoSize + 24, tr(STR_BOOTING));
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer);
   GUI.drawHelpText(renderer, Rect{safe.x, safe.y + safe.height - 30, safe.width, 30}, AppVersion::version());
 }
