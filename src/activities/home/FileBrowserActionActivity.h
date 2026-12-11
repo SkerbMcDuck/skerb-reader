@@ -33,6 +33,9 @@ enum class FileBrowserAction : int {
   ToggleBookStatsTracking = 20,
   UploadFolderProgress = 21,
   SyncProgress = 22,
+  // Skerb Reader shelf actions.
+  ResetProgress = 23,
+  MarkUnread = 24,
 };
 
 class FileBrowserActionActivity final : public Activity {

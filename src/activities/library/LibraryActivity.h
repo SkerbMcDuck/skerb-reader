@@ -9,6 +9,7 @@
 #include <string>
 
 #include "LibraryInputBuffer.h"
+#include "LibraryScope.h"
 #include "RecentBadgeWork.h"
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
@@ -19,7 +20,7 @@
 
 class LibraryActivity final : public Activity {
  public:
-  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, LibraryScope scope = {});
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -62,6 +63,8 @@ class LibraryActivity final : public Activity {
   ButtonNavigator buttonNavigator;
   freeink::ui::ListNav listNav;
   OptionPopup actionPopup;
+  // Skerb Reader shelf filter; inactive for the plain Library.
+  LibraryScope scope;
   library::LibraryIndexFile index{true};  // Reuse one decoded display row across its labels, icon and group.
   Sort sort = Sort::RecentlyRead;
   bool descending = true;
@@ -156,6 +159,7 @@ class LibraryActivity final : public Activity {
   uint16_t dateGroupForRow(int row);
   bool metadataGroupForRow(int row, std::string& out);
   bool hasActiveFilter() const;
+  void applyScopeSort();
   void latchInput();
   void queueInput(LibraryInputBuffer::Type type, int x = -1, int y = -1);
   void handleInput(const LibraryInputBuffer::Event& input);

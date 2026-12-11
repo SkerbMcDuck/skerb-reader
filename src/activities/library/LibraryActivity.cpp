@@ -87,10 +87,11 @@ int headerControlRightInset() {
 }
 }  // namespace
 
-LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, LibraryScope scope)
     : Activity("Library", renderer, mappedInput),
       uiTarget(makeUiTarget(renderer)),
-      app(uiTarget, uiTarget.deviceContext()) {}
+      app(uiTarget, uiTarget.deviceContext()),
+      scope(std::move(scope)) {}
 
 void LibraryActivity::onEnter() {
   {
@@ -121,6 +122,7 @@ void LibraryActivity::onEnter() {
                ? static_cast<Sort>(SETTINGS.librarySortMethod)
                : Sort::RecentlyRead;
     descending = SETTINGS.librarySortDescending != 0;
+    applyScopeSort();
     if (restoreSyncReturn) {
       if (resume.tab <= static_cast<uint8_t>(Sort::Genre)) sort = static_cast<Sort>(resume.tab);
       descending = resume.pane != 0;
@@ -318,6 +320,9 @@ void LibraryActivity::resolveRecents() {
   recentCount = 0;
   const auto& books = RECENT_BOOKS.getBooks();
   const std::string needle = library::fold(query);
+  const std::string scopeFold = scope.kind == LibraryScope::Kind::Author ? library::fold(scope.value) : std::string();
+  std::string series;
+  series.reserve(UINT8_MAX);
   const uint8_t visibleTypes = visibleLibraryFileTypes();
   std::string combined;
   std::string folded;
@@ -377,8 +382,22 @@ const char* LibraryActivity::sortLabel() const {
   return tr(STR_LIBRARY_DATE_ADDED);
 }
 
+// Shelves read from the index, so the recent-history view cannot apply them.
+// One author or series reads best in series order; status shelves keep the
+// saved sort unless it is the history-only Recently Opened view.
+void LibraryActivity::applyScopeSort() {
+  if (!scope.active()) return;
+  if (scope.kind == LibraryScope::Kind::Series || scope.kind == LibraryScope::Kind::Author) {
+    sort = Sort::Series;
+    descending = false;
+  } else if (sort == Sort::RecentlyRead) {
+    sort = Sort::DateAdded;
+    descending = true;
+  }
+}
+
 bool LibraryActivity::hasActiveFilter() const {
-  return !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
+  return scope.active() || !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
          !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
 }
 
@@ -541,7 +560,24 @@ void LibraryActivity::applyFilter() {
     }
     // Only matching books need their completion state read from the SD card.
     if (!needle.empty() && !library::matchesQuery(folded, needle)) continue;
-    if (SETTINGS.libraryHideFinishedBooks) {
+    if (scope.kind == LibraryScope::Kind::Author) {
+      if (!index.readAuthor(record, author)) {
+        LOG_ERR("LIB", "Cannot read Library author");
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (library::fold(author) != scopeFold) continue;
+    } else if (scope.kind == LibraryScope::Kind::Series) {
+      if (!index.readSeries(record, series)) {
+        LOG_ERR("LIB", "Cannot read Library series");
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (series != scope.value) continue;
+    }
+    if (SETTINGS.libraryHideFinishedBooks || scope.needsReadingState()) {
       const uint8_t type = library::fileTypeFor(name);
       cachePath.clear();
       if (type == library::FileEpub) {
@@ -571,7 +607,16 @@ void LibraryActivity::applyFilter() {
         }
         cachePath = Xtc(path, "/.crosspoint").getCachePath();
       }
-      if (!cachePath.empty() && BookReadingStats::load(cachePath).isCompleted) continue;
+      // Skerb Reader shelves: "started" means the reader saved a position.
+      // TXT/Markdown books have no cache path here and count as unread.
+      const bool finished = !cachePath.empty() && BookReadingStats::peekCompleted(cachePath);
+      if (SETTINGS.libraryHideFinishedBooks && finished) continue;
+      if (scope.needsReadingState()) {
+        const bool started = !cachePath.empty() && Storage.exists((cachePath + "/progress.bin").c_str());
+        if (scope.kind == LibraryScope::Kind::Finished && !finished) continue;
+        if (scope.kind == LibraryScope::Kind::Reading && (finished || !started)) continue;
+        if (scope.kind == LibraryScope::Kind::Unread && (finished || started)) continue;
+      }
     }
     filterBits[row / 8] |= static_cast<uint8_t>(1u << (row % 8));
     filteredCount++;
@@ -656,9 +701,17 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
       sort = static_cast<Sort>(method);
       if (!buttonOnly) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
     }
-    SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
-    SETTINGS.librarySortDescending = descending;
-    if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    if (scope.active()) {
+      // A shelf's sort is temporary; keep the plain Library's saved choice.
+      if (sort == Sort::RecentlyRead) {
+        sort = Sort::DateAdded;
+        descending = true;
+      }
+    } else {
+      SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
+      SETTINGS.librarySortDescending = descending;
+      if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    }
     refreshIndexIfNeeded(true);
     resetViewport();
     if (buttonOnly && selected == 0) openSortPicker(0);
@@ -964,7 +1017,9 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       applyFilter();
       resetViewport();
       requestUpdate();
-    } else
+    } else if (scope.active())
+      finish();
+    else
       onGoHome();
     return;
   }
@@ -1587,14 +1642,15 @@ void LibraryActivity::render(RenderLock&&) {
     drawScanScreen(tr(STR_LIBRARY_SCANNING));
     return;
   }
+  const char* headerTitle = scope.active() && !scope.title.empty() ? scope.title.c_str() : tr(STR_LIBRARY);
   for (int pass = 0; pass < 8; ++pass) {
     renderer.clearScreen();
     const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
     if (mappedInput.hasTouchHardware())
-      TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_LIBRARY), false,
+      TouchHeaderBackButton::draw(renderer, uiTarget, header, headerTitle, false,
                                   3 * HEADER_CONTROL_SIZE + 2 * HEADER_CONTROL_GAP + headerControlRightInset() + 10);
     else
-      GUI.drawHeader(renderer, header, tr(STR_LIBRARY));
+      GUI.drawHeader(renderer, header, headerTitle);
     // Only the finally drawn viewport can schedule checks.
     recentBadgeWork.reset();
     renderUiApp(app, uiTarget);
@@ -1607,7 +1663,7 @@ void LibraryActivity::render(RenderLock&&) {
                              : selection < CONTROL_COUNT                        ? tr(STR_SELECT)
                                                                                 : tr(STR_OPEN);
   const auto labels =
-      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() ? tr(STR_HOME) : tr(STR_BACK)), confirmLabel,
+      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() && !scope.active() ? tr(STR_HOME) : tr(STR_BACK)), confirmLabel,
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_DOWN) : tr(STR_MENU));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -1680,7 +1736,8 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
   const bool isRecent = std::any_of(recents.begin(), recents.end(),
                                     [&book](const RecentBook& recent) { return recent.path == book.path; });
   std::vector<FileBrowserActionActivity::MenuItem> items =
-      BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent);
+      BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent,
+                                        /*includeProgressReset=*/true);
   if (BookActions::canSendNearby(book.path)) {
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
   }
@@ -1780,6 +1837,33 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                                 reloadAfterBookAction();
                               });
                    return;
+                 case FileBrowserAction::ResetProgress:
+                 case FileBrowserAction::MarkUnread: {
+                   const bool markUnread =
+                       static_cast<FileBrowserAction>(actionResult->action) == FileBrowserAction::MarkUnread;
+                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
+                                  renderer, mappedInput,
+                                  BookActions::confirmationHeading(markUnread ? StrId::STR_MARK_UNREAD
+                                                                              : StrId::STR_RESET_PROGRESS),
+                                  book.title),
+                              [this, book, markUnread](const ActivityResult& confirmation) {
+                                if (!confirmation.isCancelled) {
+                                  if (!BookActions::resetBookProgress(book.path, markUnread)) {
+                                    LOG_ERR("LIB", "Failed to reset progress for: %s", book.path.c_str());
+                                  } else {
+                                    if (markUnread) {
+                                      RECENT_BOOKS.removeByPath(book.path);
+                                      RECENT_BOOKS.saveToFile();
+                                    }
+                                    BookActions::drawToast(renderer,
+                                                           markUnread ? tr(STR_MARKED_UNREAD) : tr(STR_PROGRESS_RESET));
+                                    delay(1000);
+                                  }
+                                }
+                                reloadAfterBookAction();
+                              });
+                   return;
+                 }
                  case FileBrowserAction::ToggleCompleted: {
                    bool completed = false;
                    if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {

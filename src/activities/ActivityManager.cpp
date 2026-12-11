@@ -45,6 +45,7 @@
 #include "home/HomeActivity.h"
 #include "home/RecentBookProgress.h"
 #include "library/LibraryActivity.h"
+#include "library/ShelvesActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/NearbyBookTransferActivity.h"
 #include "network/NearbyStatsSyncActivity.h"
@@ -1089,6 +1090,15 @@ void ActivityManager::goToLibrary() {
     return;
   }
   replaceActivity(std::move(library));
+}
+
+void ActivityManager::goToShelves() {
+  auto shelves = makeUniqueNoThrow<ShelvesActivity>(renderer, mappedInput);
+  if (!shelves) {
+    LOG_ERR("ACT", "Cannot allocate Shelves activity");
+    return;
+  }
+  replaceActivity(std::move(shelves));
 }
 
 bool ActivityManager::goToPlugins(const bool networkBootReady) {

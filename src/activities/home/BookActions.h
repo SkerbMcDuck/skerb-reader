@@ -14,7 +14,8 @@ class Activity;
 namespace BookActions {
 
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
-                                                                      bool includeRemoveFromRecents);
+                                                                      bool includeRemoveFromRecents,
+                                                                      bool includeProgressReset = false);
 // EPUB: reboot into progress sync for this book. XTC: send its stats in place.
 void syncProgress(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& fullPath,
                   PendingOverlayResume returnResume);
@@ -36,6 +37,10 @@ bool isBookCompleted(const std::string& fullPath);
 bool isBookCompletedForList(const std::string& fullPath);
 bool isBookStatsTrackingEnabled(const std::string& fullPath);
 bool toggleBookStatsTracking(const std::string& fullPath, bool& enabled);
+// Skerb Reader: forget the saved reading position (the book reopens at the
+// start). With clearFinished, also clear the finished mark so the book returns
+// to the Unread shelf.
+bool resetBookProgress(const std::string& fullPath, bool clearFinished);
 bool toggleBookCompleted(const std::string& fullPath, const std::string& displayName, bool& completed);
 void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail = nullptr);
 enum class TouchscreenToggleSource { Button, FrontlightDrawer };

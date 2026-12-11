@@ -174,6 +174,8 @@ class ActivityManager {
   void markReleaseNotesShown() { releaseNotesShown = true; }
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
+  // Skerb Reader: Home's Library entry opens shelves; goToLibrary() stays the plain list.
+  void goToShelves();
   void goToBrowser();
   bool goToPlugins(bool networkBootReady = false);
   bool goToOpdsServer(uint32_t serverIndex, bool networkBootReady = false);

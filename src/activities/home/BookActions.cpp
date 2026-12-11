@@ -57,9 +57,10 @@ std::string bookStatsCachePath(const std::string& path) {
 }  // namespace
 
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
-                                                                      const bool includeRemoveFromRecents) {
+                                                                      const bool includeRemoveFromRecents,
+                                                                      const bool includeProgressReset) {
   std::vector<FileBrowserActionActivity::MenuItem> items;
-  items.reserve(includeRemoveFromRecents ? 10 : 9);
+  items.reserve(includeRemoveFromRecents ? 12 : 11);
   items.push_back({FileBrowserAction::Delete, StrId::STR_DELETE});
   if (hasClearableBookCache(fullPath)) {
     items.push_back({FileBrowserAction::DeleteCache, StrId::STR_DELETE_CACHE});
@@ -84,6 +85,10 @@ std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std:
     }
     items.push_back({FileBrowserAction::ToggleCompleted,
                      isBookCompleted(fullPath) ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
+    if (includeProgressReset) {
+      items.push_back({FileBrowserAction::ResetProgress, StrId::STR_RESET_PROGRESS});
+      items.push_back({FileBrowserAction::MarkUnread, StrId::STR_MARK_UNREAD});
+    }
   }
   if (includeRemoveFromRecents) {
     items.push_back({FileBrowserAction::RemoveFromRecents, StrId::STR_REMOVE_FROM_RECENTS_ACTION});
@@ -287,6 +292,29 @@ bool toggleBookStatsTracking(const std::string& fullPath, bool& enabled) {
   if (BookStatsTracking::setBookEnabled(cachePath, enabled)) return true;
   enabled = BookStatsTracking::isBookEnabled(cachePath);
   return false;
+}
+
+bool resetBookProgress(const std::string& fullPath, const bool clearFinished) {
+  if (!hasReadingStats(fullPath)) return false;
+  const std::string cachePath = bookStatsCachePath(fullPath);
+  if (cachePath.empty()) return false;
+  // Progress files are published with OwnedFileSwap, so remove the backup and
+  // any interrupted stage too; otherwise recover() would restore the position.
+  static constexpr const char* PROGRESS_FILES[] = {"/progress.bin", "/progress.bin.bak", "/progress.bin.tmp",
+                                                   "/progress_percent.bin"};
+  bool ok = true;
+  for (const char* name : PROGRESS_FILES) {
+    const std::string path = cachePath + name;
+    if (Storage.exists(path.c_str()) && !Storage.remove(path.c_str())) {
+      LOG_ERR("BookActions", "Could not remove %s", path.c_str());
+      ok = false;
+    }
+  }
+  if (clearFinished && isBookCompleted(fullPath)) {
+    bool completed = true;
+    if (!toggleBookCompleted(fullPath, "", completed) || completed) ok = false;
+  }
+  return ok;
 }
 
 bool toggleBookCompleted(const std::string& fullPath, const std::string& displayName, bool& completed) {
