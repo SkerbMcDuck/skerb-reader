@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: skerb-build-${{ github.ref }}
@@ -46,3 +46,19 @@ jobs:
           name: skerb-reader-x4-pro
           path: skerb-reader-x4-pro-*.bin
           if-no-files-found: error
+
+      # Publish the build as a prerelease per branch so it can be downloaded
+      # directly (Actions artifacts need a signed-in browser and an unzip).
+      - name: Publish branch build as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_REF_NAME//\//-}"
+          tag="build-${branch}"
+          short=$(git rev-parse --short HEAD)
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" skerb-reader-x4-pro-*.bin \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Skerb Reader ${branch} (${short})" \
+            --notes "X4 Pro build of ${branch} at ${short}. Install with Settings > System > SD Card Firmware Update."
