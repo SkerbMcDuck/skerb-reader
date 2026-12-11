@@ -36,6 +36,7 @@ enum class FileBrowserAction : int {
   // Skerb Reader shelf actions.
   ResetProgress = 23,
   MarkUnread = 24,
+  EditDetails = 25,
 };
 
 class FileBrowserActionActivity final : public Activity {

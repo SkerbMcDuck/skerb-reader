@@ -3,6 +3,7 @@
 #include <FreeInkApp.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <LibraryBuilder.h>
+#include <BookDetailOverrides.h>
 #include <LibraryIndexFile.h>
 
 #include <memory>
@@ -186,4 +187,7 @@ class LibraryActivity final : public Activity {
   void promptDeleteBook(const RecentBook& book);
   void promptRemoveBook(const std::string& path, const std::string& title);
   void showBookActionMenu(size_t bookIndex, bool ignoreInitialConfirmRelease = false);
+  // Skerb Reader: edit title, author, series and number with the keyboard.
+  void editBookDetails(size_t bookIndex);
+  void promptDetailField(int field, std::shared_ptr<library::BookDetailOverride> edit);
 };

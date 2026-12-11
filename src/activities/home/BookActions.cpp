@@ -86,6 +86,7 @@ std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std:
     items.push_back({FileBrowserAction::ToggleCompleted,
                      isBookCompleted(fullPath) ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
     if (includeProgressReset) {
+      items.push_back({FileBrowserAction::EditDetails, StrId::STR_EDIT_DETAILS});
       items.push_back({FileBrowserAction::ResetProgress, StrId::STR_RESET_PROGRESS});
       items.push_back({FileBrowserAction::MarkUnread, StrId::STR_MARK_UNREAD});
     }

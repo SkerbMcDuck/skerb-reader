@@ -1744,7 +1744,7 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
 
   openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
                                                           ignoreInitialConfirmRelease),
-             [this, book](const ActivityResult& result) {
+             [this, book, bookIndex](const ActivityResult& result) {
                confirmLongPressCaptured = false;
                if (result.isCancelled) {
                  return;
@@ -1837,6 +1837,9 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                                 reloadAfterBookAction();
                               });
                    return;
+                 case FileBrowserAction::EditDetails:
+                   editBookDetails(bookIndex);
+                   return;
                  case FileBrowserAction::ResetProgress:
                  case FileBrowserAction::MarkUnread: {
                    const bool markUnread =
@@ -1912,5 +1915,56 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                  case FileBrowserAction::Rename:
                    return;
                }
+             });
+}
+
+// Skerb Reader: four keyboard prompts in a row, pre-filled from the index.
+// Cancelling any prompt abandons the edit without saving.
+void LibraryActivity::editBookDetails(const size_t bookIndex) {
+  library::ClixRecord record{};
+  const uint16_t ordinal = ordinalForRow(static_cast<int>(bookIndex));
+  auto edit = std::make_shared<library::BookDetailOverride>();
+  std::string path;
+  uint32_t position = library::CLIX_UNKNOWN_SERIES_POSITION;
+  if (ordinal == UINT16_MAX || !index.readRecord(ordinal, record) || !index.readPath(record, path) ||
+      !index.readDisplayText(record, edit->title, edit->author) || !index.readSeries(record, edit->series)) {
+    LOG_ERR("LIB", "Cannot read details for row %u", static_cast<unsigned>(bookIndex));
+    return;
+  }
+  if (index.header().formatVersion >= 6) index.readSeriesPosition(record, position);
+  edit->seriesNumber = library::seriesPositionText(position);
+  edit->pathHash = library::clixPathHash(path.data(), path.size());
+  promptDetailField(0, std::move(edit));
+}
+
+void LibraryActivity::promptDetailField(const int field, std::shared_ptr<library::BookDetailOverride> edit) {
+  if (field > 3) {
+    library::BookDetailOverrides overrides;
+    if (!overrides.load()) LOG_ERR("LIB", "Book details file unreadable; starting fresh");
+    overrides.set(*edit);
+    if (overrides.save()) {
+      library::invalidateLibraryIndex();
+      BookActions::drawToast(renderer, tr(STR_DETAILS_SAVED));
+      delay(800);
+    }
+    reloadAfterBookAction();
+    return;
+  }
+  static constexpr StrId titles[] = {StrId::STR_BOOK_TITLE, StrId::STR_BOOK_AUTHOR, StrId::STR_BOOK_SERIES,
+                                     StrId::STR_BOOK_SERIES_NUMBER};
+  std::string* values[] = {&edit->title, &edit->author, &edit->series, &edit->seriesNumber};
+  openDialog(makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, I18N.get(titles[field]), *values[field],
+                                                      library::BookDetailOverrides::MAX_FIELD_BYTES),
+             [this, field, edit](const ActivityResult& result) {
+               if (result.isCancelled) {
+                 reloadAfterBookAction();
+                 return;
+               }
+               const auto* keyboard = std::get_if<KeyboardResult>(&result.data);
+               if (keyboard) {
+                 std::string* targets[] = {&edit->title, &edit->author, &edit->series, &edit->seriesNumber};
+                 *targets[field] = keyboard->text;
+               }
+               promptDetailField(field + 1, edit);
              });
 }
