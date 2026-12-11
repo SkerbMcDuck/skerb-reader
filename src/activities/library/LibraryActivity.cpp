@@ -320,9 +320,6 @@ void LibraryActivity::resolveRecents() {
   recentCount = 0;
   const auto& books = RECENT_BOOKS.getBooks();
   const std::string needle = library::fold(query);
-  const std::string scopeFold = scope.kind == LibraryScope::Kind::Author ? library::fold(scope.value) : std::string();
-  std::string series;
-  series.reserve(UINT8_MAX);
   const uint8_t visibleTypes = visibleLibraryFileTypes();
   std::string combined;
   std::string folded;
@@ -501,6 +498,9 @@ void LibraryActivity::applyFilter() {
     return;
   }
   const std::string needle = library::fold(query);
+  const std::string scopeFold = scope.kind == LibraryScope::Kind::Author ? library::fold(scope.value) : std::string();
+  std::string series;
+  series.reserve(UINT8_MAX);
   const uint8_t visibleTypes = visibleLibraryFileTypes();
   std::unique_ptr<uint32_t[]> folderOffsets;
   uint16_t folderStride = 0;
