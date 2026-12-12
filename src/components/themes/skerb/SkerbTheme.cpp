@@ -21,6 +21,8 @@ constexpr int kShelfCount = 3;
 constexpr int kProgressBarHeight = 10;
 constexpr int kButtonHeight = 46;
 constexpr int kTabHeight = 64;
+constexpr int kGrabBarWidth = 64;
+constexpr int kGrabBarHeight = 6;
 
 // Draws a cover thumbnail into the box, or a placeholder when there is none yet. The thumbnail was generated at
 // the big cover's height, so the small shelf covers are scaled down from the same file.
@@ -66,11 +68,9 @@ void drawMenuTab(const GfxRenderer& renderer) {
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kTabHeight;
   renderer.fillRect(0, top, w, kTabHeight, false);
-  renderer.fillRect(0, top, w, 3, true);
-  renderer.fillRect(w / 2 - 30, top + 12, 60, 6, true);
-  const char* label = "SWIPE UP \xC2\xB7 MENU";
-  const int labelW = renderer.getTextWidth(SKERB_TITLE_FONT_ID, label);
-  renderer.drawText(SKERB_TITLE_FONT_ID, (w - labelW) / 2, top + 24, label, true);
+  // A short grab bar is the only hint; the whole strip stays tappable.
+  renderer.fillRoundedRect(w / 2 - kGrabBarWidth / 2, top + kTabHeight - 22, kGrabBarWidth, kGrabBarHeight,
+                           kGrabBarHeight / 2, Color::Black);
   // Item 0 is the Home "Menu" control in the swipe-up Home interaction.
   TouchRegistry::getInstance().add(Rect{0, top, w, kTabHeight}, 0, TouchRegistry::Item);
 }
