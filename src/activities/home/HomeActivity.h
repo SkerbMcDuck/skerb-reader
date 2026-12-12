@@ -108,6 +108,7 @@ class HomeActivity final : public Activity {
   void onFileBrowserOpen();
   void onMinimalBrowseOpen();
   void onContinueReading();
+  void onSleepScreensOpen();
   void onLibraryOpen();
   void onSettingsOpen();
   void onFileTransferOpen();

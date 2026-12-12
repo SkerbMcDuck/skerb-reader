@@ -243,9 +243,8 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   }
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
-  if (isSkerbTheme()) {
-    items.push({tr(STR_SLEEP_SCREENS), Image, HomeMenuAction::SleepScreens});
-  }
+  // Every theme gets Sleep Screens, so it is never hidden behind the theme choice.
+  items.push({tr(STR_SLEEP_SCREENS), Image, HomeMenuAction::SleepScreens});
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -1486,9 +1485,11 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
+          case HomeMenuAction::SleepScreens:
+            onSleepScreensOpen();
+            break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
-          case HomeMenuAction::SleepScreens:
             break;
         }
       };
@@ -1735,11 +1736,7 @@ void HomeActivity::loop() {
         onSettingsOpen();
         break;
       case HomeMenuAction::SleepScreens:
-        if (auto page = makeUniqueNoThrow<SleepScreensActivity>(renderer, mappedInput)) {
-          activityManager.pushActivity(std::move(page));
-        } else {
-          LOG_ERR("HOME", "OOM: Sleep Screens page");
-        }
+        onSleepScreensOpen();
         break;
     }
   };
@@ -2325,6 +2322,14 @@ void HomeActivity::onContinueReading() {
   const int bookIndex = isCarousel ? getHighlightedBookIndex() : 0;
   if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) {
     onSelectBook(recentBooks[bookIndex].path);
+  }
+}
+
+void HomeActivity::onSleepScreensOpen() {
+  if (auto page = makeUniqueNoThrow<SleepScreensActivity>(renderer, mappedInput)) {
+    activityManager.pushActivity(std::move(page));
+  } else {
+    LOG_ERR("HOME", "OOM: Sleep Screens page");
   }
 }
 
