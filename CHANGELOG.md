@@ -1,5 +1,9 @@
 ## [Unreleased] - Skerb Reader
 
+### Added
+
+- Tapping an EPUB in the Library opens its cover page first: the cover full screen with the title and how far in you are. Choose Continue or Start from first page, swipe left to read, or press Back to return to the list.
+
 ### Changed
 
 - Waking or turning on the reader opens Home instead of jumping back into the book. Home shows the current book's cover large, with its title, chapter, progress bar and a Continue Reading button.

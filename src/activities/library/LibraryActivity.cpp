@@ -25,6 +25,7 @@
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
+#include "activities/library/BookCoverActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -677,6 +678,12 @@ void LibraryActivity::openDialog(std::unique_ptr<Activity>&& child, ActivityResu
 void LibraryActivity::openBook(const int row) {
   RecentBook book;
   if (!readBook(row, book)) return;
+  // Skerb Reader: EPUBs open on their cover page first (Continue / Start from first page); Back returns here.
+  if (FsHelpers::hasEpubExtension(book.path)) {
+    openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, std::move(book)),
+               [](const ActivityResult&) {});
+    return;
+  }
   app.clearTapFlash();
   recentBadgeWork.reset();
   index.close();
