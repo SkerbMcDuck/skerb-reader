@@ -180,6 +180,11 @@ class LibraryActivity final : public Activity {
   void openMenu();
   void refreshLibrary();
   void openSearch();
+  // Skerb Reader: A to Z jump for the letter-grouped sorts.
+  bool letterGrouped() const { return sort == Sort::Title || sort == Sort::AuthorLast || sort == Sort::AuthorFirst; }
+  void openLetterJump();
+  void jumpToLetter(uint32_t letter);
+  uint32_t letterChoice = UINT32_MAX;
   void openSettings();
   void activateControl(int control);
   // Owns the allocation-failure check and render lock for every child result.

@@ -26,6 +26,7 @@
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/library/BookCoverActivity.h"
+#include "activities/library/LetterJumpActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -740,11 +741,13 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
 }
 
 void LibraryActivity::openMenu() {
-  static constexpr StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN};
-  actionPopup.show(StrId::STR_MENU, choices, 3, 0, [this](const int selected) {
+  static constexpr StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
+                                      StrId::STR_LIBRARY_JUMP_TO_LETTER};
+  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 4 : 3, 0, [this](const int selected) {
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
+    if (selected == 3) openLetterJump();
   });
   requestUpdate();
 }
@@ -759,6 +762,37 @@ void LibraryActivity::openSearch() {
         applyFilter();
         resetViewport();
       });
+}
+
+void LibraryActivity::openLetterJump() {
+  letterChoice = UINT32_MAX;
+  openDialog(makeUniqueNoThrow<LetterJumpActivity>(renderer, mappedInput, &letterChoice),
+             [this](const ActivityResult&) {
+               if (letterChoice != UINT32_MAX) jumpToLetter(letterChoice);
+             });
+}
+
+void LibraryActivity::jumpToLetter(const uint32_t letter) {
+  const int count = rowCount();
+  if (count <= 0 || !letterGrouped()) return;
+  // Rows are ordered by their group initial ('#' as 0, then letters), so the first row at or past the letter is
+  // found by binary search: a handful of record reads even for a large library.
+  int lo = 0;
+  int hi = count;
+  while (lo < hi) {
+    const int mid = lo + (hi - lo) / 2;
+    const uint32_t group = groupForRow(mid);
+    const bool before = descending ? group > letter : group < letter;
+    if (before) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const int row = std::min(lo, count - 1);
+  selection = CONTROL_COUNT + row;
+  topIndex = row;
+  requestUpdate();
 }
 
 void LibraryActivity::refreshLibrary() {
@@ -782,7 +816,13 @@ void LibraryActivity::openSettings() {
 
 void LibraryActivity::activateControl(const int control) {
   app.clearTapFlash();
-  if (control == 0) refreshLibrary();
+  if (control == 0) {
+    if (letterGrouped()) {
+      openLetterJump();
+    } else {
+      refreshLibrary();
+    }
+  }
   if (control == 1) openSearch();
   if (control == 2) openSettings();
   if (control == 3) openSortPicker();
@@ -1378,12 +1418,22 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.inputMask = fui::InputTouch;
     action.styles = fui::plainStyles();
     action.styles.selected = screen.theme().button.selected;
-    action.icon = fui::bitmapFromIcon(icon_refresh_cw_32);
+    // The letter sorts swap Refresh (still in the menu) for the A to Z jump.
+    if (letterGrouped()) {
+      action.label = "A-Z";
+      action.text = screen.theme().smallText;
+      action.text.bold = true;
+    } else {
+      action.icon = fui::bitmapFromIcon(icon_refresh_cw_32);
+    }
     action.value = 0;
     action.state = showSelection && selection == 0 ? fui::StateSelected : fui::StateNormal;
-    screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP),
-                            static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
+    // "A-Z" needs more room than an icon; the extra width grows leftwards into the empty header.
+    const int16_t jumpExtra = letterGrouped() ? 20 : 0;
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra),
+                                    static_cast<int16_t>(header.y + header.height - controlSize),
+                                    static_cast<int16_t>(controlSize + jumpExtra), controlSize});
+    action.label = nullptr;
     action.icon = fui::bitmapFromIcon(icon_search_32);
     action.value = 1;
     action.state = showSelection && selection == 1 ? fui::StateSelected : fui::StateNormal;
