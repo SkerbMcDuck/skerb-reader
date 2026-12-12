@@ -1,3 +1,11 @@
+## [Unreleased] - Skerb Reader
+
+### Changed
+
+- Waking or turning on the reader opens Home instead of jumping back into the book. Home shows the current book's cover large, with its title, chapter, progress bar and a Continue Reading button.
+- The default theme is now Skerb (in the old Lyra slot). Its Home drops Browse Files because the Library already lists every book.
+- New defaults: Bitter reading font, hyphenation on, and Library sorted by Title so new books show up right away.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

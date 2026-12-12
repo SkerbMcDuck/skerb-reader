@@ -594,7 +594,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerFrontButtonLeft = FRONT_HW_LEFT;
   uint8_t readerFrontButtonRight = FRONT_HW_RIGHT;
   // Reader font settings
-  uint8_t fontFamily = LEXENDDECA;
+  uint8_t fontFamily = BITTER;  // Skerb Reader default reading font
   // The physical reader size selected by the user. Built-in and SD-card font
   // families resolve this to their closest available file.
   uint8_t readerFontPointSize = 14;
@@ -614,7 +614,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t wifiTransmitPower = 0;
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
-  uint8_t hyphenationEnabled = 0;
+  uint8_t hyphenationEnabled = 1;  // Skerb Reader default: on, pairs with justified text
 
   // Reader screen margins. Legacy single-axis settings initialize both values.
   uint8_t screenMarginVertical = 5;
@@ -672,7 +672,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t showHiddenFiles = 0;
   // Prefer embedded EPUB titles/authors in Library; disable for filename-only scans.
   uint8_t libraryUseMetadata = 1;
-  uint8_t librarySortMethod = 4;
+  uint8_t librarySortMethod = 1;  // Skerb Reader: Title, so new books show up (Recently Opened starts empty)
   uint8_t librarySortDescending = 1;
   uint8_t libraryListExpanded = 1;
   uint8_t libraryShowSeries = 1;

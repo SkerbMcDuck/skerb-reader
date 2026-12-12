@@ -232,9 +232,14 @@ const char* savedItemsLabel(bool hasBookmarks, bool hasClippings) {
   return tr(STR_BOOKMARKS);
 }
 
+bool isSkerbTheme();
+
 void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadingStats, bool hasBookmarks,
                          bool hasClippings) {
-  items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
+  // Skerb Home keeps the menu short: the Library already lists every book.
+  if (!isSkerbTheme()) {
+    items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
+  }
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
 
   if (hasPlugins) {
@@ -322,6 +327,11 @@ bool isMinimalTheme() {
 
 bool isDashboardTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::DASHBOARD;
+}
+
+// Skerb Reader's Home theme occupies the Lyra slot.
+bool isSkerbTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
 }
 
 bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
@@ -855,7 +865,8 @@ void HomeActivity::onEnter() {
   if (isCarouselTheme) {
     loadAllBookStats();
   }
-  updateHighlightedBookContext(false);
+  // Skerb Home shows the current chapter under the title, so read it now (one small cached metadata file).
+  updateHighlightedBookContext(isSkerbTheme());
 
   if (coverGridUi) {
     const int base = static_cast<int>(recentBooks.size());
@@ -1030,7 +1041,7 @@ void HomeActivity::updateHighlightedBookContext(const bool allowChapterTitleRead
   if (idx >= 0) {
     const RecentBook& book = recentBooks[idx];
     const bool isEpub = FsHelpers::hasEpubExtension(book.path);
-    const bool loadChapterTitle = isDashboardTheme();
+    const bool loadChapterTitle = isDashboardTheme() || isSkerbTheme();
     if (useCachedStats) {
       currentBookStats = visibleRecentBookStats(book, cachedBookStats[idx]);
       currentBookProgressPercent = cachedBookProgress[idx];
@@ -2210,7 +2221,8 @@ void HomeActivity::render(RenderLock&&) {
   GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, homeCoverTileHeight}, recentBooks, selectorIndex,
                           coverRendered, coverBufferStored, bufferRestored,
                           std::bind(&HomeActivity::storeCoverBuffer, this),
-                          hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent);
+                          hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent,
+                          nullptr, currentBookChapterTitle.c_str());
 
   const int menuStartY = homeTop + homeCoverTileHeight + metrics.homeMenuTopOffset;
   const int menuEndY = safe.y + safe.height;

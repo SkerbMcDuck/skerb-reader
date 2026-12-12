@@ -26,6 +26,7 @@
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -112,8 +113,13 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<BaseTheme>();
       currentMetrics = &BaseMetrics::values;
       break;
-    case CrossPointSettings::UI_THEME::COVER_GRID:
     case CrossPointSettings::UI_THEME::LYRA:
+      // Skerb Reader replaces the Lyra slot (the default theme) with its own Home layout.
+      LOG_DBG("UI", "Using Skerb theme");
+      currentTheme = std::make_unique<SkerbTheme>();
+      currentMetrics = &SkerbMetrics::values;
+      break;
+    case CrossPointSettings::UI_THEME::COVER_GRID:
       LOG_DBG("UI", "Using Lyra theme");
       currentTheme = std::make_unique<LyraTheme>();
       currentMetrics = &LyraMetrics::values;
