@@ -4,8 +4,7 @@
 
 - Tapping an EPUB in the Library opens its cover page first: the cover full screen with the title and how far in you are. Choose Continue or Start from first page, swipe left to read, or press Back to return to the list.
 - A-Z in the Library header (or Jump to letter in the menu) opens a letter grid. Tap a letter to jump straight to it when sorted by title or author.
-- Sleep Screens on Home: see every sleep image as a thumbnail grid, turn each one on or off without deleting it (off images move to `sleep/off`), move images earlier or later, delete them, and pick Random or In order. Shuffle mixes the order. `+ Add` opens the file browser, and any BMP there has an Add to Sleep Screens option that copies it into the sleep folder.
-- Make Sleep Screen on a clipping (hold it in the Clippings list) turns the quote, book title and author into a sleep screen: plain text on a white card over a random psychedelic black-and-white pattern, with a small SKERB badge. New look rolls another pattern. The picture is saved into the sleep folder and joins the rotation.
+- Make Sleep Screen on a clipping (hold it in the Clippings list) turns the quote, book title and author into a sleep screen: plain text on a white card over a random psychedelic black-and-white pattern, with a small SKERB badge. New look rolls another pattern. The picture is saved into the sleep folder.
 
 ### Changed
 
@@ -15,7 +14,7 @@
 - Library title sort skips a leading The, A or An, so The Hobbit files under H. The Library index rebuilds once to apply it.
 - Skerb look: screen headings use the Bungee font, and the Home and cover-page buttons have pixel-step corners.
 - Back goes one step: a book opened from the Library returns to the Library list, and a book opened from Home returns Home. Holding Back now goes Home by default (it opened the file browser before).
-- Screenshots are saved straight into the sleep folder, so anything on screen can become a sleep screen. Turn one off in Sleep Screens to keep it out of the rotation.
+- Screenshots are saved straight into the sleep folder, so anything on screen can become a sleep screen.
 - Waking or turning on the reader opens Home instead of jumping back into the book. Home shows the current book's cover large, with its title, chapter, progress bar and a Continue Reading button.
 - The default theme is now Skerb (in the old Lyra slot). Its Home drops Browse Files because the Library already lists every book.
 - New defaults: Bitter reading font, hyphenation on, and Library sorted by Title so new books show up right away.

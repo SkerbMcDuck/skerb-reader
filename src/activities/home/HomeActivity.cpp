@@ -35,7 +35,6 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
-#include "activities/settings/SleepScreensActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -63,7 +62,6 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   Settings,
-  SleepScreens,
 };
 
 struct HomeMenuEntry {
@@ -243,8 +241,6 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   }
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
-  // Every theme gets Sleep Screens, so it is never hidden behind the theme choice.
-  items.push({tr(STR_SLEEP_SCREENS), Image, HomeMenuAction::SleepScreens});
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -1502,9 +1498,6 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
-          case HomeMenuAction::SleepScreens:
-            onSleepScreensOpen();
-            break;
           case HomeMenuAction::Settings:
             onSettingsOpen();
             break;
@@ -1776,9 +1769,6 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
-        break;
-      case HomeMenuAction::SleepScreens:
-        onSleepScreensOpen();
         break;
     }
   };
@@ -2423,14 +2413,6 @@ void HomeActivity::onContinueReading() {
   const int bookIndex = isCarousel ? getHighlightedBookIndex() : 0;
   if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) {
     onSelectBook(recentBooks[bookIndex].path);
-  }
-}
-
-void HomeActivity::onSleepScreensOpen() {
-  if (auto page = makeUniqueNoThrow<SleepScreensActivity>(renderer, mappedInput)) {
-    activityManager.pushActivity(std::move(page));
-  } else {
-    LOG_ERR("HOME", "OOM: Sleep Screens page");
   }
 }
 
