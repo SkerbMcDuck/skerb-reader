@@ -3784,6 +3784,11 @@ void EpubReaderActivity::loop() {
       if (!restoreSavedPosition(depth)) deferredFootnoteBackDepth = depth;
       return;
     }
+    // One step back: a book opened from the Library returns to the list; otherwise Home.
+    if (activityManager.takeReturnToLibraryOnBack()) {
+      activityManager.goToLibrary();
+      return;
+    }
     onGoHome();
     return;
   }

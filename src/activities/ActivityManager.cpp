@@ -1215,6 +1215,7 @@ void ActivityManager::goToFullScreenMessage(StrId title, StrId message) {
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::RefreshMode initialRefreshMode) {
   std::string initialBookPath;
+  returnToLibraryOnBack = false;
   if (returningHomeThroughSettings) {
     initialBookPath = std::move(preferredHomeBookPath);
   }

@@ -165,6 +165,7 @@ void BookCoverActivity::open(const Choice choice) {
   if (choice == Choice::StartOver && hasProgress && !BookActions::resetBookProgress(book.path, false)) {
     LOG_ERR("COVER", "Could not reset progress for %s", book.path.c_str());
   }
+  activityManager.setReturnToLibraryOnBack(true);
   activityManager.goToReader(book.path);
 }
 

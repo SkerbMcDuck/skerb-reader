@@ -700,7 +700,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Long-press Confirm (menu button) quick action in reader (0 = off)
   uint8_t longPressMenuAction = LONG_MENU_OFF;
   // Long-press Back quick action in reader (defaults to the historical file browser shortcut)
-  uint8_t longPressBackAction = LONG_MENU_FILE_BROWSER;
+  uint8_t longPressBackAction = LONG_MENU_BACK_HOME;
   // Five reusable reader commands and their single owning shortcut. Keep these
   // adjacent so old settings files simply retain their default-initialized tail.
   uint8_t quickActionSlots[5] = {IGNORE, IGNORE, IGNORE, IGNORE, IGNORE};
