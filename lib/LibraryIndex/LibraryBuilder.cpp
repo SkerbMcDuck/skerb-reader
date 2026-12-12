@@ -743,7 +743,7 @@ bool findPrior(WalkState& st, const uint64_t pathHash, uint32_t& position, uint1
 
   // An absent author is a fact, not a gap to fill: the row joins the Unknown
   // group rather than borrowing a name from its surroundings.
-  const std::string folded = reuseSortKeys ? std::string() : fold(title);
+  const std::string folded = reuseSortKeys ? std::string() : titleSortFold(title);
   const std::string key = reuseSortKeys ? std::string() : authorKey(author);
 
   entry.record.fileSize = fileSize;
