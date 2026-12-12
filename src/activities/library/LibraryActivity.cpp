@@ -395,8 +395,8 @@ void LibraryActivity::applyScopeSort() {
 }
 
 bool LibraryActivity::hasActiveFilter() const {
-  return scope.active() || !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
-         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
+  return scope.active() || !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc ||
+         !SETTINGS.libraryShowTxt || !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
 }
 
 int LibraryActivity::rowCount() const {
@@ -1670,8 +1670,8 @@ void LibraryActivity::render(RenderLock&&) {
                              : selection < CONTROL_COUNT                        ? tr(STR_SELECT)
                                                                                 : tr(STR_OPEN);
   const auto labels =
-      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() && !scope.active() ? tr(STR_HOME) : tr(STR_BACK)), confirmLabel,
-                            mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
+      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() && !scope.active() ? tr(STR_HOME) : tr(STR_BACK)),
+                            confirmLabel, mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_DOWN) : tr(STR_MENU));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   char footer[32];
@@ -1749,180 +1749,180 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
   }
 
-  openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
-                                                          ignoreInitialConfirmRelease),
-             [this, book, bookIndex](const ActivityResult& result) {
-               confirmLongPressCaptured = false;
-               if (result.isCancelled) {
-                 return;
-               }
+  openDialog(
+      makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
+                                                   ignoreInitialConfirmRelease),
+      [this, book, bookIndex](const ActivityResult& result) {
+        confirmLongPressCaptured = false;
+        if (result.isCancelled) {
+          return;
+        }
 
-               const auto* actionResult = std::get_if<FileBrowserActionResult>(&result.data);
-               if (!actionResult) {
-                 LOG_ERR("LIB", "Book action result missing");
-                 return;
-               }
+        const auto* actionResult = std::get_if<FileBrowserActionResult>(&result.data);
+        if (!actionResult) {
+          LOG_ERR("LIB", "Book action result missing");
+          return;
+        }
 
-               switch (static_cast<FileBrowserAction>(actionResult->action)) {
-                 case FileBrowserAction::ToggleBookStatsTracking: {
-                   bool enabled = false;
-                   if (!BookActions::toggleBookStatsTracking(book.path, enabled)) {
-                     const std::string error = std::string(tr(STR_TRACK_READING_STATS)) + " " + tr(STR_FAILED_LOWER);
-                     BookActions::drawToast(renderer, error.c_str());
-                   } else {
-                     BookActions::drawToast(renderer, tr(STR_TRACK_READING_STATS),
-                                            enabled ? tr(STR_ENABLED) : tr(STR_DISABLED));
-                   }
-                   delay(1000);
-                   reloadAfterBookAction();
-                   return;
-                 }
-                 case FileBrowserAction::SyncProgress: {
-                   PendingOverlayResume resume;
-                   resume.origin = PendingOverlayOrigin::Library;
-                   resume.tab = static_cast<uint8_t>(sort);
-                   resume.pane = descending;
-                   resume.selectedIndex = selection;
-                   resume.scrollPosition = topIndex;
-                   resume.libraryQuery = query;
-                   BookActions::syncProgress(renderer, mappedInput, book.path, std::move(resume));
-                   requestUpdate();
-                   return;
-                 }
-                 case FileBrowserAction::ReadingStats:
-                   openDialog(BookActions::createReadingStatsActivity(renderer, mappedInput, book.path, book.title),
-                              [this](const ActivityResult&) { requestUpdate(); });
-                   return;
-                 case FileBrowserAction::Delete:
-                   promptDeleteBook(book);
-                   return;
-                 case FileBrowserAction::DeleteCache:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_CACHE),
-                                  book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::clearBookCache(book.path)) {
-                                    LOG_ERR("LIB", "Failed to clear book cache for: %s", book.path.c_str());
-                                  } else {
-                                    pendingCacheDeletedFeedback = true;
-                                    cacheDeletedFeedbackShowTime = millis();
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::DeleteStats:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_BOOK_STATS),
-                                  book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::deleteBookStats(book.path)) {
-                                    LOG_ERR("LIB", "Failed to delete book stats for: %s", book.path.c_str());
-                                  } else {
-                                    BookActions::drawToast(renderer, tr(STR_BOOK_STATS_DELETED));
-                                    delay(1000);
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::ResetReaderSettings:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput,
-                                  BookActions::confirmationHeading(StrId::STR_RESET_BOOK_READER_SETTINGS), book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::resetBookReaderSettings(book.path)) {
-                                    LOG_ERR("LIB", "Failed to reset reader settings for: %s", book.path.c_str());
-                                  } else {
-                                    BookActions::drawToast(renderer, tr(STR_BOOK_READER_SETTINGS_RESET));
-                                    delay(1000);
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::EditDetails:
-                   editBookDetails(bookIndex);
-                   return;
-                 case FileBrowserAction::ResetProgress:
-                 case FileBrowserAction::MarkUnread: {
-                   const bool markUnread =
-                       static_cast<FileBrowserAction>(actionResult->action) == FileBrowserAction::MarkUnread;
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput,
-                                  BookActions::confirmationHeading(markUnread ? StrId::STR_MARK_UNREAD
-                                                                              : StrId::STR_RESET_PROGRESS),
-                                  book.title),
-                              [this, book, markUnread](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::resetBookProgress(book.path, markUnread)) {
-                                    LOG_ERR("LIB", "Failed to reset progress for: %s", book.path.c_str());
-                                  } else {
-                                    if (markUnread) {
-                                      RECENT_BOOKS.removeByPath(book.path);
-                                      RECENT_BOOKS.saveToFile();
-                                    }
-                                    BookActions::drawToast(renderer,
-                                                           markUnread ? tr(STR_MARKED_UNREAD) : tr(STR_PROGRESS_RESET));
-                                    delay(1000);
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 }
-                 case FileBrowserAction::ToggleCompleted: {
-                   bool completed = false;
-                   if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
-                     BookActions::drawToast(renderer, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
-                     delay(1000);
-                   }
-                   reloadAfterBookAction();
-                   return;
-                 }
-                 case FileBrowserAction::EpubRenderMode: {
-                   const uint8_t currentIndex =
-                       BookActions::epubRenderModeDisplayIndex(EpubReaderActivity::loadBookRenderMode(book.path));
-                   openDialog(makeUniqueNoThrow<OptionSelectionActivity>(
-                                  renderer, mappedInput, "LibraryEpubRenderModeSelect", StrId::STR_EPUB_RENDER_MODE,
-                                  BookActions::epubRenderModeOptions(), currentIndex),
-                              [this, book](const ActivityResult& selectionResult) {
-                                if (!selectionResult.isCancelled) {
-                                  const auto* selection = std::get_if<OptionSelectionResult>(&selectionResult.data);
-                                  if (selection != nullptr &&
-                                      !EpubReaderActivity::saveBookRenderMode(
-                                          book.path, BookActions::epubRenderModeForDisplayIndex(selection->index))) {
-                                    LOG_ERR("LIB", "Failed to save render mode for: %s", book.path.c_str());
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 }
-                 case FileBrowserAction::RemoveFromRecents:
-                   promptRemoveBook(book.path, book.title);
-                   return;
-                 case FileBrowserAction::SendNearby:
-                   activityManager.goToNearbyBookSend(book.path, false);
-                   return;
-                 case FileBrowserAction::PinFavorite:
-                 case FileBrowserAction::UnpinFavorite:
-                 case FileBrowserAction::PinBootFavorite:
-                 case FileBrowserAction::UnpinBootFavorite:
-                 case FileBrowserAction::UploadFolderProgress:
-                 case FileBrowserAction::SetSleepFolder:
-                 case FileBrowserAction::ClearSleepFolder:
-                 case FileBrowserAction::ViewBookmarks:
-                 case FileBrowserAction::ViewClippings:
-                 case FileBrowserAction::DeleteBookmarks:
-                 case FileBrowserAction::DeleteClippings:
-                 case FileBrowserAction::Rename:
-                   return;
-               }
-             });
+        switch (static_cast<FileBrowserAction>(actionResult->action)) {
+          case FileBrowserAction::ToggleBookStatsTracking: {
+            bool enabled = false;
+            if (!BookActions::toggleBookStatsTracking(book.path, enabled)) {
+              const std::string error = std::string(tr(STR_TRACK_READING_STATS)) + " " + tr(STR_FAILED_LOWER);
+              BookActions::drawToast(renderer, error.c_str());
+            } else {
+              BookActions::drawToast(renderer, tr(STR_TRACK_READING_STATS),
+                                     enabled ? tr(STR_ENABLED) : tr(STR_DISABLED));
+            }
+            delay(1000);
+            reloadAfterBookAction();
+            return;
+          }
+          case FileBrowserAction::SyncProgress: {
+            PendingOverlayResume resume;
+            resume.origin = PendingOverlayOrigin::Library;
+            resume.tab = static_cast<uint8_t>(sort);
+            resume.pane = descending;
+            resume.selectedIndex = selection;
+            resume.scrollPosition = topIndex;
+            resume.libraryQuery = query;
+            BookActions::syncProgress(renderer, mappedInput, book.path, std::move(resume));
+            requestUpdate();
+            return;
+          }
+          case FileBrowserAction::ReadingStats:
+            openDialog(BookActions::createReadingStatsActivity(renderer, mappedInput, book.path, book.title),
+                       [this](const ActivityResult&) { requestUpdate(); });
+            return;
+          case FileBrowserAction::Delete:
+            promptDeleteBook(book);
+            return;
+          case FileBrowserAction::DeleteCache:
+            openDialog(
+                makeUniqueNoThrow<ConfirmationActivity>(
+                    renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_CACHE), book.title),
+                [this, book](const ActivityResult& confirmation) {
+                  if (!confirmation.isCancelled) {
+                    if (!BookActions::clearBookCache(book.path)) {
+                      LOG_ERR("LIB", "Failed to clear book cache for: %s", book.path.c_str());
+                    } else {
+                      pendingCacheDeletedFeedback = true;
+                      cacheDeletedFeedbackShowTime = millis();
+                    }
+                  }
+                  reloadAfterBookAction();
+                });
+            return;
+          case FileBrowserAction::DeleteStats:
+            openDialog(
+                makeUniqueNoThrow<ConfirmationActivity>(
+                    renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_BOOK_STATS), book.title),
+                [this, book](const ActivityResult& confirmation) {
+                  if (!confirmation.isCancelled) {
+                    if (!BookActions::deleteBookStats(book.path)) {
+                      LOG_ERR("LIB", "Failed to delete book stats for: %s", book.path.c_str());
+                    } else {
+                      BookActions::drawToast(renderer, tr(STR_BOOK_STATS_DELETED));
+                      delay(1000);
+                    }
+                  }
+                  reloadAfterBookAction();
+                });
+            return;
+          case FileBrowserAction::ResetReaderSettings:
+            openDialog(makeUniqueNoThrow<ConfirmationActivity>(
+                           renderer, mappedInput,
+                           BookActions::confirmationHeading(StrId::STR_RESET_BOOK_READER_SETTINGS), book.title),
+                       [this, book](const ActivityResult& confirmation) {
+                         if (!confirmation.isCancelled) {
+                           if (!BookActions::resetBookReaderSettings(book.path)) {
+                             LOG_ERR("LIB", "Failed to reset reader settings for: %s", book.path.c_str());
+                           } else {
+                             BookActions::drawToast(renderer, tr(STR_BOOK_READER_SETTINGS_RESET));
+                             delay(1000);
+                           }
+                         }
+                         reloadAfterBookAction();
+                       });
+            return;
+          case FileBrowserAction::EditDetails:
+            editBookDetails(bookIndex);
+            return;
+          case FileBrowserAction::ResetProgress:
+          case FileBrowserAction::MarkUnread: {
+            const bool markUnread =
+                static_cast<FileBrowserAction>(actionResult->action) == FileBrowserAction::MarkUnread;
+            openDialog(
+                makeUniqueNoThrow<ConfirmationActivity>(
+                    renderer, mappedInput,
+                    BookActions::confirmationHeading(markUnread ? StrId::STR_MARK_UNREAD : StrId::STR_RESET_PROGRESS),
+                    book.title),
+                [this, book, markUnread](const ActivityResult& confirmation) {
+                  if (!confirmation.isCancelled) {
+                    if (!BookActions::resetBookProgress(book.path, markUnread)) {
+                      LOG_ERR("LIB", "Failed to reset progress for: %s", book.path.c_str());
+                    } else {
+                      if (markUnread) {
+                        RECENT_BOOKS.removeByPath(book.path);
+                        RECENT_BOOKS.saveToFile();
+                      }
+                      BookActions::drawToast(renderer, markUnread ? tr(STR_MARKED_UNREAD) : tr(STR_PROGRESS_RESET));
+                      delay(1000);
+                    }
+                  }
+                  reloadAfterBookAction();
+                });
+            return;
+          }
+          case FileBrowserAction::ToggleCompleted: {
+            bool completed = false;
+            if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
+              BookActions::drawToast(renderer, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
+              delay(1000);
+            }
+            reloadAfterBookAction();
+            return;
+          }
+          case FileBrowserAction::EpubRenderMode: {
+            const uint8_t currentIndex =
+                BookActions::epubRenderModeDisplayIndex(EpubReaderActivity::loadBookRenderMode(book.path));
+            openDialog(makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "LibraryEpubRenderModeSelect",
+                                                                  StrId::STR_EPUB_RENDER_MODE,
+                                                                  BookActions::epubRenderModeOptions(), currentIndex),
+                       [this, book](const ActivityResult& selectionResult) {
+                         if (!selectionResult.isCancelled) {
+                           const auto* selection = std::get_if<OptionSelectionResult>(&selectionResult.data);
+                           if (selection != nullptr &&
+                               !EpubReaderActivity::saveBookRenderMode(
+                                   book.path, BookActions::epubRenderModeForDisplayIndex(selection->index))) {
+                             LOG_ERR("LIB", "Failed to save render mode for: %s", book.path.c_str());
+                           }
+                         }
+                         reloadAfterBookAction();
+                       });
+            return;
+          }
+          case FileBrowserAction::RemoveFromRecents:
+            promptRemoveBook(book.path, book.title);
+            return;
+          case FileBrowserAction::SendNearby:
+            activityManager.goToNearbyBookSend(book.path, false);
+            return;
+          case FileBrowserAction::PinFavorite:
+          case FileBrowserAction::UnpinFavorite:
+          case FileBrowserAction::PinBootFavorite:
+          case FileBrowserAction::UnpinBootFavorite:
+          case FileBrowserAction::UploadFolderProgress:
+          case FileBrowserAction::SetSleepFolder:
+          case FileBrowserAction::ClearSleepFolder:
+          case FileBrowserAction::ViewBookmarks:
+          case FileBrowserAction::ViewClippings:
+          case FileBrowserAction::DeleteBookmarks:
+          case FileBrowserAction::DeleteClippings:
+          case FileBrowserAction::Rename:
+            return;
+        }
+      });
 }
 
 // Skerb Reader: four keyboard prompts in a row, pre-filled from the index.

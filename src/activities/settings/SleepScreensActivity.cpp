@@ -210,7 +210,8 @@ void SleepScreensActivity::drawThumb(const int index, const int x, const int y, 
       Bitmap bitmap(file);
       if (bitmap.parseHeaders() == BmpReaderError::Ok) {
         // Fit inside the tile, centered; sleep images are usually screen-shaped so this fills it.
-        const float scale = std::min(static_cast<float>(w) / bitmap.getWidth(), static_cast<float>(h) / bitmap.getHeight());
+        const float scale =
+            std::min(static_cast<float>(w) / bitmap.getWidth(), static_cast<float>(h) / bitmap.getHeight());
         const int dw = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
         const int dh = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
         renderer.drawBitmap(bitmap, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
@@ -248,8 +249,8 @@ void SleepScreensActivity::render(RenderLock&&) {
   if (actionPopup.processRender(renderer, mappedInput)) return;
   renderer.clearScreen();
 
-  int onCount = 0;
-  for (const auto& e : entries) onCount += e.on ? 1 : 0;
+  const int onCount =
+      static_cast<int>(std::count_if(entries.begin(), entries.end(), [](const SleepQueue::Entry& e) { return e.on; }));
   char subtitle[40];
   snprintf(subtitle, sizeof(subtitle), tr(STR_SLEEP_ON_COUNT_FORMAT), onCount, static_cast<int>(entries.size()));
   const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
@@ -268,7 +269,8 @@ void SleepScreensActivity::render(RenderLock&&) {
   drawButton(renderer, l.addX, l.controlsY, l.addW, l.controlsH, tr(STR_SLEEP_ADD), false);
 
   if (entries.empty()) {
-    const auto lines = renderer.wrappedText(UI_10_FONT_ID, tr(STR_SLEEP_EMPTY), renderer.getScreenWidth() - 2 * kSide, 4);
+    const auto lines =
+        renderer.wrappedText(UI_10_FONT_ID, tr(STR_SLEEP_EMPTY), renderer.getScreenWidth() - 2 * kSide, 4);
     int y = l.gridY + 40;
     for (const auto& line : lines) {
       renderer.drawText(UI_10_FONT_ID, kSide, y, line.c_str(), true);
@@ -293,7 +295,8 @@ void SleepScreensActivity::render(RenderLock&&) {
       } else {
         snprintf(label, sizeof(label), "-");
       }
-      renderer.drawText(SMALL_FONT_ID, x + 6, y + l.thumbH + (kLabelH - renderer.getLineHeight(SMALL_FONT_ID)) / 2, label, true);
+      renderer.drawText(SMALL_FONT_ID, x + 6, y + l.thumbH + (kLabelH - renderer.getLineHeight(SMALL_FONT_ID)) / 2,
+                        label, true);
     }
     // Selected image name and state.
     const auto& entry = entries[selected];
@@ -301,16 +304,16 @@ void SleepScreensActivity::render(RenderLock&&) {
     const char* state = entry.on ? tr(STR_SLEEP_STATE_ON) : tr(STR_SLEEP_STATE_OFF);
     const int stateW = renderer.getTextWidth(UI_10_FONT_ID, state, EpdFontFamily::BOLD);
     const int textY = l.barY + (kBarH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-    const auto name = renderer.truncatedText(UI_10_FONT_ID, entry.name.c_str(),
-                                             renderer.getScreenWidth() - 2 * kSide - stateW - 36);
+    const auto name =
+        renderer.truncatedText(UI_10_FONT_ID, entry.name.c_str(), renderer.getScreenWidth() - 2 * kSide - stateW - 36);
     renderer.drawText(UI_10_FONT_ID, l.sideX + 10, textY, name.c_str(), true);
     renderer.drawText(UI_10_FONT_ID, renderer.getScreenWidth() - kSide - 10 - stateW, textY, state, true,
                       EpdFontFamily::BOLD);
   }
 
-  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)),
-                                            entries.empty() ? "" : tr(STR_SLEEP_TOGGLE), tr(STR_DIR_LEFT),
-                                            tr(STR_DIR_RIGHT));
+  const auto labels =
+      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), entries.empty() ? "" : tr(STR_SLEEP_TOGGLE),
+                            tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   renderer.displayBuffer();
 }

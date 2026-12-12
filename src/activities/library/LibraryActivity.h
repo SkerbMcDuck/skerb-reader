@@ -1,9 +1,9 @@
 #pragma once
 
+#include <BookDetailOverrides.h>
 #include <FreeInkApp.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <LibraryBuilder.h>
-#include <BookDetailOverrides.h>
 #include <LibraryIndexFile.h>
 
 #include <memory>

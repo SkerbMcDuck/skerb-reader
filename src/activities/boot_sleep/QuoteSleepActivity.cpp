@@ -234,8 +234,8 @@ void QuoteSleepActivity::loop() {
     finish();
     return;
   }
-  if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasTapInRect(0, 0, renderer.getScreenWidth(),
-                                                                           renderer.getScreenHeight() - 60)) {
+  if (mappedInput.wasReleased(Button::Confirm) ||
+      mappedInput.wasTapInRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight() - 60)) {
     seed = seed * 1664525u + 1013904223u;
     needsSave = true;
     requestUpdate();

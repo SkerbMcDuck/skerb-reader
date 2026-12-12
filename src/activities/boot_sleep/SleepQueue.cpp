@@ -320,7 +320,8 @@ bool nextInOrder(const bool allowPng, std::string& path) {
   for (const auto& entry : entries) {
     if (!entry.on) continue;
     // PNGs only draw in Page Overlay mode; they keep their place in the order but are skipped here.
-    if (allowPng || FsHelpers::hasBmpExtension(entry.name)) usable.push_back(static_cast<uint16_t>(updated.order.size()));
+    if (allowPng || FsHelpers::hasBmpExtension(entry.name))
+      usable.push_back(static_cast<uint16_t>(updated.order.size()));
     updated.order.push_back(entry.name);
   }
   if (usable.empty()) return false;
