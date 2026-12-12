@@ -15,6 +15,7 @@
 #include "Epub/converters/PngToFramebufferConverter.h"
 #include "ImageViewerGrayscale.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
+#include "activities/boot_sleep/SleepQueue.h"
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -387,6 +388,9 @@ void BmpViewerActivity::showContextMenu() {
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
   }
 
+  // Skerb Reader: add this image to the sleep folder's rotation.
+  items.insert(items.begin(), {FileBrowserAction::AddToSleepScreens, StrId::STR_ADD_TO_SLEEP_SCREENS});
+
   const bool isPinned = APP_STATE.favoriteSleepImagePath == filePath;
   items.push_back({isPinned ? FileBrowserAction::UnpinFavorite : FileBrowserAction::PinFavorite,
                    isPinned ? StrId::STR_UNPIN_AS_FAVORITE : StrId::STR_PIN_AS_FAVORITE});
@@ -425,6 +429,19 @@ void BmpViewerActivity::showContextMenu() {
                              case FileBrowserAction::UnpinBootFavorite:
                                unpinBootFavorite();
                                return;
+                             case FileBrowserAction::AddToSleepScreens: {
+                               std::string added;
+                               const bool ok = SleepQueue::addCopy(filePath, added);
+                               {
+                                 RenderLock lock(*this);
+                                 BookActions::drawToast(
+                                     renderer, ok ? tr(STR_ADDED_TO_SLEEP_SCREENS) : tr(STR_ERROR_GENERAL_FAILURE),
+                                     ok ? added.c_str() : nullptr);
+                               }
+                               delay(1000);
+                               requestImageRedraw();
+                               return;
+                             }
                              case FileBrowserAction::DeleteCache:
                              case FileBrowserAction::ReadingStats:
                              case FileBrowserAction::ToggleBookStatsTracking:

@@ -23,6 +23,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "FileBrowserActionActivity.h"
+#include "activities/boot_sleep/SleepQueue.h"
 #include "FilenameFontSystem.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
@@ -644,6 +645,7 @@ void FileBrowserActivity::showDirectoryActionMenu(const std::string& entry, bool
                              case FileBrowserAction::ResetReaderSettings:
                              case FileBrowserAction::SendNearby:
                              case FileBrowserAction::Rename:
+                             case FileBrowserAction::AddToSleepScreens:
                                return;
                            }
                          });
@@ -778,6 +780,11 @@ void FileBrowserActivity::showFileActionMenu(const std::string& entry, bool igno
          isPinnedBootFavorite(fullPath) ? StrId::STR_CLEAR_BOOT_SCREEN : StrId::STR_SET_AS_BOOT_SCREEN});
   }
 
+  // Skerb Reader: copy any image (screenshots, downloads) into the sleep folder's rotation.
+  if (canPinFavorite) {
+    items.insert(items.begin(), {FileBrowserAction::AddToSleepScreens, StrId::STR_ADD_TO_SLEEP_SCREENS});
+  }
+
   startActivityForResult(
       std::make_unique<FileBrowserActionActivity>(renderer, mappedInput, getFileName(entry), std::move(items),
                                                   ignoreInitialConfirmRelease),
@@ -846,6 +853,18 @@ void FileBrowserActivity::showFileActionMenu(const std::string& entry, bool igno
                                      requestUpdate();
                                    });
             return;
+          case FileBrowserAction::AddToSleepScreens: {
+            std::string added;
+            const bool ok = SleepQueue::addCopy(fullPath, added);
+            {
+              RenderLock lock(*this);
+              BookActions::drawToast(renderer, ok ? tr(STR_ADDED_TO_SLEEP_SCREENS) : tr(STR_ERROR_GENERAL_FAILURE),
+                                     ok ? added.c_str() : nullptr);
+            }
+            delay(1000);
+            requestUpdate();
+            return;
+          }
           case FileBrowserAction::DeleteStats:
             startActivityForResult(
                 std::make_unique<ConfirmationActivity>(renderer, mappedInput,

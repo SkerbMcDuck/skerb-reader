@@ -35,6 +35,7 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "activities/settings/SleepScreensActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -62,6 +63,7 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   Settings,
+  SleepScreens,
 };
 
 struct HomeMenuEntry {
@@ -241,6 +243,9 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   }
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  if (isSkerbTheme()) {
+    items.push({tr(STR_SLEEP_SCREENS), Image, HomeMenuAction::SleepScreens});
+  }
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -1483,6 +1488,7 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
+          case HomeMenuAction::SleepScreens:
             break;
         }
       };
@@ -1727,6 +1733,13 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
+        break;
+      case HomeMenuAction::SleepScreens:
+        if (auto page = makeUniqueNoThrow<SleepScreensActivity>(renderer, mappedInput)) {
+          activityManager.pushActivity(std::move(page));
+        } else {
+          LOG_ERR("HOME", "OOM: Sleep Screens page");
+        }
         break;
     }
   };

@@ -9,9 +9,12 @@ class GfxRenderer;
 namespace SkerbMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  v.homeCoverHeight = 300;
-  v.homeCoverTileHeight = 446;
-  v.homeMenuTopOffset = 14;
+  v.homeCoverHeight = 280;
+  v.homeCoverTileHeight = 424;
+  v.homeMenuTopOffset = 10;
+  // Shorter rows so Library, Sleep Screens, Reading Stats, File Transfer and Settings fit on one page.
+  v.menuRowHeight = 48;
+  v.menuSpacing = 4;
   return v;
 }();
 }  // namespace SkerbMetrics

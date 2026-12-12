@@ -37,6 +37,7 @@ enum class FileBrowserAction : int {
   ResetProgress = 23,
   MarkUnread = 24,
   EditDetails = 25,
+  AddToSleepScreens = 26,
 };
 
 class FileBrowserActionActivity final : public Activity {

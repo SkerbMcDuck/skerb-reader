@@ -37,6 +37,7 @@
 #include "ImageFolderIndex.h"
 #include "RecentBooksStore.h"
 #include "SleepCoverAssets.h"
+#include "SleepQueue.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
@@ -747,6 +748,12 @@ void SleepActivity::renderCustomSleepScreen() const {
 
   SleepImageSelection selection;
   if (selectPinnedSleepImage(SleepImageMode::Custom, selection) && tryRenderSelection(selection)) {
+    return;
+  }
+
+  // Skerb Reader: the Sleep Screens page can set the folder to show its images in a chosen order.
+  std::string queuedPath;
+  if (SleepQueue::nextInOrder(false, queuedPath) && renderCustomSleepBmp(queuedPath)) {
     return;
   }
 

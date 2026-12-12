@@ -3,6 +3,7 @@
 ### Added
 
 - Tapping an EPUB in the Library opens its cover page first: the cover full screen with the title and how far in you are. Choose Continue or Start from first page, swipe left to read, or press Back to return to the list.
+- Sleep Screens on Home: see every sleep image as a thumbnail grid, turn each one on or off without deleting it (off images move to `sleep/off`), move images earlier or later, delete them, and pick Random or In order. Shuffle mixes the order. `+ Add` opens the file browser, and any BMP there has an Add to Sleep Screens option that copies it into the sleep folder.
 
 ### Changed
 
