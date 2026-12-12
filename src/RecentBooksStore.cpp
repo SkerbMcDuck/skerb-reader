@@ -102,6 +102,28 @@ void RecentBooksStore::addOrUpdateBook(const std::string& path, const std::strin
   if (changed) saveToFile();
 }
 
+void RecentBooksStore::noteOpened(const std::string& path, const std::string& title, const std::string& author,
+                                  const std::string& coverBmpPath, const RecentBook::CoverState coverState) {
+  ensureLoaded();
+  bool changed = pruneMissing();
+  auto it =
+      std::find_if(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; });
+  if (it != recentBooks.end()) {
+    changed = changed || it->title != title || it->author != author || it->coverBmpPath != coverBmpPath ||
+              it->coverState != coverState;
+    it->title = title;
+    it->author = author;
+    it->coverBmpPath = coverBmpPath;
+    it->coverState = coverState;
+  } else {
+    // A full list drops its oldest entry, which sits just before the newcomer.
+    if (recentBooks.size() >= MAX_RECENT_BOOKS) recentBooks.resize(MAX_RECENT_BOOKS - 1);
+    recentBooks.push_back({path, title, author, coverBmpPath, coverState});
+    changed = true;
+  }
+  if (changed) saveToFile();
+}
+
 bool RecentBooksStore::updateBook(const std::string& path, const std::string& title, const std::string& author,
                                   const std::string& coverBmpPath, const RecentBook::CoverState coverState) {
   ensureLoaded();

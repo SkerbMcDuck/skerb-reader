@@ -837,6 +837,7 @@ void HomeActivity::onEnter() {
   carouselCoverTouchDownWasSelected = false;
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
+  skerbShelfPage = 0;
   minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
   backPressSeen = false;
   minimalMenuIndex = 0;
@@ -847,7 +848,7 @@ void HomeActivity::onEnter() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int recentBooksToLoad =
       coverGridUi      ? CoverGridHomeUi::MAX_BOOKS
-      : isSkerbTheme() ? kMaxCachedBooks  // The big cover plus a shelf of three.
+      : isSkerbTheme() ? RecentBooksStore::MAX_RECENT_BOOKS  // Every recent book, a page of covers at a time.
                        : std::min(kMaxCachedBooks, std::max(metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT));
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
@@ -860,7 +861,8 @@ void HomeActivity::onEnter() {
 
     for (int i = 0; i < static_cast<int>(recentBooks.size()); ++i) {
       if (recentBooks[i].path == path) {
-        if (metrics.homeRecentBooksCount == 1 && i > 0 && !coverGridUi) {
+        // Skerb's shelf keeps the recents order: the book last opened by accident must not jump to the front.
+        if (metrics.homeRecentBooksCount == 1 && i > 0 && !coverGridUi && !isSkerbTheme()) {
           std::rotate(recentBooks.begin(), recentBooks.begin() + i, recentBooks.end());
           selectorIndex = 0;
           lastCarouselBookIndex = 0;
@@ -1564,6 +1566,11 @@ void HomeActivity::loop() {
         onSettingsOpen();
         return;
       case MappedInputManager::SwipeDir::Right:
+        if (isSkerbTheme()) {
+          // Back along the shelf; the first page has nothing before it.
+          if (skerbShelfPage > 0) turnSkerbShelfPage(false);
+          return;
+        }
         minimalHomeNavIndex = 1;
         onMinimalBrowseOpen();
         return;
@@ -1574,6 +1581,15 @@ void HomeActivity::loop() {
         requestUpdate();
         return;
       case MappedInputManager::SwipeDir::Left:
+        if (isSkerbTheme()) {
+          // On along the shelf; past the last page of recents the whole library continues as covers.
+          if (skerbShelfPage + 1 < skerbShelfPageCount()) {
+            turnSkerbShelfPage(true);
+          } else {
+            onLibraryOpen();
+          }
+          return;
+        }
         if (mappedInput.hasTouch() && canSwapHomeBook()) {
           showNextRecentBookOnHome();
           return;
@@ -1655,9 +1671,10 @@ void HomeActivity::loop() {
     }
     if (mappedInput.wasCoverTapped(touchedBookIndex) && touchedBookIndex >= 0 && !recentBooks.empty()) {
       minimalHomeNavIndex = 3;
-      // Skerb's shelf: the small covers open their own book.
-      if (touchedBookIndex > 0 && touchedBookIndex < static_cast<int>(recentBooks.size())) {
-        onSelectBook(recentBooks[touchedBookIndex].path);
+      // Skerb's shelf: every cover opens its own book; touch indices count from the page's first cover.
+      const int bookIndex = isSkerbTheme() ? skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex : 0;
+      if (bookIndex > 0 && bookIndex < static_cast<int>(recentBooks.size())) {
+        onSelectBook(recentBooks[bookIndex].path);
         return;
       }
       onContinueReading();
@@ -2167,11 +2184,36 @@ void HomeActivity::render(RenderLock&&) {
     coverRectW = safe.width;
     coverRectH = metrics.homeCoverTileHeight;
 
-    GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, recentBooks,
+    const std::vector<RecentBook>* shownBooks = &recentBooks;
+    if (isSkerbTheme()) {
+      // Skerb's shelf draws one page of covers; the theme sees that page only.
+      skerbShelfPage = std::clamp(skerbShelfPage, 0, skerbShelfPageCount() - 1);
+      const size_t first = std::min(recentBooks.size(), static_cast<size_t>(skerbShelfPage * kSkerbShelfPageSize));
+      const size_t last = std::min(recentBooks.size(), first + kSkerbShelfPageSize);
+      skerbShelfBooks.assign(recentBooks.begin() + first, recentBooks.begin() + last);
+      shownBooks = &skerbShelfBooks;
+    }
+    GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, *shownBooks,
                             selectorIndex, coverRendered, coverBufferStored, bufferRestored,
                             std::bind(&HomeActivity::storeCoverBuffer, this),
                             (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
                             currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
+    if (isSkerbTheme() && skerbShelfPageCount() > 1) {
+      // Page dots sit just above the menu grab bar, filled for the page on screen.
+      constexpr int dotSize = 6;
+      constexpr int dotGap = 8;
+      const int pages = skerbShelfPageCount();
+      const int dotsWidth = pages * dotSize + (pages - 1) * dotGap;
+      const int dotY = renderer.getScreenHeight() - 50;
+      for (int page = 0; page < pages; ++page) {
+        const int x = (renderer.getScreenWidth() - dotsWidth) / 2 + page * (dotSize + dotGap);
+        if (page == skerbShelfPage) {
+          renderer.fillRect(x, dotY, dotSize, dotSize, true);
+        } else {
+          renderer.drawRect(x, dotY, dotSize, dotSize, true);
+        }
+      }
+    }
 
     const int homeNavCount = minimalHomeNavCount(!recentBooks.empty());
     if (minimalHomeNavIndex >= homeNavCount) {
@@ -2349,6 +2391,18 @@ void HomeActivity::onSelectBook(const std::string& path) {
     Storage.remove(CAROUSEL_CACHE_TMP_PATH);
   }
   activityManager.goToReader(path);
+}
+
+int HomeActivity::skerbShelfPageCount() const {
+  return std::max(1, (static_cast<int>(recentBooks.size()) + kSkerbShelfPageSize - 1) / kSkerbShelfPageSize);
+}
+
+void HomeActivity::turnSkerbShelfPage(const bool forward) {
+  skerbShelfPage = std::clamp(skerbShelfPage + (forward ? 1 : -1), 0, skerbShelfPageCount() - 1);
+  // The cached cover snapshot belongs to the old page.
+  coverRendered = false;
+  coverBufferStored = false;
+  requestUpdate();
 }
 
 void HomeActivity::onMinimalBrowseOpen() {

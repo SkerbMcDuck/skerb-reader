@@ -184,6 +184,7 @@ class LibraryActivity final : public Activity {
   bool letterGrouped() const { return sort == Sort::Title || sort == Sort::AuthorLast || sort == Sort::AuthorFirst; }
   void openLetterJump();
   void jumpToLetter(uint32_t letter);
+  void toggleCoverView();
   uint32_t letterChoice = UINT32_MAX;
   void openSettings();
   void activateControl(int control);

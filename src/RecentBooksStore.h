@@ -43,6 +43,12 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
                        const std::string& coverBmpPath,
                        RecentBook::CoverState coverState = RecentBook::CoverState::Unknown);
 
+  // Record that a book was opened without promoting it: a known book keeps its place and a new one joins at the
+  // back, so an accidental open never moves a book to the front. Readers promote with addOrUpdateBook once the
+  // reader has actually turned a few pages.
+  void noteOpened(const std::string& path, const std::string& title, const std::string& author,
+                  const std::string& coverBmpPath, RecentBook::CoverState coverState = RecentBook::CoverState::Unknown);
+
   // updateBook updates metadata for an existing book only and must not change
   // recent-books ordering. Use addOrUpdateBook when the touched book should
   // become most recent. Returns false if the book does not exist.

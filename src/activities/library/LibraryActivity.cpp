@@ -72,6 +72,17 @@ const RecentBook* recentBookForPath(const std::string& path) {
   return it == books.end() ? nullptr : &*it;
 }
 
+// The thumbnail path template for a book's cover: the recents entry when there is one, else the book's own cache.
+// Books that are not in the recents get covers too, so the whole library can be browsed as a cover wall.
+std::string gridCoverTemplate(const std::string& path) {
+  if (const RecentBook* recent = recentBookForPath(path)) {
+    return recent->coverState == RecentBook::CoverState::Missing ? std::string{} : recent->coverBmpPath;
+  }
+  if (FsHelpers::hasEpubExtension(path)) return Epub(path, "/.crosspoint").getThumbBmpPath();
+  if (FsHelpers::hasXtcExtension(path)) return Xtc(path, "/.crosspoint").getThumbBmpPath();
+  return {};
+}
+
 bool hasValidGridThumb(const std::string& path, const int width, const int height) {
   FsFile file;
   if (path.empty() || !Storage.exists(path.c_str()) || !Storage.openFileForRead("LIB", path, file)) return false;
@@ -407,7 +418,10 @@ int LibraryActivity::rowCount() const {
 }
 
 bool LibraryActivity::gridEnabled() const {
-  return sort == Sort::RecentlyRead && SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  if (SETTINGS.recentBooksView != CrossPointSettings::RECENT_BOOKS_GRID) return false;
+  // Skerb Reader browses the whole library as covers in every sort; other themes keep covers for Recent only.
+  return sort == Sort::RecentlyRead ||
+         static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
 }
 
 void LibraryActivity::loadGridProgress() {
@@ -741,14 +755,35 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
 }
 
 void LibraryActivity::openMenu() {
-  static constexpr StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
-                                      StrId::STR_LIBRARY_JUMP_TO_LETTER};
-  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 4 : 3, 0, [this](const int selected) {
+  const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  const StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
+                           covers ? StrId::STR_LIBRARY_SHOW_LIST : StrId::STR_LIBRARY_SHOW_COVERS,
+                           StrId::STR_LIBRARY_JUMP_TO_LETTER};
+  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 5 : 4, 0, [this](const int selected) {
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
-    if (selected == 3) openLetterJump();
+    if (selected == 3) toggleCoverView();
+    if (selected == 4) openLetterJump();
   });
+  requestUpdate();
+}
+
+void LibraryActivity::toggleCoverView() {
+  SETTINGS.recentBooksView = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID
+                                 ? CrossPointSettings::RECENT_BOOKS_LIST
+                                 : CrossPointSettings::RECENT_BOOKS_GRID;
+  if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library view");
+  // Keep the same book in view across the switch.
+  const int row = std::max(0, selection - CONTROL_COUNT);
+  topIndex = row;
+  listNav.reset(row);
+  gridPageStart = (row / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+  loadedGridPageStart = -1;
+  nextGridCoverRow = -1;
+  gridProgressRow = -1;
+  uiReady = false;
+  loadGridProgress();
   requestUpdate();
 }
 
@@ -792,6 +827,11 @@ void LibraryActivity::jumpToLetter(const uint32_t letter) {
   const int row = std::min(lo, count - 1);
   selection = CONTROL_COUNT + row;
   topIndex = row;
+  gridPageStart = (row / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+  loadedGridPageStart = -1;
+  nextGridCoverRow = -1;
+  gridProgressRow = -1;
+  loadGridProgress();
   requestUpdate();
 }
 
@@ -1592,9 +1632,9 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     bool drawn = false;
     const bool available = readBook(row, rowScratch);
     if (available) {
-      const RecentBook* recent = recentBookForPath(rowScratch.path);
-      if (recent && !recent->coverBmpPath.empty()) {
-        const std::string path = UITheme::getCoverThumbPath(recent->coverBmpPath, coverWidth, coverHeight);
+      const std::string coverTemplate = gridCoverTemplate(rowScratch.path);
+      if (!coverTemplate.empty()) {
+        const std::string path = UITheme::getCoverThumbPath(coverTemplate, coverWidth, coverHeight);
         if (!path.empty() && Storage.exists(path.c_str())) {
           FsFile file;
           if (Storage.openFileForRead("LIB", path, file)) {
@@ -1659,9 +1699,10 @@ bool LibraryActivity::loadGridCover(const int row) {
   RecentBook book;
   if (!readBook(row, book)) return false;
   const RecentBook* recent = recentBookForPath(book.path);
-  if (!recent || recent->coverState == RecentBook::CoverState::Missing) return false;
+  if (recent && recent->coverState == RecentBook::CoverState::Missing) return false;
   if (!FsHelpers::hasEpubExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) return false;
-  const std::string thumbPath = UITheme::getCoverThumbPath(recent->coverBmpPath, gridCoverWidth, gridCoverHeight);
+  const std::string thumbPath =
+      UITheme::getCoverThumbPath(gridCoverTemplate(book.path), gridCoverWidth, gridCoverHeight);
   if (hasValidGridThumb(thumbPath, gridCoverWidth, gridCoverHeight)) return false;
   if (FsHelpers::hasEpubExtension(book.path)) {
     Epub epub(book.path, "/.crosspoint");
@@ -1670,12 +1711,12 @@ bool LibraryActivity::loadGridCover(const int row) {
       return false;
     }
     if (epub.generateThumbBmp(gridCoverWidth, gridCoverHeight, &renderer, SETTINGS.getReaderFontId())) {
-      if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, epub.getThumbBmpPath(),
-                                   recent->coverState))
+      if (recent && !RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, epub.getThumbBmpPath(),
+                                             recent->coverState))
         LOG_ERR("LIB", "Cannot update EPUB cover path for %s", book.path.c_str());
       return true;
     }
-    if (!epub.hasCoverImage()) {
+    if (recent && !epub.hasCoverImage()) {
       if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, "", RecentBook::CoverState::Missing))
         LOG_ERR("LIB", "Cannot mark missing EPUB cover for %s", book.path.c_str());
     }
@@ -1687,7 +1728,8 @@ bool LibraryActivity::loadGridCover(const int row) {
     return false;
   }
   if (!xtc.generateThumbBmp(gridCoverWidth, gridCoverHeight)) return false;
-  if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, xtc.getThumbBmpPath(), recent->coverState))
+  if (recent &&
+      !RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, xtc.getThumbBmpPath(), recent->coverState))
     LOG_ERR("LIB", "Cannot update XTC cover path for %s", book.path.c_str());
   return true;
 }

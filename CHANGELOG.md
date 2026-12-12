@@ -9,7 +9,9 @@
 
 ### Changed
 
-- Skerb Home is a shelf: the current book's cover large with Continue beside it, three recent covers below (tap one to open it), and the menu in a drawer. No title bar, just the battery. A small grab bar at the bottom marks it: swipe up or tap there to open it, tap outside or press Back to close it. Swipe right opens the Library and swipe down opens Settings.
+- Skerb Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Tap a cover to read it. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library. No title bar and no text: a small grab bar at the bottom opens the menu (swipe up or tap it).
+- A book moves to the front of your recent books only after you turn a few pages in it, so opening one by accident no longer bumps it to the top.
+- In the Skerb theme, the Library can show every book as covers in any sort (Library settings > Show Books As > Covers). The A-Z jump works there too.
 - Library title sort skips a leading The, A or An, so The Hobbit files under H. The Library index rebuilds once to apply it.
 - Skerb look: screen headings use the Bungee font, and the Home and cover-page buttons have pixel-step corners.
 - Back goes one step: a book opened from the Library returns to the Library list, and a book opened from Home returns Home. Holding Back now goes Home by default (it opened the file browser before).

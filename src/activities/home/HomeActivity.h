@@ -28,6 +28,8 @@ class HomeActivity final : public Activity {
   static constexpr int kCarouselFrameCount = 1;
   // Must be >= LyraCarouselMetrics::values.homeRecentBooksCount (asserted in .cpp)
   static constexpr int kMaxCachedBooks = 4;
+  // Skerb Home shows the recents as pages of covers, 3 across and 3 down.
+  static constexpr int kSkerbShelfPageSize = 9;
 
  private:
 #ifdef SIMULATOR
@@ -88,6 +90,11 @@ class HomeActivity final : public Activity {
   // Per-book stats and progress cached at onEnter() to avoid SD reads during navigation.
   std::array<BookReadingStats, kMaxCachedBooks> cachedBookStats{};
   std::array<float, kMaxCachedBooks> cachedBookProgress{};
+  // Skerb shelf paging: the page shown and a copy of its books for the theme to draw.
+  int skerbShelfPage = 0;
+  std::vector<RecentBook> skerbShelfBooks;
+  int skerbShelfPageCount() const;
+  void turnSkerbShelfPage(bool forward);
   bool bookStatsCached = false;
 
   uint8_t* carouselFrames[kCarouselFrameCount] = {};

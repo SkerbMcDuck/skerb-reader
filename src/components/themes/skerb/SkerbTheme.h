@@ -11,8 +11,8 @@ namespace SkerbMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
   // Big current-book cover; the shelf covers below are scaled from the same thumbnail.
-  v.homeCoverHeight = 255;
-  v.homeCoverTileHeight = 560;
+  v.homeCoverHeight = 198;
+  v.homeCoverTileHeight = 680;
   v.homeMenuTopOffset = 10;
   // Shorter rows so Library, Sleep Screens, Reading Stats, File Transfer and Settings fit on one page.
   v.menuRowHeight = 48;

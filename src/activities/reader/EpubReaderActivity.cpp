@@ -2702,10 +2702,11 @@ void EpubReaderActivity::onEnter() {
   APP_STATE.saveToFile();
   const RecentBook::CoverState coverState =
       epub->hasCoverImage() ? RecentBook::CoverState::Unknown : RecentBook::CoverState::Missing;
+  forwardTurnsThisVisit = 0;
+  promotedThisVisit = false;
   if (!skipRecentBookUpdateOnEntry) {
-    RECENT_BOOKS.addOrUpdateBook(epub->getPath(), epub->getTitle(), epub->getAuthor(),
-                                 coverState == RecentBook::CoverState::Missing ? "" : epub->getThumbBmpPath(),
-                                 coverState);
+    RECENT_BOOKS.noteOpened(epub->getPath(), epub->getTitle(), epub->getAuthor(),
+                            coverState == RecentBook::CoverState::Missing ? "" : epub->getThumbBmpPath(), coverState);
   }
 
   showOpeningFeedback();
@@ -6532,6 +6533,14 @@ bool EpubReaderActivity::isAtBookStart() const {
 }
 
 void EpubReaderActivity::pageTurn(bool isForwardTurn, const char* source) {
+  if (isForwardTurn && !promotedThisVisit && !skipRecentBookUpdateOnEntry && epub &&
+      ++forwardTurnsThisVisit >= kPageTurnsBeforePromote) {
+    promotedThisVisit = true;
+    const bool hasCover = epub->hasCoverImage();
+    RECENT_BOOKS.addOrUpdateBook(epub->getPath(), epub->getTitle(), epub->getAuthor(),
+                                 hasCover ? epub->getThumbBmpPath() : "",
+                                 hasCover ? RecentBook::CoverState::Unknown : RecentBook::CoverState::Missing);
+  }
   // Keep the chapter alive while the render task can replace it during loading.
   RenderLock lock(*this);
   if (!activeFootnotePreview) statusBarRelayoutOffset.reset();
