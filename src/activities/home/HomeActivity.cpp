@@ -2303,7 +2303,7 @@ void HomeActivity::onContinueReading() {
   }
 }
 
-void HomeActivity::onLibraryOpen() { activityManager.goToShelves(); }
+void HomeActivity::onLibraryOpen() { activityManager.goToLibrary(); }
 
 void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 

@@ -704,7 +704,7 @@ bool handleGlobalPowerButtonAction(const CrossPointSettings::SHORT_PWRBTN action
       activityManager.goToHotspotFileTransfer();
       return true;
     case CrossPointSettings::SHORT_PWRBTN::LIBRARY:
-      activityManager.goToShelves();
+      activityManager.goToLibrary();
       return true;
     case CrossPointSettings::SHORT_PWRBTN::TOGGLE_FRONTLIGHT: {
       if (!Frontlight.present()) return false;
