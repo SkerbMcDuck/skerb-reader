@@ -4,13 +4,15 @@
 
 class GfxRenderer;
 
-// Skerb Reader Home: the current book's cover large and centered, then its title, chapter and progress, then a
-// Continue Reading button. Everything else (lists, menus, settings) keeps the Lyra look.
+// Skerb Reader Home: the current book's cover large with its title, chapter, progress and Continue beside it, a
+// shelf of recent covers below, and a swipe-up menu tab along the bottom. Lists, menus and settings keep the Lyra
+// look.
 namespace SkerbMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  v.homeCoverHeight = 280;
-  v.homeCoverTileHeight = 424;
+  // Big current-book cover; the shelf covers below are scaled from the same thumbnail.
+  v.homeCoverHeight = 255;
+  v.homeCoverTileHeight = 560;
   v.homeMenuTopOffset = 10;
   // Shorter rows so Library, Sleep Screens, Reading Stats, File Transfer and Settings fit on one page.
   v.menuRowHeight = 48;

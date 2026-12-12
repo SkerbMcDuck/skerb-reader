@@ -268,6 +268,11 @@ HomeMenuEntries buildHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool h
 
 HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
   HomeMenuEntries items;
+  // Skerb's swipe-up drawer holds the whole Home menu, Settings included.
+  if (isSkerbTheme()) {
+    appendHomeMenuItems(items, hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    return items;
+  }
   if (SETTINGS.isLibraryFileBrowserSwapped()) {
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   } else {
@@ -338,7 +343,16 @@ bool isSkerbTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
 }
 
-bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
+bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme() || isSkerbTheme(); }
+
+// Skerb's menu drawer: a panel along the bottom of the screen, tall enough for every row.
+Rect skerbMenuPanelRect(const GfxRenderer& renderer, const int itemCount) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int rows = std::max(1, std::min(itemCount, 7));
+  const int height = 24 + rows * (metrics.menuRowHeight + metrics.menuSpacing);
+  return Rect{safe.x, safe.y + safe.height - height, safe.width, height};
+}
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -832,8 +846,9 @@ void HomeActivity::onEnter() {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int recentBooksToLoad =
-      coverGridUi ? CoverGridHomeUi::MAX_BOOKS
-                  : std::min(kMaxCachedBooks, std::max(metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT));
+      coverGridUi      ? CoverGridHomeUi::MAX_BOOKS
+      : isSkerbTheme() ? kMaxCachedBooks  // The big cover plus a shelf of three.
+                       : std::min(kMaxCachedBooks, std::max(metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT));
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
   gridHasContinueReading = !recentBooks.empty();
@@ -1488,8 +1503,10 @@ void HomeActivity::loop() {
           case HomeMenuAction::SleepScreens:
             onSleepScreensOpen();
             break;
-          case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
+            onSettingsOpen();
+            break;
+          case HomeMenuAction::ContinueReading:
             break;
         }
       };
@@ -1510,8 +1527,11 @@ void HomeActivity::loop() {
 
       int touchX = 0;
       int touchY = 0;
-      if (mappedInput.wasScreenTouchDown(touchX, touchY) &&
-          !containsPoint(MinimalTheme::buttonMenuPanelRect(renderer, menuCount), touchX, touchY)) {
+      const Rect menuPanel = isSkerbTheme() ? skerbMenuPanelRect(renderer, menuCount)
+                                            : MinimalTheme::buttonMenuPanelRect(renderer, menuCount);
+      if (mappedInput.wasScreenTouchDown(touchX, touchY) && !containsPoint(menuPanel, touchX, touchY)) {
+        // The touch only closes the drawer; its release must not also open the cover underneath.
+        mappedInput.suppressCurrentTouchContact();
         minimalMenuOpen = false;
         minimalHomeNavIndex = -1;
         requestUpdate();
@@ -1635,6 +1655,11 @@ void HomeActivity::loop() {
     }
     if (mappedInput.wasCoverTapped(touchedBookIndex) && touchedBookIndex >= 0 && !recentBooks.empty()) {
       minimalHomeNavIndex = 3;
+      // Skerb's shelf: the small covers open their own book.
+      if (touchedBookIndex > 0 && touchedBookIndex < static_cast<int>(recentBooks.size())) {
+        onSelectBook(recentBooks[touchedBookIndex].path);
+        return;
+      }
       onContinueReading();
       return;
     }
@@ -2095,6 +2120,28 @@ void HomeActivity::render(RenderLock&&) {
   if (usesMinimalHomeInteraction()) {
     renderer.clearScreen();
 
+    if (minimalMenuOpen && isSkerbTheme()) {
+      // Drawer over a dimmed Home: the snapshot (or a blank page) above, the menu panel along the bottom.
+      const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+      const Rect panel = skerbMenuPanelRect(renderer, static_cast<int>(menuItems.size()));
+      if (!(coverBufferStored && restoreCoverBuffer())) renderer.clearScreen();
+      renderer.fillRectDither(0, 0, renderer.getScreenWidth(), panel.y, Color::LightGray);
+      renderer.fillRect(panel.x, panel.y, panel.width, renderer.getScreenHeight() - panel.y, false);
+      renderer.fillRect(0, panel.y, renderer.getScreenWidth(), 3, true);
+      renderer.fillRect(renderer.getScreenWidth() / 2 - 30, panel.y + 10, 60, 6, true);
+      GUI.drawButtonMenu(
+          renderer, Rect{panel.x, panel.y + 24, panel.width, panel.height - 24}, static_cast<int>(menuItems.size()),
+          minimalMenuIndex, [&menuItems](int index) { return menuItems[index].label; },
+          [&menuItems](int index) { return menuItems[index].icon; });
+      if (showMinimalHomeButtonHints(mappedInput)) {
+        const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SELECT),
+                                                  tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+        GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      }
+      displayHomeBuffer();
+      return;
+    }
+
     if (minimalMenuOpen) {
       GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
       const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
@@ -2113,7 +2160,8 @@ void HomeActivity::render(RenderLock&&) {
     }
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
+    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding),
+                   isSkerbTheme() ? "SKERB READER" : nullptr);
 
     coverRectX = safe.x;
     coverRectY = homeTop;
@@ -2305,7 +2353,7 @@ void HomeActivity::onSelectBook(const std::string& path) {
 }
 
 void HomeActivity::onMinimalBrowseOpen() {
-  if (SETTINGS.isLibraryFileBrowserSwapped()) {
+  if (SETTINGS.isLibraryFileBrowserSwapped() || isSkerbTheme()) {
     onLibraryOpen();
   } else {
     onFileBrowserOpen();

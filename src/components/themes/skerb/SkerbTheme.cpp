@@ -15,41 +15,43 @@
 #include "fontIds.h"
 
 namespace {
-constexpr int kCoverTopGap = 8;
-constexpr int kTextGap = 10;
-constexpr int kProgressBarWidth = 240;
+constexpr int kGap = 16;
+constexpr int kShelfGap = 10;
+constexpr int kShelfCount = 3;
 constexpr int kProgressBarHeight = 10;
 constexpr int kButtonHeight = 46;
+constexpr int kTabHeight = 64;
 
-// Draws the cached cover thumbnail centered at `coverY`. Returns the drawn width so the frame matches the art.
-int drawCenteredCover(GfxRenderer& renderer, const Rect& rect, int coverY, const RecentBook& book) {
-  const int coverHeight = SkerbMetrics::values.homeCoverHeight;
-  int coverWidth = coverHeight * 2 / 3;
+// Draws a cover thumbnail into the box, or a placeholder when there is none yet. The thumbnail was generated at
+// the big cover's height, so the small shelf covers are scaled down from the same file.
+void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, const int y, const int w, const int h) {
   bool hasCover = false;
-
   if (!book.coverBmpPath.empty()) {
-    const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, coverHeight);
+    const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, SkerbMetrics::values.homeCoverHeight);
     HalFile file;
     if (Storage.openFileForRead("HOME", thumbPath, file)) {
       Bitmap bitmap(file);
       if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        coverWidth = std::min(static_cast<int>(bitmap.getWidth()), rect.width);
-        const int coverX = rect.x + (rect.width - coverWidth) / 2;
-        renderer.drawBitmap(bitmap, coverX, coverY, coverWidth, coverHeight);
+        const float ratio = static_cast<float>(bitmap.getWidth()) / static_cast<float>(bitmap.getHeight());
+        const float boxRatio = static_cast<float>(w) / static_cast<float>(h);
+        const float cropX = ratio > boxRatio ? 1.0f - boxRatio / ratio : 0.0f;
+        renderer.drawBitmap(bitmap, x, y, w, h, cropX);
         hasCover = true;
       }
       file.close();
     }
   }
-
-  const int coverX = rect.x + (rect.width - coverWidth) / 2;
   if (!hasCover) {
-    // No thumbnail yet: a solid block with the book icon keeps the layout stable until art is generated.
-    renderer.fillRect(coverX, coverY + coverHeight / 3, coverWidth, coverHeight * 2 / 3, true);
-    drawLucideIcon(renderer, icon_book_open_32, coverX + 24, coverY + 24);
+    renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
+    if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
   }
-  renderer.drawRect(coverX, coverY, coverWidth, coverHeight, true);
-  return coverWidth;
+  renderer.drawRect(x, y, w, h, 2, true);
+}
+
+void drawLine(const GfxRenderer& renderer, int fontId, int x, int y, int width, const char* text,
+              EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
+  const auto fitted = renderer.truncatedText(fontId, text, width, style);
+  renderer.drawText(fontId, x, y, fitted.c_str(), true, style);
 }
 
 void drawCenteredLine(const GfxRenderer& renderer, int fontId, const Rect& rect, int y, const char* text, bool black,
@@ -57,6 +59,20 @@ void drawCenteredLine(const GfxRenderer& renderer, int fontId, const Rect& rect,
   const auto fitted = renderer.truncatedText(fontId, text, rect.width, style);
   const int width = renderer.getTextWidth(fontId, fitted.c_str(), style);
   renderer.drawText(fontId, rect.x + (rect.width - width) / 2, y, fitted.c_str(), black, style);
+}
+
+// The pull tab along the bottom: tap it or swipe up to open the menu drawer.
+void drawMenuTab(const GfxRenderer& renderer) {
+  const int w = renderer.getScreenWidth();
+  const int top = renderer.getScreenHeight() - kTabHeight;
+  renderer.fillRect(0, top, w, kTabHeight, false);
+  renderer.fillRect(0, top, w, 3, true);
+  renderer.fillRect(w / 2 - 30, top + 12, 60, 6, true);
+  const char* label = "SWIPE UP \xC2\xB7 MENU";
+  const int labelW = renderer.getTextWidth(SKERB_TITLE_FONT_ID, label);
+  renderer.drawText(SKERB_TITLE_FONT_ID, (w - labelW) / 2, top + 24, label, true);
+  // Item 0 is the Home "Menu" control in the swipe-up Home interaction.
+  TouchRegistry::getInstance().add(Rect{0, top, w, kTabHeight}, 0, TouchRegistry::Item);
 }
 }  // namespace
 
@@ -67,69 +83,87 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
                                      const GlobalReadingStats* /*globalStats*/, const char* currentChapterTitle) const {
   if (recentBooks.empty()) {
     drawEmptyRecents(renderer, rect);
+    drawMenuTab(renderer);
     return;
   }
 
   const RecentBook& book = recentBooks[0];
-  const Rect content{rect.x + SkerbMetrics::values.contentSidePadding, rect.y,
-                     rect.width - 2 * SkerbMetrics::values.contentSidePadding, rect.height};
-  const int coverY = rect.y + kCoverTopGap;
-  const int coverHeight = SkerbMetrics::values.homeCoverHeight;
+  const int side = SkerbMetrics::values.contentSidePadding;
+  const Rect content{rect.x + side, rect.y + 8, rect.width - 2 * side, rect.height - 8};
+  const int coverH = SkerbMetrics::values.homeCoverHeight;
+  const int coverW = coverH * 2 / 3;
 
-  // The cover is the slow part (an SD read and bitmap decode), so draw it once and let Home restore the snapshot.
+  const int shelfLabelY = content.y + coverH + 24;
+  const int shelfY = shelfLabelY + renderer.getLineHeight(SKERB_TITLE_FONT_ID) + 6;
+  const int shelfCount = std::min(kShelfCount, static_cast<int>(recentBooks.size()) - 1);
+  const int tileW = (content.width - (kShelfCount - 1) * kShelfGap) / kShelfCount;
+  const int tileH = tileW * 3 / 2;
+
+  // Covers are the slow part (SD reads and bitmap decodes): draw them once and let Home restore the snapshot.
   if (!coverRendered) {
-    drawCenteredCover(renderer, content, coverY, book);
+    drawCoverBox(renderer, book, content.x, content.y, coverW, coverH);
+    for (int i = 0; i < shelfCount; ++i) {
+      drawCoverBox(renderer, recentBooks[i + 1], content.x + i * (tileW + kShelfGap), shelfY, tileW, tileH);
+    }
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
 
-  int y = coverY + coverHeight + kTextGap;
+  // Beside the big cover: title, author, chapter and progress, then Continue Reading at the cover's foot.
+  const int infoX = content.x + coverW + kGap;
+  const int infoW = content.x + content.width - infoX;
   const int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
-  drawCenteredLine(renderer, titleFont, content, y, book.title.c_str(), true, EpdFontFamily::BOLD);
-  y += renderer.getLineHeight(titleFont);
-
-  // "Chapter title · 42%" when both are known, otherwise whichever exists.
-  char detail[160];
+  const int detailFont = renderer.filenameFontId(UI_10_FONT_ID);
   const bool hasProgress = progressPercent >= 0.0f;
   const bool hasChapter = currentChapterTitle != nullptr && currentChapterTitle[0] != '\0';
   const int percent = hasProgress ? static_cast<int>(std::clamp(progressPercent, 0.0f, 100.0f) + 0.5f) : 0;
+
+  const auto titleLines = renderer.wrappedText(titleFont, book.title.c_str(), infoW, 3, EpdFontFamily::BOLD);
+  const int titleLineH = renderer.getLineHeight(titleFont);
+  const int detailLineH = renderer.getLineHeight(detailFont);
+  const int blockH =
+      static_cast<int>(titleLines.size()) * titleLineH + 2 * detailLineH + 8 + kProgressBarHeight + 14 + kButtonHeight;
+  int y = std::max(content.y, content.y + coverH - blockH);
+  for (const auto& line : titleLines) {
+    renderer.drawText(titleFont, infoX, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += titleLineH;
+  }
+  drawLine(renderer, detailFont, infoX, y, infoW, book.author.c_str());
+  y += detailLineH;
+  char detail[160];
   if (hasChapter && hasProgress) {
-    snprintf(detail, sizeof(detail), "%s · %d%%", currentChapterTitle, percent);
+    snprintf(detail, sizeof(detail), "%s \xC2\xB7 %d%%", currentChapterTitle, percent);
   } else if (hasChapter) {
     snprintf(detail, sizeof(detail), "%s", currentChapterTitle);
   } else if (hasProgress) {
     snprintf(detail, sizeof(detail), "%d%%", percent);
   } else {
-    snprintf(detail, sizeof(detail), "%s", book.author.c_str());
+    detail[0] = '\0';
   }
-  const int detailFont = renderer.filenameFontId(UI_10_FONT_ID);
-  drawCenteredLine(renderer, detailFont, content, y, detail, true);
-  y += renderer.getLineHeight(detailFont) + 6;
+  drawLine(renderer, detailFont, infoX, y, infoW, detail);
+  y += detailLineH + 8;
+  renderer.drawRect(infoX, y, infoW, kProgressBarHeight, true);
+  const int filled = (infoW - 4) * percent / 100;
+  if (filled > 0) renderer.fillRect(infoX + 2, y + 2, filled, kProgressBarHeight - 4, true);
+  y += kProgressBarHeight + 14;
 
-  if (hasProgress) {
-    const int barWidth = std::min(kProgressBarWidth, content.width);
-    const int barX = content.x + (content.width - barWidth) / 2;
-    renderer.drawRect(barX, y, barWidth, kProgressBarHeight, true);
-    const int filled = (barWidth - 4) * percent / 100;
-    if (filled > 0) renderer.fillRect(barX + 2, y + 2, filled, kProgressBarHeight - 4, true);
-  }
-  y += kProgressBarHeight + kTextGap;
-
-  // Continue Reading button. Black when it is the selected Home item, which it is on startup.
-  const Rect button{content.x, std::min(y, rect.y + rect.height - kButtonHeight), content.width, kButtonHeight};
+  const Rect button{infoX, y, infoW, kButtonHeight};
   const bool selected = selectorIndex == 0;
-  if (selected) {
-    drawPixelButton(renderer, button.x, button.y, button.width, button.height, true);
-  } else {
-    drawPixelButton(renderer, button.x, button.y, button.width, button.height, false);
-  }
+  drawPixelButton(renderer, button.x, button.y, button.width, button.height, selected);
   const int buttonFont = UI_12_FONT_ID;
-  const int textY = button.y + (button.height - renderer.getLineHeight(buttonFont)) / 2;
-  drawCenteredLine(renderer, buttonFont, button, textY, tr(STR_CONTINUE_READING), !selected, EpdFontFamily::BOLD);
+  drawCenteredLine(renderer, buttonFont, button, button.y + (button.height - renderer.getLineHeight(buttonFont)) / 2,
+                   tr(STR_CONTINUE), !selected, EpdFontFamily::BOLD);
+  TouchRegistry::getInstance().add(Rect{content.x, content.y, content.width, coverH}, 0, TouchRegistry::Cover);
 
-  // The whole block (cover through button) opens the book.
-  TouchRegistry::getInstance().add(Rect{content.x, rect.y, content.width, button.y + button.height - rect.y}, 0,
-                                   TouchRegistry::Cover);
+  if (shelfCount > 0) {
+    renderer.drawText(SKERB_TITLE_FONT_ID, content.x, shelfLabelY, tr(STR_RECENT_SHELF), true);
+    for (int i = 0; i < shelfCount; ++i) {
+      TouchRegistry::getInstance().add(Rect{content.x + i * (tileW + kShelfGap), shelfY, tileW, tileH}, i + 1,
+                                       TouchRegistry::Cover);
+    }
+  }
+
+  drawMenuTab(renderer);
 }
 
 namespace {
