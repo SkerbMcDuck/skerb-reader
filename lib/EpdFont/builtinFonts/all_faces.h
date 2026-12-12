@@ -45,3 +45,6 @@
 #include <builtinFonts/inter_12_bold.h>
 #include <builtinFonts/inter_12_regular.h>
 #include <builtinFonts/inter_8_regular.h>
+
+// Skerb Reader heading font (Latin only).
+#include <builtinFonts/bungee_12_regular.h>

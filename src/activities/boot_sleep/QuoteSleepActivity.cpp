@@ -196,7 +196,7 @@ void QuoteSleepActivity::drawQuoteScreen(const GfxRenderer& renderer, const std:
 
   // Badge in the bottom-right corner: "SKERB" then the eyeball.
   const char* badge = "SKERB";
-  const int badgeTextW = renderer.getTextWidth(UI_12_FONT_ID, badge, EpdFontFamily::BOLD);
+  const int badgeTextW = renderer.getTextWidth(SKERB_TITLE_FONT_ID, badge, EpdFontFamily::BOLD);
   const int badgePad = 8;
   const int badgeW = badgePad + badgeTextW + 6 + kEyeSize + badgePad;
   const int badgeH = kEyeSize + 2 * 6;
@@ -204,8 +204,8 @@ void QuoteSleepActivity::drawQuoteScreen(const GfxRenderer& renderer, const std:
   const int badgeY = h - badgeH - 18;
   renderer.fillRect(badgeX, badgeY, badgeW, badgeH, false);
   renderer.drawRect(badgeX, badgeY, badgeW, badgeH, 2, true);
-  const int textY = badgeY + (badgeH - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
-  renderer.drawText(UI_12_FONT_ID, badgeX + badgePad, textY, badge, true, EpdFontFamily::BOLD);
+  const int textY = badgeY + (badgeH - renderer.getLineHeight(SKERB_TITLE_FONT_ID)) / 2;
+  renderer.drawText(SKERB_TITLE_FONT_ID, badgeX + badgePad, textY, badge, true, EpdFontFamily::BOLD);
   renderer.drawImage(SkerbEye40, badgeX + badgePad + badgeTextW + 6, badgeY + 6, kEyeSize, kEyeSize);
 }
 

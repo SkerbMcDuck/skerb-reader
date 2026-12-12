@@ -20,7 +20,6 @@ constexpr int kTextGap = 10;
 constexpr int kProgressBarWidth = 240;
 constexpr int kProgressBarHeight = 10;
 constexpr int kButtonHeight = 46;
-constexpr int kButtonRadius = 6;
 
 // Draws the cached cover thumbnail centered at `coverY`. Returns the drawn width so the frame matches the art.
 int drawCenteredCover(GfxRenderer& renderer, const Rect& rect, int coverY, const RecentBook& book) {
@@ -121,9 +120,9 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   const Rect button{content.x, std::min(y, rect.y + rect.height - kButtonHeight), content.width, kButtonHeight};
   const bool selected = selectorIndex == 0;
   if (selected) {
-    renderer.fillRoundedRect(button.x, button.y, button.width, button.height, kButtonRadius, Color::Black);
+    drawPixelButton(renderer, button.x, button.y, button.width, button.height, true);
   } else {
-    renderer.drawRoundedRect(button.x, button.y, button.width, button.height, 2, kButtonRadius, true);
+    drawPixelButton(renderer, button.x, button.y, button.width, button.height, false);
   }
   const int buttonFont = UI_12_FONT_ID;
   const int textY = button.y + (button.height - renderer.getLineHeight(buttonFont)) / 2;
@@ -132,4 +131,28 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   // The whole block (cover through button) opens the book.
   TouchRegistry::getInstance().add(Rect{content.x, rect.y, content.width, button.y + button.height - rect.y}, 0,
                                    TouchRegistry::Cover);
+}
+
+namespace {
+// Fills a rectangle whose corners are cut in a two-step staircase of `step` pixels.
+void fillSteppedRect(const GfxRenderer& renderer, const int x, const int y, const int w, const int h, const int step,
+                     const bool black) {
+  if (w <= 4 * step || h <= 4 * step) {
+    renderer.fillRect(x, y, w, h, black);
+    return;
+  }
+  renderer.fillRect(x + 2 * step, y, w - 4 * step, h, black);
+  renderer.fillRect(x + step, y + step, w - 2 * step, h - 2 * step, black);
+  renderer.fillRect(x, y + 2 * step, w, h - 4 * step, black);
+}
+}  // namespace
+
+void SkerbTheme::drawPixelButton(const GfxRenderer& renderer, const int x, const int y, const int width,
+                                 const int height, const bool filled) {
+  constexpr int kStep = 4;
+  constexpr int kBorder = 2;
+  fillSteppedRect(renderer, x, y, width, height, kStep, true);
+  if (!filled) {
+    fillSteppedRect(renderer, x + kBorder, y + kBorder, width - 2 * kBorder, height - 2 * kBorder, kStep, false);
+  }
 }

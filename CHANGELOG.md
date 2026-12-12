@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Skerb look: screen headings use the Bungee font, and the Home and cover-page buttons have pixel-step corners.
 - Back goes one step: a book opened from the Library returns to the Library list, and a book opened from Home returns Home. Holding Back now goes Home by default (it opened the file browser before).
 - Screenshots are saved straight into the sleep folder, so anything on screen can become a sleep screen. Turn one off in Sleep Screens to keep it out of the rotation.
 - Waking or turning on the reader opens Home instead of jumping back into the book. Home shows the current book's cover large, with its title, chapter, progress bar and a Continue Reading button.

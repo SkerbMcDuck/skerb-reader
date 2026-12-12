@@ -21,6 +21,10 @@ constexpr ThemeMetrics values = [] {
 
 class SkerbTheme : public LyraTheme {
  public:
+  // Skerb buttons: square with stepped "pixel" corners. Filled is black with white text; otherwise a 2px outline.
+  static void drawPixelButton(const GfxRenderer& renderer, int x, int y, int width, int height, bool filled);
+
+ public:
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                            const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,

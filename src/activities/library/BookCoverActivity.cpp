@@ -17,6 +17,7 @@
 #include "activities/home/BookActions.h"
 #include "activities/home/RecentBookProgress.h"
 #include "components/UITheme.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -24,7 +25,6 @@ constexpr int kPanelMargin = 16;
 constexpr int kPanelPadding = 16;
 constexpr int kButtonHeight = 46;
 constexpr int kButtonGap = 10;
-constexpr int kButtonRadius = 6;
 }  // namespace
 
 BookCoverActivity::BookCoverActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, RecentBook book)
@@ -143,9 +143,9 @@ void BookCoverActivity::render(RenderLock&&) {
                                      : tr(STR_COVER_START_OVER);
     const bool isSelected = i == selected;
     if (isSelected) {
-      renderer.fillRoundedRect(buttonX, y, buttonW, buttonH, kButtonRadius, Color::Black);
+      SkerbTheme::drawPixelButton(renderer, buttonX, y, buttonW, buttonH, true);
     } else {
-      renderer.drawRoundedRect(buttonX, y, buttonW, buttonH, 2, kButtonRadius, true);
+      SkerbTheme::drawPixelButton(renderer, buttonX, y, buttonW, buttonH, false);
     }
     const int labelW = renderer.getTextWidth(buttonFont, label, EpdFontFamily::BOLD);
     renderer.drawText(buttonFont, buttonX + (buttonW - labelW) / 2,
