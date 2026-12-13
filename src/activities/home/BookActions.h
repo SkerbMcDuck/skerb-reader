@@ -10,8 +10,17 @@
 class GfxRenderer;
 class MappedInputManager;
 class Activity;
+struct RecentBook;
 
 namespace BookActions {
+
+// Skerb Reader long-press menu for a book cover: Reset Progress, Pin to Home or Unpin, and Remove from Home when
+// the book is on Home. Remove from Home uses FileBrowserAction::RemoveFromRecents.
+std::vector<FileBrowserActionActivity::MenuItem> buildShelfMenuItems(const std::string& fullPath);
+
+// Runs a shelf menu pin/unpin/remove action. Returns the toast to show, or nullptr when the action is not one of
+// those (Reset Progress is the caller's, because it asks for confirmation first).
+const char* applyShelfAction(FileBrowserAction action, const RecentBook& book);
 
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
                                                                       bool includeRemoveFromRecents,

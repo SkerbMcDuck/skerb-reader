@@ -4,7 +4,8 @@
 
 - Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library as covers. No words on screen: a small grab bar at the bottom opens the menu.
 - Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
-- Holding a cover goes straight to Reset Progress. The full book menu stays on a long press of the Confirm button.
+- Holding a cover, on Home or in the Library, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home. Pinned books stay first on Home, ahead of recently read books, and never age out. The full book menu stays on a long press of the Confirm button.
+- Home covers are bigger and fill the screen. Home holds up to three pages of books.
 - A-Z in the Library header opens a letter grid to jump straight to a letter.
 - Make Sleep Screen on a clipping turns the quote, title and author into a sleep screen in the sleep folder.
 - A PC tool (scripts/skerb/Make-Reader-Covers.bat) makes the cover pictures onto the SD card, so the reader never has to build them.

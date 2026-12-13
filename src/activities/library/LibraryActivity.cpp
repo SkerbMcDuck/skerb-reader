@@ -991,7 +991,7 @@ void LibraryActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
   self->selection = event.value + CONTROL_COUNT;
   self->showSelection = false;
   if (event.longPress)
-    self->promptResetProgress(event.value, false);
+    self->showShelfMenu(event.value);
   else
     self->openBook(event.value);
 }
@@ -2002,6 +2002,27 @@ void LibraryActivity::promptRemoveBook(const std::string& path, const std::strin
                                                      std::string(tr(STR_REMOVE_FROM_RECENTS_ACTION)) + "?", title,
                                                      /*ignoreInitialConfirmRelease=*/false),
              std::move(handler));
+}
+
+void LibraryActivity::showShelfMenu(const size_t bookIndex) {
+  RecentBook book;
+  if (!readBook(static_cast<int>(bookIndex), book)) return;
+  openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title,
+                                                          BookActions::buildShelfMenuItems(book.path)),
+             [this, book, bookIndex](const ActivityResult& result) {
+               confirmLongPressCaptured = false;
+               const auto* action = std::get_if<FileBrowserActionResult>(&result.data);
+               if (result.isCancelled || !action) return;
+               const auto chosen = static_cast<FileBrowserAction>(action->action);
+               if (chosen == FileBrowserAction::ResetProgress) {
+                 promptResetProgress(bookIndex, false);
+                 return;
+               }
+               if (const char* message = BookActions::applyShelfAction(chosen, book)) {
+                 BookActions::drawToast(renderer, message);
+                 delay(800);
+               }
+             });
 }
 
 void LibraryActivity::promptResetProgress(const size_t bookIndex, const bool markUnread) {

@@ -457,3 +457,38 @@ void showTouchscreenToast(const GfxRenderer& renderer, const bool readerContext,
 }
 
 }  // namespace BookActions
+
+std::vector<FileBrowserActionActivity::MenuItem> BookActions::buildShelfMenuItems(const std::string& fullPath) {
+  std::vector<FileBrowserActionActivity::MenuItem> items;
+  items.reserve(3);
+  items.push_back({FileBrowserAction::ResetProgress, StrId::STR_RESET_PROGRESS});
+  if (RECENT_BOOKS.isPinned(fullPath)) {
+    items.push_back({FileBrowserAction::UnpinFromHome, StrId::STR_UNPIN_FROM_HOME});
+  } else {
+    items.push_back({FileBrowserAction::PinToHome, StrId::STR_PIN_TO_HOME});
+  }
+  if (RECENT_BOOKS.contains(fullPath)) {
+    items.push_back({FileBrowserAction::RemoveFromRecents, StrId::STR_REMOVE_FROM_HOME});
+  }
+  return items;
+}
+
+const char* BookActions::applyShelfAction(const FileBrowserAction action, const RecentBook& book) {
+  const char* message = nullptr;
+  switch (action) {
+    case FileBrowserAction::PinToHome:
+      message = RECENT_BOOKS.setPinned(book, true) ? tr(STR_PINNED_TO_HOME) : tr(STR_HOME_PINS_FULL);
+      break;
+    case FileBrowserAction::UnpinFromHome:
+      RECENT_BOOKS.setPinned(book, false);
+      message = tr(STR_UNPINNED_FROM_HOME);
+      break;
+    case FileBrowserAction::RemoveFromRecents:
+      RECENT_BOOKS.removeByPath(book.path);
+      message = tr(STR_REMOVED_FROM_HOME);
+      break;
+    default:
+      return nullptr;
+  }
+  return message;
+}

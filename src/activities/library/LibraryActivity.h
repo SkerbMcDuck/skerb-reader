@@ -192,6 +192,8 @@ class LibraryActivity final : public Activity {
   void toggleCoverView();
   // Long press on a book: straight to the reset-progress confirmation.
   void promptResetProgress(size_t bookIndex, bool markUnread);
+  // Long press on a book: Reset Progress, Pin to Home or Unpin, Remove from Home.
+  void showShelfMenu(size_t bookIndex);
   uint32_t letterChoice = UINT32_MAX;
   void openSettings();
   void activateControl(int control);

@@ -2389,10 +2389,11 @@ bool HomeActivity::handleSkerbCoverTouch() {
   int longPressY = 0;
   if (mappedInput.wasScreenLongPress(longPressX, longPressY) &&
       TouchRegistry::getInstance().hitTest(longPressX, longPressY, TouchRegistry::Cover, touchedBookIndex)) {
-    // Holding a cover goes straight to clearing that book's progress; its release must not open the book.
+    // Holding a cover opens its shelf menu (Reset Progress, Pin/Unpin, Remove from Home); its release must not open
+    // the book.
     mappedInput.suppressCurrentTouchContact();
     const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
-    if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) promptResetProgress(recentBooks[bookIndex]);
+    if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) showShelfMenu(recentBooks[bookIndex]);
     return true;
   }
   if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
@@ -2411,6 +2412,40 @@ bool HomeActivity::handleSkerbCoverTouch() {
                            requestUpdate();
                          });
   return true;
+}
+
+void HomeActivity::showShelfMenu(const RecentBook& book) {
+  auto menu = makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title,
+                                                           BookActions::buildShelfMenuItems(book.path));
+  if (!menu) {
+    LOG_ERR("HOME", "OOM: shelf menu");
+    return;
+  }
+  startActivityForResult(std::move(menu), [this, book](const ActivityResult& result) {
+    const auto* action = std::get_if<FileBrowserActionResult>(&result.data);
+    if (result.isCancelled || !action) {
+      requestUpdate();
+      return;
+    }
+    const auto chosen = static_cast<FileBrowserAction>(action->action);
+    if (chosen == FileBrowserAction::ResetProgress) {
+      promptResetProgress(book);
+      return;
+    }
+    if (const char* message = BookActions::applyShelfAction(chosen, book)) {
+      {
+        RenderLock lock(*this);
+        BookActions::drawToast(renderer, message);
+      }
+      delay(800);
+    }
+    // The wall's order and covers changed: reload it and redraw the cached cover snapshot.
+    loadRecentBooks(RecentBooksStore::MAX_RECENT_BOOKS);
+    skerbShelfPage = std::min(skerbShelfPage, skerbShelfPageCount() - 1);
+    coverRendered = false;
+    coverBufferStored = false;
+    requestUpdate();
+  });
 }
 
 void HomeActivity::promptResetProgress(const RecentBook& book) {

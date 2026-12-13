@@ -38,6 +38,8 @@ enum class FileBrowserAction : int {
   MarkUnread = 24,
   EditDetails = 25,
   MakeQuoteSleepScreen = 27,
+  PinToHome = 28,
+  UnpinFromHome = 29,
 };
 
 class FileBrowserActionActivity final : public Activity {
