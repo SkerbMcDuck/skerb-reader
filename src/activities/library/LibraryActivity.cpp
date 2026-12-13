@@ -86,10 +86,10 @@ std::string gridCoverTemplate(const std::string& path) {
   return {};
 }
 
-#if defined(BOARD_HAS_PSRAM) || defined(SIMULATOR)
 // Recently viewed pages of grid covers, as framebuffer bytes. They survive between Library visits, so coming back
 // from a book or flipping back a page restores 9 covers with one memory copy instead of 9 SD decodes. Each page is
-// about 40 KB in PSRAM, kept for the life of the app; S3 boards only.
+// about 40 KB in PSRAM, kept for the life of the app. Boards without PSRAM never fill it, so it costs them only
+// these few empty slots.
 struct GridPageCache {
   uint8_t* buffer = nullptr;
   size_t capacity = 0;
@@ -114,6 +114,16 @@ bool restoreGridPage(const GfxRenderer& renderer, const uint64_t key, const int 
 
 void storeGridPage(const GfxRenderer& renderer, const uint64_t key, const int x, const int y, const int w,
                    const int h) {
+#if !defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR)
+  // Without PSRAM, 40 KB pages would come out of the reader's internal RAM.
+  (void)renderer;
+  (void)key;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
+  return;
+#else
   const size_t needed = renderer.getRegionByteSize(x, y, w, h);
   if (needed == 0) return;
   GridPageCache* target = &gridPageCache[0];
@@ -145,11 +155,8 @@ void storeGridPage(const GfxRenderer& renderer, const uint64_t key, const int x,
   target->size = needed;
   target->key = renderer.copyRegionToBuffer(x, y, w, h, target->buffer, needed) ? key : 0;
   target->lastUsed = ++gridPageCacheClock;
-}
-#else
-bool restoreGridPage(const GfxRenderer&, uint64_t, int, int, int, int) { return false; }
-void storeGridPage(const GfxRenderer&, uint64_t, int, int, int, int) {}
 #endif
+}
 
 uint64_t fnvMix(uint64_t hash, const void* data, const size_t length) {
   const auto* bytes = static_cast<const uint8_t*>(data);
