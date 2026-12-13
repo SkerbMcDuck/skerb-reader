@@ -31,6 +31,7 @@ try:
     from PIL import Image, ImageOps
 except ImportError:
     sys.exit("Pillow is missing. Install it with:  py -m pip install pillow")
+from urllib.parse import unquote
 
 SIZES = [(132, 198), (533, 800)]  # (width, height); must match the firmware's thumbnail names
 CONTRAST = 1.15  # lib/GfxRenderer/BitmapHelpers.cpp CONTRAST_FACTOR
@@ -81,8 +82,6 @@ def find_cover_bytes(epub_path: str):
                     break
         if not cover_href:
             return None
-        from urllib.parse import unquote
-
         full = posixpath.normpath(posixpath.join(base, unquote(cover_href)))
         if full not in names:
             return None
@@ -162,12 +161,8 @@ def make_thumbs(card_root: str, epub_path: str) -> str:
     return "made"
 
 
-def main():
-    if len(sys.argv) != 2:
-        sys.exit("Usage: py make_reader_covers.py <SD card folder, for example E:\\>")
-    root = os.path.abspath(sys.argv[1])
-    if not os.path.isdir(root):
-        sys.exit("Not a folder: %s" % root)
+def make_all(root: str) -> dict:
+    """Make cover pictures for every EPUB on the card at root; returns counts."""
     counts = {"made": 0, "skip": 0, "nocover": 0, "error": 0}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
@@ -187,6 +182,16 @@ def main():
         "Done. Made %d, already there %d, no cover image %d, errors %d."
         % (counts["made"], counts["skip"], counts["nocover"], counts["error"])
     )
+    return counts
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("Usage: py make_reader_covers.py <SD card folder, for example E:\\>")
+    root = os.path.abspath(sys.argv[1])
+    if not os.path.isdir(root):
+        sys.exit("Not a folder: %s" % root)
+    make_all(root)
 
 
 if __name__ == "__main__":
