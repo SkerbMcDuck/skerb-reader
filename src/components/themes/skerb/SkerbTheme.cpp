@@ -14,7 +14,6 @@
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "components/icons/readingStatsIcons.h"
 #include "fontIds.h"
 
 namespace {
@@ -55,11 +54,13 @@ void drawIconRow(const GfxRenderer& renderer) {
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kIconRowHeight;
   renderer.fillRect(0, top, w, kIconRowHeight, false);
-  const freeink::Icon* icons[] = {&icon_lyra_library_32, &icon_cog_32, &icon_reading_stats_32};
+  // Home is between books: just the Library and Settings. Reading tools live inside the book.
+  const freeink::Icon* icons[] = {&icon_lyra_library_32, &icon_cog_32};
+  constexpr int kIcons = 2;
   auto& touch = TouchRegistry::getInstance();
-  for (int i = 0; i < 3; ++i) {
-    const int cellX = w * i / 3;
-    const int cellW = w / 3;
+  for (int i = 0; i < kIcons; ++i) {
+    const int cellX = w * i / kIcons;
+    const int cellW = w / kIcons;
     drawLucideIcon(renderer, *icons[i], cellX + (cellW - 32) / 2, top + (kIconRowHeight - 32) / 2);
     touch.add(Rect{cellX, top, cellW, kIconRowHeight}, SkerbTheme::kHomeIconLibrary + i, TouchRegistry::Item);
   }
@@ -68,24 +69,23 @@ void drawIconRow(const GfxRenderer& renderer) {
 
 void SkerbTheme::setHomeCoverThumb(std::string path) { homeCoverThumb = std::move(path); }
 
-void SkerbTheme::drawQuarterMarks(const GfxRenderer& renderer, const int y, const float percent, int x, int width) {
+void SkerbTheme::drawProgressLine(const GfxRenderer& renderer, const int y, const float percent, int x, int width) {
   if (width <= 0) {
     x = kCoverSide;
     width = renderer.getScreenWidth() - 2 * kCoverSide;
   }
-  constexpr int kGap = 8;
-  const int segment = (width - 3 * kGap) / 4;
-  const int reached = RecentBookProgress::hasPercent(percent)
-                          ? static_cast<int>(std::clamp(percent, 0.0f, 100.0f) / 25.0f + 0.001f)
-                          : 0;
-  for (int i = 0; i < 4; ++i) {
-    const int sx = x + i * (segment + kGap);
-    if (i < reached) {
-      renderer.fillRect(sx, y, segment, kMarksHeight, true);
-    } else {
-      renderer.fillRect(sx, y + kMarksHeight / 2 - 1, segment, 2, true);
-    }
-  }
+  // How far in, at a glance: a thin bar filled to the percentage, with the number beside it.
+  const int value =
+      RecentBookProgress::hasPercent(percent) ? static_cast<int>(std::clamp(percent, 0.0f, 100.0f) + 0.5f) : 0;
+  char label[8];
+  snprintf(label, sizeof(label), "%d%%", value);
+  constexpr int kLabelGap = 8;
+  const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label);
+  const int barW = std::max(1, width - labelW - kLabelGap);
+  renderer.drawRect(x, y, barW, kMarksHeight, true);
+  renderer.fillRect(x, y, barW * value / 100, kMarksHeight, true);
+  const int textH = renderer.getTextHeight(UI_10_FONT_ID);
+  renderer.drawText(UI_10_FONT_ID, x + barW + kLabelGap, y + kMarksHeight / 2 - textH / 2, label);
 }
 
 void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
@@ -139,7 +139,7 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
     }
     const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
                                                                   : RecentBookProgress::loadPercent(book);
-    if (RecentBookProgress::hasPercent(progress)) drawQuarterMarks(renderer, coverBottom + kMarksGap, progress);
+    if (RecentBookProgress::hasPercent(progress)) drawProgressLine(renderer, coverBottom + kMarksGap, progress);
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }

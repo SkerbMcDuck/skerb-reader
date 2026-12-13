@@ -68,7 +68,7 @@ void BookCoverActivity::render(RenderLock&&) {
   // Just the cover, full screen. Where you are in the book shows as quarter marks along the bottom edge.
   renderer.clearScreen();
   drawCover();
-  if (hasProgress) SkerbTheme::drawQuarterMarks(renderer, renderer.getScreenHeight() - 14, progressPercent);
+  if (hasProgress) SkerbTheme::drawProgressLine(renderer, renderer.getScreenHeight() - 18, progressPercent);
   renderer.displayBuffer();
 }
 

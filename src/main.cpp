@@ -122,6 +122,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "components/UITheme.h"
 #include "components/icons/tablerFilledIcons.h"
 #include "fontIds.h"
+#include "network/ToolsSlot.h"
 #include "network/UsbSerialFileTransfer.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/PluginBundle.h"
@@ -887,6 +888,26 @@ void putTiltSensorToSleepForDeepSleep() {
     delay(TILT_SLEEP_RETRY_DELAY_MS);
   }
   LOG_ERR("MAIN", "Tilt sensor did not confirm sleep before deep sleep");
+}
+
+// A reader SD update writes the other app slot, which is where the Tools app lives. Put Tools back from the card
+// (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
+void restoreToolsSlot() {
+  RenderLock lock;
+  struct Progress {
+    Rect popup;
+    int shownTenth;
+  } progress{GUI.drawPopup(renderer, tr(STR_RESTORING_TOOLS)), 0};
+  const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
+    auto* p = static_cast<Progress*>(ctx);
+    const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
+    if (tenth == p->shownTenth) return;
+    p->shownTenth = tenth;
+    GUI.fillPopupProgress(renderer, p->popup, tenth * 10);
+  };
+  if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
+    LOG_ERR("MAIN", "Tools app was not restored");
+  }
 }
 
 bool executeX4ProHomeButtonAction(const uint8_t action,
@@ -1790,6 +1811,11 @@ void setup() {
       activityManager.goToBoot();
       break;
   }
+
+  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
+  // Skerb Reader: holding the side Down button while waking goes straight to the Tools app when it is installed
+  // (Tools comes back with its own "Switch to Reader"). Without Tools it stays the SD firmware recovery picker.
+  if (recoveryFirmwareMode && tools_slot::otherSlotHasTools()) tools_slot::switchToTools();
 
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.

@@ -1052,6 +1052,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
   // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
   skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < 3) {
+    // The Home key: press = Home from anywhere, hold = menu, also inside books. Earlier builds may have saved other
+    // choices (or the in-book lock), which left the key doing nothing.
+    homeButtonTapAction = HOME_BUTTON_BACK_HOME;
+    homeButtonLongPressAction = HOME_BUTTON_READER_MENU;
+    homeButtonInReaderEnabled = 1;
+  }
   if (skerbDefaultsVersion < 2) {
     // Sleep shows a picture from the sleep folder, also after the idle timer, not the page with a small icon.
     sleepScreen = CUSTOM;

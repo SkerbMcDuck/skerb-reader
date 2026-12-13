@@ -669,7 +669,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 2;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 3;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
@@ -792,7 +792,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     return sleepScreen == QUICK_RESUME || (fromTimeout && quickResumeSleepScreen == QUICK_RESUME_AFTER_TIMEOUT);
   }
 
-  bool shouldTrackReadingStats() const { return trackReadingStats != 0; }
+  // Skerb Reader keeps no reading stats: the reader is just your copy of the book. Progress per book still shows.
+  bool shouldTrackReadingStats() const { return false; }
   static const char* getDefaultDeviceName();
   const char* getEffectiveDeviceName() const;
   uint16_t getReadingIdleTimeThresholdSeconds() const;

@@ -31,12 +31,11 @@ class SkerbTheme : public LyraTheme {
   // Touch ids of the Home icons, in order.
   static constexpr int kHomeIconLibrary = 10;
   static constexpr int kHomeIconSettings = 11;
-  static constexpr int kHomeIconStats = 12;
 
   // The screen-height cover thumbnail of the book Home shows; empty draws the small thumbnail instead.
   static void setHomeCoverThumb(std::string path);
   // Four segments across: one filled per quarter of the book read (25, 50, 75, 100%). Full width when width is 0.
-  static void drawQuarterMarks(const GfxRenderer& renderer, int y, float percent, int x = 0, int width = 0);
+  static void drawProgressLine(const GfxRenderer& renderer, int y, float percent, int x = 0, int width = 0);
 
   // Skerb buttons: square with stepped "pixel" corners. Filled is black with white text; otherwise a 2px outline.
   static void drawPixelButton(const GfxRenderer& renderer, int x, int y, int width, int height, bool filled);

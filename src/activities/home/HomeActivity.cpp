@@ -68,6 +68,7 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   FileTransfer,
+  GetBooks,
   Screenshots,
   Settings,
 };
@@ -260,7 +261,13 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
 
-  items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  // Skerb Reader: books come from Calibre over Wi-Fi ("Get books"); USB Drive is in Settings. The old transfer page
+  // (hotspot, OPDS, sync servers) is not offered.
+  if (isSkerbTheme()) {
+    items.push({tr(STR_GET_BOOKS), Transfer, HomeMenuAction::GetBooks});
+  } else {
+    items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  }
   // Skerb Reader: screenshots live in their own folder; this opens it to look through them and delete the bad ones.
   if (isSkerbTheme() && Storage.exists("/screenshots")) {
     items.push({tr(STR_SCREENSHOTS), Image, HomeMenuAction::Screenshots});
@@ -1539,6 +1546,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
+          case HomeMenuAction::GetBooks:
+            activityManager.goToCalibreWireless();
+            break;
           case HomeMenuAction::Screenshots:
             activityManager.goToFileBrowser("/screenshots");
             break;
@@ -1810,6 +1820,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
+        break;
+      case HomeMenuAction::GetBooks:
+        activityManager.goToCalibreWireless();
         break;
       case HomeMenuAction::Screenshots:
         activityManager.goToFileBrowser("/screenshots");
@@ -2502,10 +2515,6 @@ bool HomeActivity::handleSkerbCoverTouch() {
     }
     if (icon == SkerbTheme::kHomeIconSettings) {
       onSettingsOpen();
-      return true;
-    }
-    if (icon == SkerbTheme::kHomeIconStats) {
-      onReadingStatsOpen();
       return true;
     }
   }
