@@ -33,6 +33,7 @@
 #include "CrossPointState.h"
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
+#include "HomeBackground.h"
 #include "MappedInputManager.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
@@ -44,6 +45,7 @@
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -840,6 +842,7 @@ void HomeActivity::onEnter() {
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
   skerbShelfPage = 0;
+  if (isSkerbTheme()) HomeBackground::refresh(renderer);
   minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
   backPressSeen = false;
   minimalMenuIndex = 0;
@@ -2175,13 +2178,19 @@ void HomeActivity::render(RenderLock&&) {
       return;
     }
 
-    bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
-
     coverRectX = safe.x;
     coverRectY = homeTop;
     coverRectW = safe.width;
-    coverRectH = metrics.homeCoverTileHeight;
+    // Skerb's snapshot reaches down to the pull tab so a Home background fills everything between the bars.
+    coverRectH = isSkerbTheme() ? std::max(0, renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight - homeTop)
+                                : metrics.homeCoverTileHeight;
+
+    bool bufferRestored = coverBufferStored && restoreCoverBuffer();
+    if (!bufferRestored && !coverRendered && isSkerbTheme() && HomeBackground::draw(renderer)) {
+      // The picture sits behind the covers only; the battery strip above stays white like the pull tab below.
+      renderer.fillRect(0, 0, renderer.getScreenWidth(), homeTop, false);
+    }
+    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
     if (isSkerbTheme()) {
@@ -2192,8 +2201,8 @@ void HomeActivity::render(RenderLock&&) {
       skerbShelfBooks.assign(recentBooks.begin() + first, recentBooks.begin() + last);
       shownBooks = &skerbShelfBooks;
     }
-    GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, *shownBooks,
-                            selectorIndex, coverRendered, coverBufferStored, bufferRestored,
+    GUI.drawRecentBookCover(renderer, Rect{coverRectX, coverRectY, coverRectW, coverRectH}, *shownBooks, selectorIndex,
+                            coverRendered, coverBufferStored, bufferRestored,
                             std::bind(&HomeActivity::storeCoverBuffer, this),
                             (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
                             currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());

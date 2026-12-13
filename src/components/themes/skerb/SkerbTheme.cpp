@@ -21,7 +21,7 @@ constexpr int kShelfColumns = 3;
 constexpr int kShelfRows = 3;
 constexpr int kShelfBarGap = 6;
 constexpr int kShelfBarHeight = 4;
-constexpr int kTabHeight = 44;
+constexpr int kTabHeight = SkerbTheme::kMenuTabHeight;
 constexpr int kGrabBarWidth = 64;
 constexpr int kGrabBarHeight = 6;
 
@@ -96,6 +96,9 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       const int x = left + (i % kShelfColumns) * (coverW + colGap);
       const int y = top + (i / kShelfColumns) * (rowH + rowGap);
       const RecentBook& book = recentBooks[i];
+      // A white card under each book keeps covers and progress lines solid over a Home background picture
+      // (bitmaps only paint their dark pixels).
+      renderer.fillRect(x - 3, y - 3, coverW + 6, rowH + 6, false);
       drawCoverBox(renderer, book, x, y, coverW, coverH);
       const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
                                                                     : RecentBookProgress::loadPercent(book);

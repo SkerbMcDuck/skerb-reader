@@ -24,6 +24,9 @@ constexpr ThemeMetrics values = [] {
 
 class SkerbTheme : public LyraTheme {
  public:
+  // Height of the white pull-tab strip along the bottom of Home (grab bar and page dots).
+  static constexpr int kMenuTabHeight = 44;
+
   // Skerb buttons: square with stepped "pixel" corners. Filled is black with white text; otherwise a 2px outline.
   static void drawPixelButton(const GfxRenderer& renderer, int x, int y, int width, int height, bool filled);
 
