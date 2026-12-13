@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -1557,6 +1558,7 @@ void HomeActivity::loop() {
       return;
     }
 
+    if (isSkerbTheme()) trackSkerbTouch();
     if (isSkerbTheme() && handleSkerbPageButtons()) return;
 
     switch (mappedInput.wasSwipe()) {
@@ -2384,6 +2386,23 @@ void HomeActivity::onSelectBook(const std::string& path) {
   activityManager.goToReader(path);
 }
 
+void HomeActivity::trackSkerbTouch() {
+  int x = 0;
+  int y = 0;
+  if (mappedInput.isScreenTouchHeld(x, y)) {
+    if (!skerbTouchHeld) {
+      skerbTouchStartX = x;
+      skerbTouchStartY = y;
+    }
+    skerbTouchHeld = true;
+    skerbTouchTracked = true;
+    skerbTouchLastX = x;
+    skerbTouchLastY = y;
+  } else {
+    skerbTouchHeld = false;  // keep the last contact's travel until its tap is judged
+  }
+}
+
 bool HomeActivity::handleSkerbPageButtons() {
   using Button = MappedInputManager::Button;
   // The cover wall has no selection to move: every button flips a whole page, like a swipe. Tapping a cover
@@ -2425,6 +2444,26 @@ bool HomeActivity::handleSkerbCoverTouch() {
     return true;
   }
   if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
+  // A finger that travelled was a swipe that came out short or slow, not a tap: flip the page its way instead of
+  // opening a book. The touch layer only calls 60 px in under 0.7 s a swipe; anything less counts as a tap.
+  const int dx = skerbTouchLastX - skerbTouchStartX;
+  const int dy = skerbTouchLastY - skerbTouchStartY;
+  const bool travelled = skerbTouchTracked && (std::abs(dx) >= kSkerbTapTravelPx || std::abs(dy) >= kSkerbTapTravelPx);
+  skerbTouchTracked = false;
+  if (travelled) {
+    if (std::abs(dx) > std::abs(dy)) {
+      if (dx < 0) {
+        if (skerbShelfPage + 1 < skerbShelfPageCount()) {
+          turnSkerbShelfPage(true);
+        } else {
+          onLibraryOpen();
+        }
+      } else if (skerbShelfPage > 0) {
+        turnSkerbShelfPage(false);
+      }
+    }
+    return true;
+  }
   const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
   if (bookIndex >= static_cast<int>(recentBooks.size())) return true;
   const RecentBook& book = recentBooks[bookIndex];

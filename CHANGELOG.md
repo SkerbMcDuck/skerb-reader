@@ -6,6 +6,7 @@
 - Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
 - Holding a cover, on Home or in the Library, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home. Pinned books stay first on Home, ahead of recently read books, and never age out. The full book menu stays on a long press of the Confirm button.
 - On the Home cover wall and the Library covers, the page buttons flip a whole page of covers instead of moving one book at a time.
+- On Home, a short or slow swipe flips the page instead of opening the book under your finger.
 - Home covers are bigger and fill the screen. Home holds up to three pages of books.
 - A-Z in the Library header opens a letter grid to jump straight to a letter.
 - Make Sleep Screen on a clipping turns the quote, title and author into a sleep screen in the sleep folder.

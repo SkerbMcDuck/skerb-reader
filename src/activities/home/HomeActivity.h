@@ -100,6 +100,15 @@ class HomeActivity final : public Activity {
   bool handleSkerbCoverTouch();
   // Skerb cover wall: page buttons flip whole pages. True when a button was handled.
   bool handleSkerbPageButtons();
+  // Follows the finger on the cover wall so a short or slow swipe is not mistaken for a tap on a cover.
+  void trackSkerbTouch();
+  static constexpr int kSkerbTapTravelPx = 30;
+  bool skerbTouchHeld = false;
+  bool skerbTouchTracked = false;
+  int skerbTouchStartX = 0;
+  int skerbTouchStartY = 0;
+  int skerbTouchLastX = 0;
+  int skerbTouchLastY = 0;
   void showShelfMenu(const RecentBook& book);
   bool bookStatsCached = false;
 
