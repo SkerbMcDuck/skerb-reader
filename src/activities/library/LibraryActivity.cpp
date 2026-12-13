@@ -1288,7 +1288,25 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
     }
     requestUpdate();
   };
-  if (mappedInput.hasTouchHardware()) {
+  if (mappedInput.hasTouchHardware() && gridEnabled() && isSkerbTheme()) {
+    // Covers are picked by tapping, so the buttons flip whole pages of covers instead of moving one book.
+    const bool forward = input.type == Type::Next || input.type == Type::NextPage;
+    const bool back = input.type == Type::Previous || input.type == Type::PreviousPage;
+    if ((forward || back) && rowCount() > 0) {
+      const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+      const int target = std::clamp(gridPageStart + (forward ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
+      if (target != gridPageStart) {
+        swipeDelete.close();
+        gridPageStart = target;
+        selection = CONTROL_COUNT + target;
+        loadedGridPageStart = -1;
+        nextGridCoverRow = -1;
+        gridProgressRow = -1;
+        loadGridProgress();
+        requestUpdate();
+      }
+    }
+  } else if (mappedInput.hasTouchHardware()) {
     if (input.type == Type::Next) move(ButtonNavigator::nextIndex(selection, count));
     if (input.type == Type::Previous) move(ButtonNavigator::previousIndex(selection, count));
     const int page = gridEnabled() ? GRID_PAGE_SIZE : listNav.pageRowsFor(rowCount());

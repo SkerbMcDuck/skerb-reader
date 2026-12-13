@@ -1557,6 +1557,8 @@ void HomeActivity::loop() {
       return;
     }
 
+    if (isSkerbTheme() && handleSkerbPageButtons()) return;
+
     switch (mappedInput.wasSwipe()) {
       case MappedInputManager::SwipeDir::Down:
         minimalHomeNavIndex = 2;
@@ -2380,6 +2382,32 @@ void HomeActivity::onSelectBook(const std::string& path) {
     Storage.remove(CAROUSEL_CACHE_TMP_PATH);
   }
   activityManager.goToReader(path);
+}
+
+bool HomeActivity::handleSkerbPageButtons() {
+  using Button = MappedInputManager::Button;
+  // The cover wall has no selection to move: every button flips a whole page, like a swipe. Tapping a cover
+  // picks the book.
+  const bool next = mappedInput.wasReleased(Button::Down) || mappedInput.wasReleased(Button::Right) ||
+                    mappedInput.wasReleased(Button::PageForward);
+  const bool previous = mappedInput.wasReleased(Button::Up) || mappedInput.wasReleased(Button::Left) ||
+                        mappedInput.wasReleased(Button::PageBack);
+  if (next) {
+    if (skerbShelfPage + 1 < skerbShelfPageCount()) {
+      turnSkerbShelfPage(true);
+    } else {
+      onLibraryOpen();
+    }
+    return true;
+  }
+  if (previous) {
+    if (skerbShelfPage > 0) turnSkerbShelfPage(false);
+    return true;
+  }
+  // Swallow the presses too, so the old per-book focus never moves underneath.
+  return mappedInput.wasPressed(Button::Down) || mappedInput.wasPressed(Button::Right) ||
+         mappedInput.wasPressed(Button::PageForward) || mappedInput.wasPressed(Button::Up) ||
+         mappedInput.wasPressed(Button::Left) || mappedInput.wasPressed(Button::PageBack);
 }
 
 bool HomeActivity::handleSkerbCoverTouch() {
