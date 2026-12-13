@@ -77,6 +77,7 @@
 #include "SdCardFont.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "SkerbPanels.h"
 #include "WordRef.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
@@ -2793,6 +2794,124 @@ void EpubReaderActivity::onExit() {
   restoreGlobalReaderSettings();
 }
 
+bool EpubReaderActivity::openSkerbCockpit() {
+  if (!epub) return false;
+  CockpitInfo info;
+  info.inBook = true;
+  {
+    RenderLock lock(*this);
+    info.percent = getCurrentBookProgressPercent();
+    if (section && section->pageCount > 0) info.pagesLeftInChapter = section->pageCount - section->currentPage - 1;
+  }
+  std::string dictPath = Dictionary::readDictPath(epub->getCachePath().c_str());
+  if (dictPath.empty()) dictPath = Dictionary::readDictPath();
+  if (dictPath.empty()) dictPath = tr(STR_DICT_USE_GLOBAL);
+  const size_t slash = dictPath.find_last_of('/');
+  info.dictionaryName = slash == std::string::npos ? dictPath : dictPath.substr(slash + 1);
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, std::move(info));
+  if (!cockpit) {
+    LOG_ERR("ERE", "OOM: cockpit");
+    return false;
+  }
+  pauseReadingPaceTimer("cockpit");
+  startActivityForResult(std::move(cockpit), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+  return true;
+}
+
+void EpubReaderActivity::openMiniHome() {
+  if (!epub) return;
+  auto miniHome = makeUniqueNoThrow<MiniHomeActivity>(renderer, mappedInput, epub->getPath(), epub->getTitle());
+  if (!miniHome) {
+    LOG_ERR("ERE", "OOM: mini home");
+    return;
+  }
+  pauseReadingPaceTimer("mini_home");
+  startActivityForResult(std::move(miniHome), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+}
+
+bool EpubReaderActivity::handleDoubleTap(const ReaderUtils::TouchPageTurn& touch) {
+  constexpr unsigned long kDoubleTapMs = 400;
+  constexpr int kDoubleTapSlop = 90;
+  if (pendingDoubleTapMenu) {
+    // Wait for the turn-back to finish drawing, then open the sheet over the page the reader was on.
+    if (pendingManualPageTurns.hasPending() || RenderLock::peek()) {
+      drainPendingManualPageTurn();
+      return true;
+    }
+    pendingDoubleTapMenu = false;
+    openMiniHome();
+    return true;
+  }
+  if (!touch.tapped || (!touch.prev && !touch.next)) return false;
+  const unsigned long now = millis();
+  if (lastTapTurnMs != 0 && now - lastTapTurnMs < kDoubleTapMs && std::abs(touch.x - lastTapX) < kDoubleTapSlop &&
+      std::abs(touch.y - lastTapY) < kDoubleTapSlop) {
+    lastTapTurnMs = 0;
+    pendingDoubleTapMenu = true;
+    requestManualPageTurn(!lastTapForward, "double_tap");
+    return true;
+  }
+  lastTapTurnMs = now;
+  lastTapX = touch.x;
+  lastTapY = touch.y;
+  lastTapForward = touch.next;
+  return false;
+}
+
+void EpubReaderActivity::openJump() {
+  if (!epub) return;
+  int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  float percent = 0.0f;
+  {
+    RenderLock lock(*this);
+    if (section) tocIndex = section->getTocIndexForPage(section->currentPage);
+    percent = getCurrentBookProgressPercent();
+  }
+  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent);
+  if (!jump) {
+    LOG_ERR("ERE", "OOM: jump");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(jump), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+}
+
+void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
+  resumeReadingPaceTimer("skerb_panel_return");
+  const auto* menu = std::get_if<MenuResult>(&result.data);
+  if (result.isCancelled || !menu) {
+    requestUpdate();
+    return;
+  }
+  switch (static_cast<SkerbPanelAction>(menu->action)) {
+    case SkerbPanelAction::Jump:
+      openJump();
+      return;
+    case SkerbPanelAction::Dictionary:
+      onReaderMenuConfirm(EpubReaderMenuAction::SET_BOOK_DICTIONARY, false);
+      return;
+    case SkerbPanelAction::Chapter: {
+      if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
+      const auto item = epub->getTocItem(menu->drawerValue);
+      if (item.spineIndex < 0) break;
+      RenderLock lock(*this);
+      clearFootnotePreviewState();
+      currentSpineIndex = item.spineIndex;
+      pendingAnchor = item.anchor;
+      nextPageNumber = 0;
+      section.reset();
+      armReadingPaceWarmup("chapter_jump");
+      break;
+    }
+    case SkerbPanelAction::Percent:
+      jumpToPercent(static_cast<float>(menu->drawerPage) / 100.0f);
+      break;
+    case SkerbPanelAction::None:
+      break;
+  }
+  requestUpdate();
+}
+
 void EpubReaderActivity::openReaderMenu() {
   clearPendingManualPageTurns();
   int chapterPage = 0;
@@ -3764,6 +3883,14 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+  // Skerb Reader: swipe up in a book opens the mini-Home sheet; holding the Home key, the middle tap and Confirm
+  // still open the full reading menu.
+  if (!endOfBookMenuOpen && mappedInput.hasTouch() && mappedInput.wasReaderMenuGesture() &&
+      !mappedInput.wasReaderMenuHold()) {
+    openMiniHome();
+    return;
+  }
+
   // Enter reader menu activity.
   if (!endOfBookMenuOpen && (confirmReleased || touch.menu || ReaderUtils::isTouchMenuGesture(mappedInput))) {
     openReaderMenu();
@@ -3886,6 +4013,8 @@ void EpubReaderActivity::loop() {
     mappedInput.suppressNextPowerRelease();
     return;
   }
+
+  if (handleDoubleTap(touch)) return;
 
   auto [prevTriggered, nextTriggered, fromSideBtn, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
   prevTriggered = prevTriggered || touch.prev;

@@ -55,6 +55,7 @@
 #include "reader/EpubReaderActivity.h"
 #include "reader/GlobalReadingStats.h"
 #include "reader/ReaderActivity.h"
+#include "reader/SkerbPanels.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
@@ -175,6 +176,18 @@ bool openFrontlightPanel(Activity& activity, GfxRenderer& renderer, MappedInputM
     const auto* panelResult = std::get_if<FrontlightPanelResult>(&result.data);
     if (panelResult) activity.handleFrontlightPanelResult(*panelResult);
   });
+  return true;
+}
+
+// Skerb Reader replaces the stock light panel with its own cockpit. The open book fills in its rows itself.
+bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  if (activity.openSkerbCockpit()) return true;
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, CockpitInfo{});
+  if (!cockpit) {
+    LOG_ERR("ACT", "OOM opening cockpit");
+    return openFrontlightPanel(activity, renderer, mappedInput);
+  }
+  activity.startActivityForResult(std::move(cockpit), [&activity](const ActivityResult&) { activity.requestUpdate(); });
   return true;
 }
 
@@ -619,7 +632,7 @@ void ActivityManager::loop() {
       if (supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
                                   currentActivity->isReaderActivity()) &&
           currentActivity->name != "FrontlightPanel" && currentActivity->allowFrontlightPanelGesture() &&
-          lightPanelGesture && openFrontlightPanel(*currentActivity, renderer, mappedInput)) {
+          lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput)) {
         return;
       }
       // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed

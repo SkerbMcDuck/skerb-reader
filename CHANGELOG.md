@@ -2,7 +2,14 @@
 
 ### Added
 
-- Home shows the book you are reading as one big cover; tap it to read. Under it, quarter marks show how far in you are (25, 50, 75, 100). A row of three icons at the bottom opens the Library, Settings and Stats. Swipe left or right for your other recent books, and past the last one into the Library.
+- Swipe down anywhere opens the cockpit: frontlight bar and on/off, Wi-Fi and battery, Switch to Tools and Sleep now. In a book it also shows how far in you are, pages left in the chapter, the book's dictionary (tap to switch) and Jump.
+- Jump: the book's chapters (tap one to go there) and a bar to scrub to any point, then Go.
+- Swipe up in a book opens a small sheet with the cover and Home, Library and Settings. Double-tap a page opens it too: an easy way out of a book.
+- Switch to Tools (Settings or cockpit) restarts into the X4 Pro Tools app when it is installed in the second slot. Holding side Down while pressing Power also starts Tools when it is installed, otherwise the SD firmware picker.
+- After an SD firmware update, the reader puts Tools back from /firmware/tools.bin (or /tools.bin) on the card.
+- Get books on the Home menu opens Calibre Wireless. USB Drive is in Settings.
+- Your place in a book is kept when the file is renamed, moved or deleted and put back: books are recognized by their contents. Deleting a book on the reader keeps its place too; Reset Progress is the way to clear it.
+- Home shows the book you are reading as one big cover; tap it to read. Under it, a bar shows how far in you are. Two icons at the bottom open the Library and Settings. Swipe left or right for your other recent books, and past the last one into the Library.
 - The cover page is just the cover, full screen. Swipe left or tap to read (it picks up where you left off), swipe right or press Back to go back, hold for a menu with Reset Progress.
 - Holding a cover, on Home, in the Library or on the cover page, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home.
 - The Home key works like a phone's: press it to go Home from anywhere (on Home it jumps back to your current book), hold it for the menu.
@@ -16,7 +23,8 @@
 
 ### Changed
 
-- Progress outside the open book shows as quarter benchmarks (25/50/75/100). The exact percentage stays in the reader.
+- Progress shows as a bar with its percentage on Home, the cover page and the cockpit.
+- Home key settings get the phone-style defaults once (press = Home, hold = menu, works in books).
 - The Library uses the same gestures as everywhere else: swipe from the bottom edge goes Home, from the top edge opens the quick panel; other swipes flip pages.
 - Library covers come up fast: a never-opened book reads only its cover, and the next page is made while you look at the current one.
 - Sleep always shows a picture from the sleep folder (pin one as favorite to keep just that one).
@@ -28,6 +36,8 @@
 
 ### Removed
 
+- Reading stats: no stats screens, Stats icon, time or time-of-day tracking. Only how far you are in each book is kept.
+- Settings no longer list Reading Stats, Sync Server, OPDS or Plugins; File Transfer on Home is replaced by Get books. The nearby reader-to-reader code stays in for later.
 - The quote sleep screen maker (Make Sleep Screen on clippings) and the sleep queue code.
 - Screenshots no longer go into the sleep folder.
 
