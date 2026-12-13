@@ -101,6 +101,7 @@ ReaderCockpitActivity::ReaderCockpitActivity(GfxRenderer& renderer, MappedInputM
 
 void ReaderCockpitActivity::onEnter() {
   Activity::onEnter();
+  warmthSupported = Frontlight.present() && Frontlight.hasColorTemperature();
   requestUpdate();
 }
 
@@ -129,8 +130,6 @@ void ReaderCockpitActivity::setWarmth(const int value) {
   requestUpdate();
 }
 
-bool ReaderCockpitActivity::hasWarmth() const { return Frontlight.present() && Frontlight.hasColorTemperature(); }
-
 void ReaderCockpitActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
       mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Up) {
@@ -145,7 +144,7 @@ void ReaderCockpitActivity::loop() {
     if (std::abs(value - Frontlight.brightness()) >= 5) setBrightness(value);
     return;
   }
-  if (hasWarmth() && mappedInput.isScreenTouchHeld(x, y) && contains(warmBar, x, y)) {
+  if (warmthSupported && mappedInput.isScreenTouchHeld(x, y) && contains(warmBar, x, y)) {
     const int value = (x - warmBar.x) * 100 / std::max(1, warmBar.width);
     if (std::abs(value - Frontlight.warmth()) >= 5) setWarmth(value);
     return;
@@ -159,7 +158,7 @@ void ReaderCockpitActivity::loop() {
     setBrightness((x - lightBar.x) * 100 / std::max(1, lightBar.width));
     return;
   }
-  if (hasWarmth() && contains(warmBar, x, y)) {
+  if (warmthSupported && contains(warmBar, x, y)) {
     setWarmth((x - warmBar.x) * 100 / std::max(1, warmBar.width));
     return;
   }
@@ -202,7 +201,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   const int statusH = 40;
   int contentH = statusH + 70 + kButtonH + kGap + 20;
   if (info.inBook) contentH += 64 + 2 * (kButtonH + kGap);
-  if (hasWarmth()) contentH += 56;
+  if (warmthSupported) contentH += 56;
   panelBottom = contentH;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
@@ -217,7 +216,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   if (Frontlight.present()) {
     renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_FRONTLIGHT));
     const int labelW = std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_FRONTLIGHT)),
-                                hasWarmth() ? renderer.getTextWidth(UI_12_FONT_ID, tr(STR_WARMTH)) : 0) +
+                                warmthSupported ? renderer.getTextWidth(UI_12_FONT_ID, tr(STR_WARMTH)) : 0) +
                        14;
     const int toggleW =
         std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_OFF)), renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ON))) +
@@ -230,7 +229,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     drawButton(renderer, toggle, Frontlight.isOn() ? tr(STR_ON) : tr(STR_OFF), Frontlight.isOn());
     buttons.push_back({toggle, kLightToggle});
     // Warmth: same kind of bar, right under the light, when the light can change color.
-    if (hasWarmth()) {
+    if (warmthSupported) {
       y += 56;
       renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_WARMTH));
       warmBar = Rect{lightBar.x, y + 14, lightBar.width, 36};

@@ -54,11 +54,11 @@ class ReaderCockpitActivity final : public Activity {
   void close(SkerbPanelAction action = SkerbPanelAction::None);
   void setBrightness(int value);
   void setWarmth(int value);
-  bool hasWarmth() const;
   CockpitInfo info;
   std::vector<SkerbPanels::Button> buttons;
   Rect lightBar{};
   Rect warmBar{};
+  bool warmthSupported = false;  // the light can change color
   int panelBottom = 0;
   bool lightChanged = false;
 };
