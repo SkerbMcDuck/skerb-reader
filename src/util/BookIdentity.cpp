@@ -3,6 +3,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -166,9 +167,9 @@ void adoptProgress(const std::string& epubPath, const std::string& cachePath) {
   const std::string folder = folderName(cachePath);
   auto index = loadIndex();
   uint64_t key = 0;
-  for (const auto& e : index) {
-    if (e.folder == folder) key = e.key;
-  }
+  // Last entry for this folder wins, so read the index from the end.
+  const auto it = std::find_if(index.rbegin(), index.rend(), [&folder](const auto& e) { return e.folder == folder; });
+  if (it != index.rend()) key = it->key;
   const bool known = key != 0;
   if (known && hasPlace(cachePath)) return;  // the usual open: nothing to do
   if (!known) key = contentKey(epubPath);

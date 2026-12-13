@@ -6,8 +6,10 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <iterator>
 
 #include "OtaBootSwitch.h"
 
@@ -32,10 +34,9 @@ constexpr char kRecordPath[] = "/.crosspoint/tools-slot.sha";
 constexpr const char* kToolsPaths[] = {"/firmware/tools.bin", "/tools.bin"};
 
 const char* toolsImagePath() {
-  for (const char* path : kToolsPaths) {
-    if (Storage.exists(path)) return path;
-  }
-  return nullptr;
+  const auto it = std::find_if(std::begin(kToolsPaths), std::end(kToolsPaths),
+                               [](const char* path) { return Storage.exists(path); });
+  return it == std::end(kToolsPaths) ? nullptr : *it;
 }
 
 bool readFileSha(const char* path, Sha& sha) {
