@@ -11,5 +11,5 @@ constexpr const char* kFolder = "/home-background";
 void refresh(const GfxRenderer& renderer);
 
 // Draws the cached wallpaper over the whole screen. Returns false (drawing nothing) when there is none.
-bool draw(GfxRenderer& renderer);
+bool draw(const GfxRenderer& renderer);
 }  // namespace HomeBackground

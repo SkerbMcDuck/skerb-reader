@@ -92,7 +92,7 @@ void refresh(const GfxRenderer& renderer) {
   cachedPath = path;
 }
 
-bool draw(GfxRenderer& renderer) {
+bool draw(const GfxRenderer& renderer) {
   if (cachedPath.empty()) return false;
   HalFile file;
   if (!Storage.openFileForRead("HBG", cachedPath, file)) {
