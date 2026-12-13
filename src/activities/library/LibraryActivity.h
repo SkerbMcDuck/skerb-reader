@@ -76,6 +76,10 @@ class LibraryActivity final : public Activity {
   int loadedGridPageStart = -1;
   int nextGridCoverRow = -1;
   bool gridCoverAdded = false;
+  // Set when a new cover asks for a repaint; cleared by render() so covers appear one by one.
+  volatile bool gridFrameOwed = false;
+  int prefetchPageStart = -1;
+  int prefetchRow = -1;
   int16_t gridCoverWidth = 0;
   int16_t gridCoverHeight = 0;
   int gridProgressRow = -1;
@@ -146,6 +150,7 @@ class LibraryActivity final : public Activity {
   void buildListScreen(UiApp::ScreenType& screen);
   void buildGrid(UiApp::ScreenType& screen);
   void loadGridPageCovers();
+  void prefetchNextGridPage();
   bool loadGridCover(int row);
   void loadGridProgress();
   bool gridEnabled() const;

@@ -1140,10 +1140,15 @@ void LibraryActivity::loop() {
     return;
   }
   // Prepare at most one cover between input checks, then repaint the completed page.
-  if (gridEnabled())
-    loadGridPageCovers();
-  else
+  if (gridEnabled()) {
+    if (gridFrameOwed) return;
+    if (gridPageStart != loadedGridPageStart)
+      loadGridPageCovers();
+    else if (isSkerbTheme())
+      prefetchNextGridPage();
+  } else {
     resolveRecentBadgeWhileIdle();
+  }
 }
 
 void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
@@ -1821,13 +1826,33 @@ void LibraryActivity::loadGridPageCovers() {
   }
   if (nextGridCoverRow < pageEnd && loadGridCover(nextGridCoverRow++)) {
     gridCoverAdded = true;
-    // Skerb Reader shows each cover as soon as it is ready instead of waiting for the whole page.
-    if (isSkerbTheme()) requestUpdate();
+    // Skerb Reader shows each cover as soon as it is ready instead of waiting for the whole page. Hold the next
+    // cover until that frame is drawn: this loop holds the render lock while it decodes, so back-to-back covers
+    // kept the screen from updating until the whole page was done.
+    if (isSkerbTheme()) {
+      gridFrameOwed = true;
+      requestUpdate();
+    }
   }
   if (nextGridCoverRow >= pageEnd) {
     loadedGridPageStart = gridPageStart;
     nextGridCoverRow = -1;
     if (gridCoverAdded && !isSkerbTheme()) requestUpdate();
+  }
+}
+
+void LibraryActivity::prefetchNextGridPage() {
+  // While the current page sits on screen, quietly make the next page's covers so a swipe finds them ready.
+  const int nextStart = gridPageStart + GRID_PAGE_SIZE;
+  if (nextStart >= rowCount()) return;
+  if (prefetchPageStart != nextStart) {
+    prefetchPageStart = nextStart;
+    prefetchRow = nextStart;
+  }
+  const int nextEnd = std::min(nextStart + GRID_PAGE_SIZE, rowCount());
+  // Existing thumbnails are a cheap exists() check, so skip past them in one pass and decode at most one cover.
+  while (prefetchRow < nextEnd) {
+    if (loadGridCover(prefetchRow++)) return;
   }
 }
 
@@ -1844,6 +1869,13 @@ bool LibraryActivity::loadGridCover(const int row) {
     return false;
   if (FsHelpers::hasEpubExtension(book.path)) {
     Epub epub(book.path, "/.crosspoint");
+    if (!recent && !Epub::hasCache(book.path, "/.crosspoint")) {
+      // A book that was never opened has no book cache. Building one parses the whole spine and table of
+      // contents, which took seconds per cover. Reading only the package file is enough to find the cover.
+      return sharedHeight > 0 ? epub.generateThumbBmpFromSource(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
+                              : epub.generateThumbBmpFromSource(gridCoverWidth, gridCoverHeight, &renderer,
+                                                                SETTINGS.getReaderFontId());
+    }
     if (!epub.load(true, true, Epub::XLocationLoadMode::Skip)) {
       LOG_ERR("LIB", "Cannot load EPUB cover for %s", book.path.c_str());
       return false;
@@ -1878,6 +1910,7 @@ bool LibraryActivity::loadGridCover(const int row) {
 }
 
 void LibraryActivity::render(RenderLock&&) {
+  gridFrameOwed = false;
   uiReady = false;
   recentBadgeWork.reset();
   if (initialScanPending) {
