@@ -560,7 +560,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // X4 Pro capacitive Home-key actions. Values below SHORT_PWRBTN_COUNT map
   // directly to the matching power-button shortcut action.
   uint8_t homeButtonTapAction = HOME_BUTTON_BACK_HOME;
-  uint8_t homeButtonDoubleTapAction = HOME_BUTTON_TOGGLE_FRONTLIGHT;
+  uint8_t homeButtonDoubleTapAction = HOME_BUTTON_BACK_HOME;
   uint8_t homeButtonLongPressAction = HOME_BUTTON_READER_MENU;
   // Home-key devices can lock the capacitive Home key while a reader page is
   // active. Reader menus temporarily override this without changing the value.
@@ -669,7 +669,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 3;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 4;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;

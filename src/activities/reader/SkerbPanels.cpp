@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "GlobalActions.h"
 #include "MappedInputManager.h"
@@ -120,6 +121,16 @@ void ReaderCockpitActivity::setBrightness(const int value) {
   requestUpdate();
 }
 
+void ReaderCockpitActivity::setWarmth(const int value) {
+  const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
+  Frontlight.setWarmth(level);
+  SETTINGS.frontlightWarmth = level;
+  lightChanged = true;
+  requestUpdate();
+}
+
+bool ReaderCockpitActivity::hasWarmth() const { return Frontlight.present() && Frontlight.hasColorTemperature(); }
+
 void ReaderCockpitActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
       mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Up) {
@@ -134,6 +145,11 @@ void ReaderCockpitActivity::loop() {
     if (std::abs(value - Frontlight.brightness()) >= 5) setBrightness(value);
     return;
   }
+  if (hasWarmth() && mappedInput.isScreenTouchHeld(x, y) && contains(warmBar, x, y)) {
+    const int value = (x - warmBar.x) * 100 / std::max(1, warmBar.width);
+    if (std::abs(value - Frontlight.warmth()) >= 5) setWarmth(value);
+    return;
+  }
   if (!mappedInput.wasScreenTapped(x, y)) return;
   if (y >= panelBottom) {
     close();
@@ -141,6 +157,10 @@ void ReaderCockpitActivity::loop() {
   }
   if (Frontlight.present() && contains(lightBar, x, y)) {
     setBrightness((x - lightBar.x) * 100 / std::max(1, lightBar.width));
+    return;
+  }
+  if (hasWarmth() && contains(warmBar, x, y)) {
+    setWarmth((x - warmBar.x) * 100 / std::max(1, warmBar.width));
     return;
   }
   switch (hit(buttons, x, y)) {
@@ -182,6 +202,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   const int statusH = 40;
   int contentH = statusH + 70 + kButtonH + kGap + 20;
   if (info.inBook) contentH += 64 + 2 * (kButtonH + kGap);
+  if (hasWarmth()) contentH += 56;
   panelBottom = contentH;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
@@ -195,7 +216,9 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   // Light: a bar you tap or drag, and an on/off button.
   if (Frontlight.present()) {
     renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_FRONTLIGHT));
-    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, tr(STR_FRONTLIGHT)) + 14;
+    const int labelW = std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_FRONTLIGHT)),
+                                hasWarmth() ? renderer.getTextWidth(UI_12_FONT_ID, tr(STR_WARMTH)) : 0) +
+                       14;
     const int toggleW =
         std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_OFF)), renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ON))) +
         32;
@@ -206,6 +229,15 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     const Rect toggle{w - kSide - toggleW, y + 8, toggleW, 48};
     drawButton(renderer, toggle, Frontlight.isOn() ? tr(STR_ON) : tr(STR_OFF), Frontlight.isOn());
     buttons.push_back({toggle, kLightToggle});
+    // Warmth: same kind of bar, right under the light, when the light can change color.
+    if (hasWarmth()) {
+      y += 56;
+      renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_WARMTH));
+      warmBar = Rect{lightBar.x, y + 14, lightBar.width, 36};
+      renderer.drawRect(warmBar.x, warmBar.y, warmBar.width, warmBar.height, 2, true);
+      const int warmFill = (warmBar.width - 8) * Frontlight.warmth() / 100;
+      renderer.fillRect(warmBar.x + 4, warmBar.y + 4, warmFill, warmBar.height - 8, true);
+    }
   }
   y += 70;
 
@@ -285,6 +317,9 @@ void MiniHomeActivity::loop() {
     case kSettings:
       activityManager.goToSettings();
       return;
+    case kNotes:
+      finishWith(*this, SkerbPanelAction::Notes);
+      return;
     default:
       return;
   }
@@ -311,15 +346,18 @@ void MiniHomeActivity::render(RenderLock&&) {
 
   const int bx = cover.x + cover.width + 20;
   const int bw = w - kSide - bx;
-  const int step = (cover.height - 3 * kButtonH) / 2;
+  const int step = (cover.height - 4 * kButtonH) / 3;
   const Rect home{bx, cover.y, bw, kButtonH};
   const Rect library{bx, cover.y + kButtonH + step, bw, kButtonH};
-  const Rect settings{bx, cover.y + 2 * (kButtonH + step), bw, kButtonH};
+  const Rect notes{bx, cover.y + 2 * (kButtonH + step), bw, kButtonH};
+  const Rect settings{bx, cover.y + 3 * (kButtonH + step), bw, kButtonH};
   drawButton(renderer, home, tr(STR_HOME));
   drawButton(renderer, library, tr(STR_LIBRARY));
+  drawButton(renderer, notes, tr(STR_NOTES));
   drawButton(renderer, settings, tr(STR_SETTINGS_TITLE));
   buttons.push_back({home, kHome});
   buttons.push_back({library, kLibrary});
+  buttons.push_back({notes, kNotes});
   buttons.push_back({settings, kSettings});
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
@@ -374,6 +412,8 @@ void JumpActivity::loop() {
   const int id = hit(buttons, x, y);
   if (id == kClose) {
     finishWith(*this, SkerbPanelAction::None);
+  } else if (id == kMarks) {
+    finishWith(*this, SkerbPanelAction::Marks);
   } else if (id == kGo) {
     finishWith(*this, SkerbPanelAction::Percent, targetPercent);
   } else if (id >= kRowBase) {
@@ -393,6 +433,15 @@ void JumpActivity::render(RenderLock&&) {
   const Rect closeRect{w - kSide - 90, 12, 90, 44};
   drawButton(renderer, closeRect, tr(STR_DONE));
   buttons.push_back({closeRect, kClose});
+  // Marks: the passages saved in this book. Tap one there to go to it.
+  if (CLIPPINGS.clippingCount() > 0) {
+    char marks[32];
+    snprintf(marks, sizeof(marks), tr(STR_MARKS_FORMAT), static_cast<int>(CLIPPINGS.clippingCount()));
+    const int marksW = renderer.getTextWidth(UI_12_FONT_ID, marks) + 32;
+    const Rect marksRect{closeRect.x - kGap - marksW, 12, marksW, 44};
+    drawButton(renderer, marksRect, marks);
+    buttons.push_back({marksRect, kMarks});
+  }
   renderer.fillRect(kSide, 66, innerW, 2, true);
 
   // Scrubber at the bottom: tap or drag anywhere on the bar, then Go.

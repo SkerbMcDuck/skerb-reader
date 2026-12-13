@@ -35,6 +35,7 @@
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
 #include "MappedInputManager.h"
+#include "NotesActivity.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
@@ -69,6 +70,7 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   GetBooks,
+  Notes,
   Screenshots,
   Settings,
 };
@@ -257,7 +259,8 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
-  if (hasBookmarks || hasClippings) {
+  // Skerb Reader: saved passages live with their book (Jump > Marks), so there is no global list here.
+  if (!isSkerbTheme() && (hasBookmarks || hasClippings)) {
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
 
@@ -268,6 +271,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   } else {
     items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   }
+  if (isSkerbTheme()) items.push({tr(STR_NOTES), Text, HomeMenuAction::Notes});
   // Skerb Reader: screenshots live in their own folder; this opens it to look through them and delete the bad ones.
   if (isSkerbTheme() && Storage.exists("/screenshots")) {
     items.push({tr(STR_SCREENSHOTS), Image, HomeMenuAction::Screenshots});
@@ -1412,6 +1416,21 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
+void HomeActivity::openNotes() {
+  minimalMenuOpen = false;
+  auto notes = makeUniqueNoThrow<NotesActivity>(renderer, mappedInput);
+  if (!notes) {
+    LOG_ERR("HOME", "OOM: notes");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(notes), [this](const ActivityResult&) {
+    coverRendered = false;
+    coverBufferStored = false;
+    requestUpdate();
+  });
+}
+
 bool HomeActivity::handleHomeGesture() {
   // Home key on Home: close the drawer and go back to the first page (the current book).
   const bool changed = minimalMenuOpen || skerbShelfPage != 0;
@@ -1421,13 +1440,26 @@ bool HomeActivity::handleHomeGesture() {
     coverBufferStored = false;
   }
   minimalMenuOpen = false;
-  if (changed) requestUpdate();
+  if (changed) {
+    requestUpdate();
+  } else {
+    // Already on the first page: nothing would move, so show a short "Home" flash to say the key was seen.
+    RenderLock lock(*this);
+    BookActions::drawToast(renderer, tr(STR_HOME));
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    homeFlashUntil = millis() + 700;
+  }
   return true;
 }
 
 // The Home input loop routes every theme's gestures; cppcheck's normal level only notes it stops tracing loops here.
 // cppcheck-suppress checkLevelNormal
 void HomeActivity::loop() {
+  if (homeFlashUntil != 0 && static_cast<long>(millis() - homeFlashUntil) >= 0) {
+    homeFlashUntil = 0;
+    coverRendered = false;
+    requestUpdate();
+  }
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
       quickActionsLongPowerHandled = false;
@@ -1548,6 +1580,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::GetBooks:
             activityManager.goToCalibreWireless();
+            break;
+          case HomeMenuAction::Notes:
+            openNotes();
             break;
           case HomeMenuAction::Screenshots:
             activityManager.goToFileBrowser("/screenshots");
@@ -1823,6 +1858,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::GetBooks:
         activityManager.goToCalibreWireless();
+        break;
+      case HomeMenuAction::Notes:
+        openNotes();
         break;
       case HomeMenuAction::Screenshots:
         activityManager.goToFileBrowser("/screenshots");

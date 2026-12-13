@@ -2,9 +2,13 @@
 
 ### Added
 
+- Notes: a notepad on the reader. Open it from the Home menu or the sheet you get by swiping up in a book. Notes are plain text files in /notes on the card. New note and Add type with the on-screen keyboard; hold a note to delete it.
+- Warmth bar in the pull-down, under the light bar, when the light can change color.
+- Jump shows Marks (N) when the book has saved passages; tap it to see them and go to one.
+
 - Swipe down anywhere opens the cockpit: frontlight bar and on/off, Wi-Fi and battery, Switch to Tools and Sleep now. In a book it also shows how far in you are, pages left in the chapter, the book's dictionary (tap to switch) and Jump.
 - Jump: the book's chapters (tap one to go there) and a bar to scrub to any point, then Go.
-- Swipe up in a book opens a small sheet with the cover and Home, Library and Settings. Double-tap a page opens it too: an easy way out of a book.
+- Swipe up in a book opens a small sheet with the cover and Home, Library, Notes and Settings.
 - Switch to Tools (Settings or cockpit) restarts into the X4 Pro Tools app when it is installed in the second slot. Holding side Down while pressing Power also starts Tools when it is installed, otherwise the SD firmware picker.
 - After an SD firmware update, the reader puts Tools back from /firmware/tools.bin (or /tools.bin) on the card.
 - Get books on the Home menu opens Calibre Wireless. USB Drive is in Settings.
@@ -24,7 +28,9 @@
 ### Changed
 
 - Progress shows as a bar with its percentage on Home, the cover page and the cockpit.
-- Home key settings get the phone-style defaults once (press = Home, hold = menu, works in books).
+- Home key: a press or a double tap goes Home at once, from anywhere; hold for the menu. On Home's first page it flashes "Home" so you can tell it was seen. (A double tap used to toggle the light, which made the key look dead.)
+- The Home menu uses the Skerb look and no longer lists Clippings (they live with their book, under Jump > Marks).
+- The reading menu no longer offers the QR page or reading pace.
 - The Library uses the same gestures as everywhere else: swipe from the bottom edge goes Home, from the top edge opens the quick panel; other swipes flip pages.
 - Library covers come up fast: a never-opened book reads only its cover, and the next page is made while you look at the current one.
 - Sleep always shows a picture from the sleep folder (pin one as favorite to keep just that one).

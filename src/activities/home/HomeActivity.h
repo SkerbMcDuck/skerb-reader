@@ -57,6 +57,8 @@ class HomeActivity final : public Activity {
   bool hasClippings = false;
   bool hasPlugins = false;
   bool minimalMenuOpen = false;
+  void openNotes();
+  unsigned long homeFlashUntil = 0;  // Skerb: clear the "Home" key flash after this time
   bool minimalSuppressInitialFrontRelease = false;
   bool homeBookSwapLongPressHandled = false;
   bool quickActionsLongPowerHandled = false;

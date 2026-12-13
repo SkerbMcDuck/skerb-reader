@@ -79,6 +79,7 @@
 #include "SilentRestart.h"
 #include "SkerbPanels.h"
 #include "WordRef.h"
+#include "activities/home/NotesActivity.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
 #include "activities/settings/HyphenationManagerActivity.h"
@@ -2829,35 +2830,6 @@ void EpubReaderActivity::openMiniHome() {
   startActivityForResult(std::move(miniHome), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
 }
 
-bool EpubReaderActivity::handleDoubleTap(const ReaderUtils::TouchPageTurn& touch) {
-  constexpr unsigned long kDoubleTapMs = 400;
-  constexpr int kDoubleTapSlop = 90;
-  if (pendingDoubleTapMenu) {
-    // Wait for the turn-back to finish drawing, then open the sheet over the page the reader was on.
-    if (pendingManualPageTurns.hasPending() || RenderLock::peek()) {
-      drainPendingManualPageTurn();
-      return true;
-    }
-    pendingDoubleTapMenu = false;
-    openMiniHome();
-    return true;
-  }
-  if (!touch.tapped || (!touch.prev && !touch.next)) return false;
-  const unsigned long now = millis();
-  if (lastTapTurnMs != 0 && now - lastTapTurnMs < kDoubleTapMs && std::abs(touch.x - lastTapX) < kDoubleTapSlop &&
-      std::abs(touch.y - lastTapY) < kDoubleTapSlop) {
-    lastTapTurnMs = 0;
-    pendingDoubleTapMenu = true;
-    requestManualPageTurn(!lastTapForward, "double_tap");
-    return true;
-  }
-  lastTapTurnMs = now;
-  lastTapX = touch.x;
-  lastTapY = touch.y;
-  lastTapForward = touch.next;
-  return false;
-}
-
 void EpubReaderActivity::openJump() {
   if (!epub) return;
   int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
@@ -2903,6 +2875,22 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       armReadingPaceWarmup("chapter_jump");
       break;
     }
+    case SkerbPanelAction::Notes: {
+      auto notes = makeUniqueNoThrow<NotesActivity>(renderer, mappedInput);
+      if (!notes) {
+        LOG_ERR("ERE", "OOM: notes");
+        break;
+      }
+      pauseReadingPaceTimer("notes");
+      startActivityForResult(std::move(notes), [this](const ActivityResult&) {
+        resumeReadingPaceTimer("notes_return");
+        requestUpdate();
+      });
+      return;
+    }
+    case SkerbPanelAction::Marks:
+      onReaderMenuConfirm(EpubReaderMenuAction::VIEW_CLIPPINGS, false);
+      return;
     case SkerbPanelAction::Percent:
       jumpToPercent(static_cast<float>(menu->drawerPage) / 100.0f);
       break;
@@ -4013,8 +4001,6 @@ void EpubReaderActivity::loop() {
     mappedInput.suppressNextPowerRelease();
     return;
   }
-
-  if (handleDoubleTap(touch)) return;
 
   auto [prevTriggered, nextTriggered, fromSideBtn, fromTilt] = ReaderUtils::detectPageTurn(mappedInput);
   prevTriggered = prevTriggered || touch.prev;

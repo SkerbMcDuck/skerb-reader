@@ -46,4 +46,8 @@ class SkerbTheme : public LyraTheme {
                            const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,
                            float progressPercent = -1.0f, const GlobalReadingStats* globalStats = nullptr,
                            const char* currentChapterTitle = nullptr) const override;
+  // Menus (the Home menu and other button lists) in the Skerb look: pixel-corner rows, plain text, no icons.
+  void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
+                      const std::function<const char*(int index)>& buttonLabel,
+                      const std::function<UIIcon(int index)>& rowIcon) const override;
 };

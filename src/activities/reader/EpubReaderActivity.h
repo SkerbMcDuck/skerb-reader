@@ -18,11 +18,6 @@
 #include <string>
 
 #include "BookLoadingFeedback.h"
-
-namespace ReaderUtils {
-struct TouchPageTurn;
-}  // namespace ReaderUtils
-
 #include "BookPageEstimate.h"
 #include "BookReadingStats.h"
 #include "BookmarkStore.h"
@@ -565,14 +560,6 @@ class EpubReaderActivity final : public Activity {
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
   void openMiniHome();
-  // Double-tap = open the mini-Home sheet. The first tap of a double-tap already turned the page (page turns stay
-  // instant), so the second tap turns it back and the sheet opens once that turn has drawn.
-  bool handleDoubleTap(const ReaderUtils::TouchPageTurn& touch);
-  unsigned long lastTapTurnMs = 0;
-  int lastTapX = 0;
-  int lastTapY = 0;
-  bool lastTapForward = true;
-  bool pendingDoubleTapMenu = false;
   void openJump();
   void handleSkerbPanelResult(const ActivityResult& result);
   void applyOrientation(uint8_t orientation);

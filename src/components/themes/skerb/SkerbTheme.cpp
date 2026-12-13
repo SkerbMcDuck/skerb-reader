@@ -171,3 +171,27 @@ void SkerbTheme::drawPixelButton(const GfxRenderer& renderer, const int x, const
     fillSteppedRect(renderer, x + kBorder, y + kBorder, width - 2 * kBorder, height - 2 * kBorder, kStep, false);
   }
 }
+
+void SkerbTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const int buttonCount, const int selectedIndex,
+                                const std::function<const char*(int index)>& buttonLabel,
+                                const std::function<UIIcon(int index)>& /*rowIcon*/) const {
+  const auto& menuMetrics = UITheme::getInstance().getMetrics();
+  constexpr int maxVisibleItems = 7;
+  const int rowStep = menuMetrics.menuRowHeight + menuMetrics.menuSpacing;
+  const int pageItems = std::clamp((rect.height + menuMetrics.menuSpacing) / rowStep, 1, maxVisibleItems);
+  const int pageStartIndex = (std::max(0, selectedIndex) / pageItems) * pageItems;
+  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  for (int i = pageStartIndex; i < buttonCount && i < pageStartIndex + pageItems; ++i) {
+    const int displayIndex = i - pageStartIndex;
+    const Rect tile{rect.x + menuMetrics.contentSidePadding, rect.y + displayIndex * rowStep,
+                    rect.width - menuMetrics.contentSidePadding * 2, menuMetrics.menuRowHeight};
+    TouchRegistry::getInstance().add(buttonMenuTouchTarget(tile, rect, i == buttonCount - 1, menuMetrics.menuSpacing),
+                                     i, TouchRegistry::Item);
+    drawPixelButton(renderer, tile.x, tile.y, tile.width, tile.height, false);
+    // The chosen row (button navigation) gets a second, inner outline instead of a heavy black fill.
+    if (i == selectedIndex) renderer.drawRect(tile.x + 4, tile.y + 4, tile.width - 8, tile.height - 8, 1, true);
+    const char* label = buttonLabel != nullptr ? buttonLabel(i) : "";
+    if (!label) label = "";
+    renderer.drawText(UI_12_FONT_ID, tile.x + 20, tile.y + (tile.height - lineHeight) / 2, label, true);
+  }
+}

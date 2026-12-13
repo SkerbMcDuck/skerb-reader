@@ -16,7 +16,15 @@ class Epub;
 //  - JumpActivity: the book's chapters plus a scrubber to any point in the book.
 // They return a MenuResult whose action is one of SkerbPanelAction; the reader carries the action out.
 
-enum class SkerbPanelAction : int { None = 0, Jump = 1, Dictionary = 2, Chapter = 3, Percent = 4 };
+enum class SkerbPanelAction : int {
+  None = 0,
+  Jump = 1,
+  Dictionary = 2,
+  Chapter = 3,
+  Percent = 4,
+  Marks = 5,
+  Notes = 6
+};
 
 struct CockpitInfo {
   bool inBook = false;
@@ -45,9 +53,12 @@ class ReaderCockpitActivity final : public Activity {
   enum Id : int { kLightBar = 1, kLightToggle, kDictionary, kJump, kTools, kSleep };
   void close(SkerbPanelAction action = SkerbPanelAction::None);
   void setBrightness(int value);
+  void setWarmth(int value);
+  bool hasWarmth() const;
   CockpitInfo info;
   std::vector<SkerbPanels::Button> buttons;
   Rect lightBar{};
+  Rect warmBar{};
   int panelBottom = 0;
   bool lightChanged = false;
 };
@@ -61,7 +72,7 @@ class MiniHomeActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kCover = 1, kHome, kLibrary, kSettings };
+  enum Id : int { kCover = 1, kHome, kLibrary, kSettings, kNotes };
   std::string bookPath;
   std::string title;
   std::string thumbPath;
@@ -80,7 +91,7 @@ class JumpActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kClose = 1, kGo, kRowBase = 100 };
+  enum Id : int { kClose = 1, kGo, kMarks, kRowBase = 100 };
   std::shared_ptr<Epub> epub;
   int currentTocIndex;
   float targetPercent;
