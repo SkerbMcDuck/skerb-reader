@@ -2193,7 +2193,7 @@ void HomeActivity::render(RenderLock&&) {
       constexpr int dotGap = 8;
       const int pages = skerbShelfPageCount();
       const int dotsWidth = pages * dotSize + (pages - 1) * dotGap;
-      const int dotY = renderer.getScreenHeight() - 50;
+      const int dotY = renderer.getScreenHeight() - 38;
       for (int page = 0; page < pages; ++page) {
         const int x = (renderer.getScreenWidth() - dotsWidth) / 2 + page * (dotSize + dotGap);
         if (page == skerbShelfPage) {

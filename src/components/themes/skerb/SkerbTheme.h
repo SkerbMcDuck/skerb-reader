@@ -10,8 +10,9 @@ class GfxRenderer;
 namespace SkerbMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  // Big current-book cover; the shelf covers below are scaled from the same thumbnail.
-  v.homeCoverHeight = 198;
+  // Home cover wall: covers sized to fill the screen width, 3 across. Home and the Library share this thumbnail.
+  v.homeCoverHeight = 216;
+  v.homeTopPadding = 30;
   v.homeCoverTileHeight = 680;
   v.homeMenuTopOffset = 10;
   // Shorter rows so Library, Sleep Screens, Reading Stats, File Transfer and Settings fit on one page.

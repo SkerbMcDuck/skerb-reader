@@ -21,7 +21,7 @@ constexpr int kShelfColumns = 3;
 constexpr int kShelfRows = 3;
 constexpr int kShelfBarGap = 6;
 constexpr int kShelfBarHeight = 4;
-constexpr int kTabHeight = 64;
+constexpr int kTabHeight = 44;
 constexpr int kGrabBarWidth = 64;
 constexpr int kGrabBarHeight = 6;
 
@@ -57,7 +57,7 @@ void drawMenuTab(const GfxRenderer& renderer) {
   const int top = renderer.getScreenHeight() - kTabHeight;
   renderer.fillRect(0, top, w, kTabHeight, false);
   // A short grab bar is the only hint; the whole strip stays tappable.
-  renderer.fillRoundedRect(w / 2 - kGrabBarWidth / 2, top + kTabHeight - 22, kGrabBarWidth, kGrabBarHeight,
+  renderer.fillRoundedRect(w / 2 - kGrabBarWidth / 2, top + kTabHeight - 16, kGrabBarWidth, kGrabBarHeight,
                            kGrabBarHeight / 2, Color::Black);
   // Item 0 is the Home "Menu" control in the swipe-up Home interaction.
   TouchRegistry::getInstance().add(Rect{0, top, w, kTabHeight}, 0, TouchRegistry::Item);
@@ -77,7 +77,7 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   }
 
   // A wall of covers, kShelfColumns across and kShelfRows down; Home passes one page of books at a time.
-  const int side = SkerbMetrics::values.contentSidePadding;
+  constexpr int side = 12;  // narrow edges so three covers fill the width
   const int coverH = SkerbMetrics::values.homeCoverHeight;
   const int coverW = coverH * 2 / 3;
   const int rowH = coverH + kShelfBarGap + kShelfBarHeight;
