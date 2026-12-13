@@ -7,6 +7,7 @@
 - Home background picture: put a .bmp in a `home-background` folder on the SD card and it shows behind the covers on Home (if there are several, the first by name). Delete it to go back to plain white.
 - Library covers on a touch screen show no selected first book and no title line above them, since you open books by tapping.
 - Dictionaries work as soon as they are on the SD card: the first book you open finds them, no trip to Settings. Hold a word for half a second (was one second) to look it up.
+- Each book picks the dictionary of its era by itself, once: dictionary folders named with a year (Johnson 1755, Webster 1828, Webster 1913) are matched to the book's publication year (Calibre's Published date). Newer books keep the modern dictionary. Picking a dictionary by hand for a book always wins.
 - Holding a cover, on Home or in the Library, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home. Pinned books stay first on Home, ahead of recently read books, and never age out. The full book menu stays on a long press of the Confirm button.
 - On the Home cover wall and the Library covers, the page buttons flip a whole page of covers instead of moving one book at a time.
 - Tap an empty spot on Home or the Library covers (a gap, a margin or an empty slot) to flip a page: left half goes back, right half goes forward. A tap on a cover always opens that cover, even at the edge. In the Library covers, swipe up opens the menu and swipe down opens Settings, the same as Home.

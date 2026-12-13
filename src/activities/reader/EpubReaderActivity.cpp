@@ -97,6 +97,7 @@
 #include "util/BookCacheUtils.h"
 #include "util/BookMoveUtils.h"
 #include "util/Dictionary.h"
+#include "util/DictionaryEraPick.h"
 #include "util/DictionaryRegistry.h"
 #include "util/ScreenshotUtil.h"
 
@@ -2553,6 +2554,8 @@ void EpubReaderActivity::onEnter() {
       dictionaryRegistry.discover();
     }
   }
+  // Older books get the dictionary of their era, once, unless one was already picked for the book.
+  if (epub) DictionaryEraPick::applyIfUnset(*epub);
 
   // epub is a required collaborator: ReaderActivity dereferences it before handing it
   // over, and onExit() unconditionally tears down the setup below. Returning early here
