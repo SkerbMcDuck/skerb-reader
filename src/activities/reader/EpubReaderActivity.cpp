@@ -2554,8 +2554,8 @@ void EpubReaderActivity::onEnter() {
       dictionaryRegistry.discover();
     }
   }
-  // Older books get the dictionary of their era, once, unless one was already picked for the book.
-  if (epub) DictionaryEraPick::applyIfUnset(*epub);
+  // Books get the dictionary of their era ("Auto (by year)") unless one was picked by hand for the book.
+  if (epub) DictionaryEraPick::apply(*epub);
 
   // epub is a required collaborator: ReaderActivity dereferences it before handing it
   // over, and onExit() unconditionally tears down the setup below. Returning early here

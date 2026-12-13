@@ -10,7 +10,7 @@
 - Screenshots go into their own /screenshots folder. Screenshots in the Home menu lists them; open one to look at it and swipe through, hold for Delete.
 - Library covers on a touch screen show no selected first book and no title line above them.
 - Dictionaries work as soon as they are on the SD card, and a word hold of half a second looks it up.
-- Each book picks the dictionary of its era by itself, once, from its publication year (Johnson 1755, Webster 1828, Webster 1913, or modern). Picking one by hand for a book always wins.
+- Each book uses the dictionary of its era by itself, from its publication year (Johnson 1755, Webster 1828, Webster 1913, or modern). The book's dictionary setting is now "Auto (by year)" instead of "Use Global"; picking a dictionary by hand for a book sticks, and picking Auto again goes back to the era pick. It is checked on every open, so a corrected year or a new dictionary takes effect.
 - Tap an empty spot on the Library covers to flip a page; a tap on a cover always opens it.
 - A-Z in the Library header opens a letter grid to jump straight to a letter.
 
