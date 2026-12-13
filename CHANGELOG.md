@@ -13,6 +13,7 @@
 ### Changed
 
 - Library covers come up fast: a never-opened book reads only its cover, each cover shows as soon as it is ready, and the next page is made while you look at the current one.
+- Sleep always shows a picture from the sleep folder, also when the reader falls asleep on its own (it showed the page with a small icon before). Applied once to saved settings.
 - Going to sleep is faster, and plain image sleep screens skip the "Entering sleep" popup.
 - A book moves to the front of your recent books only after you turn a few pages in it.
 - Library title sort skips a leading The, A or An.

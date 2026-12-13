@@ -459,7 +459,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static uint8_t defaultUiScale();
 
   // Sleep screen settings
-  uint8_t sleepScreen = DARK;
+  uint8_t sleepScreen = CUSTOM;  // Skerb Reader: a picture from the sleep folder
   // Night mode: inverted output polarity, applied to every activity per render
   // by ActivityManager. Quick Resume preserves it; other sleep screens remain normal.
   uint8_t screenInverted = 0;
@@ -669,7 +669,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 1;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 2;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;

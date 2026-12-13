@@ -1052,13 +1052,20 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
   // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
   skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
-  if (skerbDefaultsVersion < SKERB_DEFAULTS_VERSION) {
+  if (skerbDefaultsVersion < 2) {
+    // Sleep shows a picture from the sleep folder, also after the idle timer, not the page with a small icon.
+    sleepScreen = CUSTOM;
+    quickResumeSleepScreen = QUICK_RESUME_NEVER;
+  }
+  if (skerbDefaultsVersion < 1) {
     fontFamily = BITTER;
     paragraphAlignment = JUSTIFIED;
     hyphenationEnabled = 1;
     longPressBackAction = LONG_MENU_BACK_HOME;
     recentBooksView = RECENT_BOOKS_GRID;
     librarySortMethod = 1;
+  }
+  if (skerbDefaultsVersion < SKERB_DEFAULTS_VERSION) {
     skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
     needsResave = true;
   }
