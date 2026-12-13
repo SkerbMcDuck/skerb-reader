@@ -3762,8 +3762,9 @@ void EpubReaderActivity::loop() {
   }
 
   // Enter reader menu activity.
-  if (!endOfBookMenuOpen && (confirmReleased || ReaderUtils::isTouchMenuGesture(mappedInput))) {
+  if (!endOfBookMenuOpen && (confirmReleased || touch.menu || ReaderUtils::isTouchMenuGesture(mappedInput))) {
     openReaderMenu();
+    return;
   }
 
   if (!endOfBookMenuOpen && handleTouchDictionaryLookup()) {

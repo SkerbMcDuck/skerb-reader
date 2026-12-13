@@ -37,7 +37,6 @@ enum class FileBrowserAction : int {
   ResetProgress = 23,
   MarkUnread = 24,
   EditDetails = 25,
-  MakeQuoteSleepScreen = 27,
   PinToHome = 28,
   UnpinFromHome = 29,
 };

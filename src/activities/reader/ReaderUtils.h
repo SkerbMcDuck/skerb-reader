@@ -136,6 +136,7 @@ struct TouchPageTurn {
   bool prev;
   bool next;
   bool tapped;
+  bool menu;  // Skerb Reader: a tap in the middle third opens the reading menu.
   int x;
   int y;
   unsigned long heldMs;
@@ -147,9 +148,9 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   (void)renderer;
   (void)input;
   (void)rtlBook;
-  return {false, false, false, 0, 0, 0};
+  return {false, false, false, false, 0, 0, 0};
 #else
-  TouchPageTurn result{false, false, false, 0, 0, 0};
+  TouchPageTurn result{false, false, false, false, 0, 0, 0};
   if (!input.hasTouch()) {
     return result;
   }
@@ -196,6 +197,12 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const bool previousTaps = allowsTap(SETTINGS.previousPageGesture);
   const bool invertedTaps = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
                              SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
+  // Like a phone reading app: left third back, right third forward, middle third opens the reading menu. A long
+  // hold in the middle belongs to the dictionary, not the menu.
+  if (nextTaps && previousTaps && x >= width / 3 && x < (width * 2) / 3) {
+    result.menu = result.heldMs < 450;
+    return result;
+  }
   const bool nextZone = invertedTaps ? x < (width * 2) / 3 : x >= width / 3;
   result.next = nextTaps && (!previousTaps || nextZone);
   result.prev = previousTaps && (!nextTaps || !nextZone);

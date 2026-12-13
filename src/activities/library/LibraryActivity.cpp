@@ -1247,17 +1247,6 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
     return;
   }
   if (swipe != MappedInputManager::SwipeDir::None) swipeDelete.close();
-  if (gridEnabled() && isSkerbTheme() &&
-      (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down)) {
-    // Same gestures as the Home cover wall: up opens the menu, down opens Settings. Pages flip left and right.
-    pendingInput.clear();
-    if (swipe == MappedInputManager::SwipeDir::Up) {
-      activityManager.goHome(HomeMenuItem::MENU_DRAWER);
-    } else {
-      activityManager.goToSettings(true);
-    }
-    return;
-  }
   if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down ||
       (gridEnabled() &&
        (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right))) {

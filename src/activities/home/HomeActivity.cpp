@@ -68,6 +68,7 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   FileTransfer,
+  Screenshots,
   Settings,
 };
 
@@ -260,6 +261,10 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   }
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  // Skerb Reader: screenshots live in their own folder; this opens it to look through them and delete the bad ones.
+  if (isSkerbTheme() && Storage.exists("/screenshots")) {
+    items.push({tr(STR_SCREENSHOTS), Image, HomeMenuAction::Screenshots});
+  }
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
 }
 
@@ -1402,6 +1407,19 @@ void HomeActivity::preRenderCarouselFrames() {
 
 // The Home input loop routes every theme's gestures; cppcheck's normal level only notes it stops tracing loops here.
 // cppcheck-suppress checkLevelNormal
+bool HomeActivity::handleHomeGesture() {
+  // Home key on Home: close the drawer and go back to the first page (the current book).
+  const bool changed = minimalMenuOpen || skerbShelfPage != 0;
+  if (skerbShelfPage != 0) {
+    skerbShelfPage = 0;
+    coverRendered = false;
+    coverBufferStored = false;
+  }
+  minimalMenuOpen = false;
+  if (changed) requestUpdate();
+  return true;
+}
+
 void HomeActivity::loop() {
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
@@ -1419,6 +1437,14 @@ void HomeActivity::loop() {
   }
 
   if (quickActionsPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+
+  // Holding the Home key on Home opens the menu drawer, like the reader's hold opens its menu.
+  if (usesMinimalHomeInteraction() && !minimalMenuOpen && mappedInput.wasReaderMenuHold()) {
+    minimalMenuOpen = true;
+    minimalMenuIndex = 0;
+    requestUpdate();
+    return;
+  }
 
   if (coverGridUi) {
     const int touched = coverGridUi->selectedAction(mappedInput);
@@ -1512,6 +1538,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
+            break;
+          case HomeMenuAction::Screenshots:
+            activityManager.goToFileBrowser("/screenshots");
             break;
           case HomeMenuAction::Settings:
             onSettingsOpen();
@@ -1781,6 +1810,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
+        break;
+      case HomeMenuAction::Screenshots:
+        activityManager.goToFileBrowser("/screenshots");
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();

@@ -50,7 +50,6 @@ class EpubReaderClippingListActivity final : public Activity {
   int getDetailLinesPerPage() const;
   int getDetailPageCount() const;
   void deleteSelectedClipping();
-  void openQuoteSleepScreen();
   void closeDetail();
   void jumpToSelectedClipping();
   void openSelectedDetail();

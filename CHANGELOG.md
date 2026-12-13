@@ -2,30 +2,34 @@
 
 ### Added
 
-- Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library as covers. No words on screen: a small grab bar at the bottom opens the menu.
-- Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
-- Library covers on a touch screen show no selected first book and no title line above them, since you open books by tapping.
-- Dictionaries work as soon as they are on the SD card: the first book you open finds them, no trip to Settings. Hold a word for half a second (was one second) to look it up.
-- Each book picks the dictionary of its era by itself, once: dictionary folders named with a year (Johnson 1755, Webster 1828, Webster 1913) are matched to the book's publication year (Calibre's Published date). Newer books keep the modern dictionary. Picking a dictionary by hand for a book always wins.
-- Holding a cover, on Home or in the Library, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home. Pinned books stay first on Home, ahead of recently read books, and never age out. The full book menu stays on a long press of the Confirm button.
-- On the Home cover wall and the Library covers, the page buttons flip a whole page of covers instead of moving one book at a time.
-- Tap an empty spot on Home or the Library covers (a gap, a margin or an empty slot) to flip a page: left half goes back, right half goes forward. A tap on a cover always opens that cover, even at the edge. In the Library covers, swipe up opens the menu and swipe down opens Settings, the same as Home.
-- On Home, a short or slow swipe flips the page instead of opening the book under your finger.
-- Home covers are bigger and fill the screen. Home holds up to three pages of books.
+- Home shows the book you are reading as one big cover; tap it to read. Under it, quarter marks show how far in you are (25, 50, 75, 100). A row of three icons at the bottom opens the Library, Settings and Stats. Swipe left or right for your other recent books, and past the last one into the Library.
+- The cover page is just the cover, full screen. Swipe left or tap to read (it picks up where you left off), swipe right or press Back to go back, hold for a menu with Reset Progress.
+- Holding a cover, on Home, in the Library or on the cover page, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home.
+- The Home key works like a phone's: press it to go Home from anywhere (on Home it jumps back to your current book), hold it for the menu.
+- In a book, tap the left third to go back a page, the right third to go forward, and the middle to open the reading menu. Swipes still turn pages.
+- Screenshots go into their own /screenshots folder. Screenshots in the Home menu lists them; open one to look at it and swipe through, hold for Delete.
+- Library covers on a touch screen show no selected first book and no title line above them.
+- Dictionaries work as soon as they are on the SD card, and a word hold of half a second looks it up.
+- Each book picks the dictionary of its era by itself, once, from its publication year (Johnson 1755, Webster 1828, Webster 1913, or modern). Picking one by hand for a book always wins.
+- Tap an empty spot on the Library covers to flip a page; a tap on a cover always opens it.
 - A-Z in the Library header opens a letter grid to jump straight to a letter.
-- Make Sleep Screen on a clipping turns the quote, title and author into a sleep screen in the sleep folder.
-- A PC tool (scripts/skerb/Make-Reader-Covers.bat) makes the cover pictures onto the SD card, so the reader never has to build them.
 
 ### Changed
 
-- Library covers come up fast: a never-opened book reads only its cover, each cover shows as soon as it is ready, and the next page is made while you look at the current one.
-- Sleep always shows a picture from the sleep folder, also when the reader falls asleep on its own (it showed the page with a small icon before). Applied once to saved settings.
+- Progress outside the open book shows as quarter benchmarks (25/50/75/100). The exact percentage stays in the reader.
+- The Library uses the same gestures as everywhere else: swipe from the bottom edge goes Home, from the top edge opens the quick panel; other swipes flip pages.
+- Library covers come up fast: a never-opened book reads only its cover, and the next page is made while you look at the current one.
+- Sleep always shows a picture from the sleep folder (pin one as favorite to keep just that one).
 - Going to sleep is faster, and plain image sleep screens skip the "Entering sleep" popup.
 - A book moves to the front of your recent books only after you turn a few pages in it.
 - Library title sort skips a leading The, A or An.
-- One look: the Skerb theme is always on and the theme setting is gone. Settings from earlier builds get the Skerb defaults once: Bitter, justified text, hyphenation, Library as covers sorted by title, and holding Back goes Home.
+- One look: the Skerb theme is always on. Settings from earlier builds get the Skerb defaults once.
 - Back goes one step: a book opened from the Library returns to the Library, and from Home returns Home.
-- Screenshots save straight into the sleep folder.
+
+### Removed
+
+- The quote sleep screen maker (Make Sleep Screen on clippings) and the sleep queue code.
+- Screenshots no longer go into the sleep folder.
 
 ## [v2.0.0] - 2026-11-24
 

@@ -12,7 +12,6 @@
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "activities/ActivityResult.h"
-#include "activities/boot_sleep/QuoteSleepActivity.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "clippings/ClippingPreview.h"
 #include "components/TouchHeaderBackButton.h"
@@ -274,19 +273,6 @@ void EpubReaderClippingListActivity::deleteSelectedClipping() {
   requestUpdate();
 }
 
-void EpubReaderClippingListActivity::openQuoteSleepScreen() {
-  if (selectedIndex < 0 || selectedIndex >= static_cast<int>(CLIPPINGS.clippingCount())) return;
-  std::string text;
-  if (!CLIPPINGS.readClippingText(static_cast<size_t>(selectedIndex), text) || text.empty()) {
-    LOG_ERR("CLIPL", "Cannot read clipping %d for quote screen", selectedIndex);
-    requestUpdate();
-    return;
-  }
-  startActivityForResult(makeUniqueNoThrow<QuoteSleepActivity>(renderer, mappedInput, std::move(text),
-                                                               CLIPPINGS.getBookTitle(), CLIPPINGS.getBookAuthor()),
-                         [this](const ActivityResult&) { requestUpdate(true); });
-}
-
 void EpubReaderClippingListActivity::showClippingActionMenu(const bool ignoreInitialConfirmRelease) {
   if (selectedIndex < 0 || selectedIndex >= static_cast<int>(CLIPPINGS.clippingCount())) return;
 
@@ -298,8 +284,7 @@ void EpubReaderClippingListActivity::showClippingActionMenu(const bool ignoreIni
   const uint16_t selectedStartWordIndex = selectedClipping->startWordIndex;
   const uint32_t selectedTimestamp = selectedClipping->timestamp;
   std::vector<FileBrowserActionActivity::MenuItem> items;
-  items.reserve(2);
-  items.push_back({FileBrowserAction::MakeQuoteSleepScreen, StrId::STR_MAKE_QUOTE_SLEEP_SCREEN});
+  items.reserve(1);
   items.push_back({FileBrowserAction::Delete, StrId::STR_DELETE});
 
   startActivityForResult(
@@ -314,11 +299,6 @@ void EpubReaderClippingListActivity::showClippingActionMenu(const bool ignoreIni
         }
 
         const auto* actionResult = std::get_if<FileBrowserActionResult>(&result.data);
-        if (actionResult &&
-            static_cast<FileBrowserAction>(actionResult->action) == FileBrowserAction::MakeQuoteSleepScreen) {
-          openQuoteSleepScreen();
-          return;
-        }
         if (!actionResult || static_cast<FileBrowserAction>(actionResult->action) != FileBrowserAction::Delete) {
           requestUpdate();
           return;

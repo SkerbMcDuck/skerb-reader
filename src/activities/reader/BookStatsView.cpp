@@ -377,7 +377,14 @@ void drawPerBookStatsCard(GfxRenderer& renderer, const int x, const int y, const
   drawStatCell(renderer, x + thirdW, thirdW, y + layout.topCardTitleH, rowH, buf, tr(STR_STATS_TIME_LBL));
 
   if (progressPercent >= 0.0f) {
-    snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(progressPercent + 0.5f));
+    // Skerb Reader: outside the open book, progress shows as quarter benchmarks (25/50/75/100); the exact
+    // percentage stays in the reader's status bar.
+    const int quarter = progressPercent >= 99.5f ? 100 : static_cast<int>(progressPercent / 25.0f) * 25;
+    if (quarter > 0) {
+      snprintf(buf, sizeof(buf), "%d%%", quarter);
+    } else {
+      snprintf(buf, sizeof(buf), "<25%%");
+    }
   } else {
     snprintf(buf, sizeof(buf), "-");
   }

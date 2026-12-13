@@ -1,9 +1,8 @@
 """Convert the Skerb Reader logo PNGs into 1-bit C headers.
 
 Usage: python scripts/generate_skerb_logo.py
-Reads assets/skerb/skerb_logo_256.png (256x256 boot logo) and assets/skerb/skerb_eye.png
-(the eyeball for the quote sleep screen badge) and writes src/images/SkerbLogo256.h and
-src/images/SkerbEye40.h in the same panel-rotated, white=1 format as src/images/Logo120.h.
+Reads assets/skerb/skerb_logo_256.png (256x256 boot logo) and writes src/images/SkerbLogo256.h
+in the same panel-rotated, white=1 format as src/images/Logo120.h.
 """
 
 import os
@@ -13,7 +12,6 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGES = [
     ("skerb_logo_256.png", "SkerbLogo256", 256, "'skerb reader' boot logo"),
-    ("skerb_eye.png", "SkerbEye40", 40, "Skerb eyeball for the quote sleep screen badge"),
 ]
 
 

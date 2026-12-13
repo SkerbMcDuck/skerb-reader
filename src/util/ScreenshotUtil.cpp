@@ -15,19 +15,15 @@
 
 #include "Bitmap.h"  // Required for BmpHeader struct definition
 #include "activities/Activity.h"
-#include "activities/boot_sleep/ImageFolderIndex.h"
-#include "activities/boot_sleep/SleepQueue.h"
 
 namespace {
 std::mutex screenshotSaveMutex;
 
-// Skerb Reader: screenshots are saved straight into the sleep folder so they can be used as sleep screens. The
-// sleep picker does not look into subfolders, so "/screenshots/<title>/<name>.bmp" becomes "<sleep>/<name>.bmp".
-std::string inSleepFolder(const char* filename) {
-  std::string folder;
-  if (!SleepQueue::resolveFolder(folder)) return filename;
+// Skerb Reader: every screenshot goes straight into /screenshots (no per-book subfolders), so the Screenshots page
+// in the Home menu shows them all in one list where they can be viewed and deleted.
+std::string flatScreenshotPath(const char* filename) {
   const char* name = strrchr(filename, '/');
-  return folder + (name ? name : "/screenshot.bmp");
+  return std::string("/screenshots") + (name ? name : "/screenshot.bmp");
 }
 
 std::string unusedScreenshotPath(const char* filename) {
@@ -114,11 +110,10 @@ void ScreenshotUtil::takeScreenshot(GfxRenderer& renderer) {
   ScreenshotInfo info = activityManager.getScreenshotInfo();
   char initialFilename[256];
   buildFilename(info, initialFilename, sizeof(initialFilename));
-  const std::string filename = unusedScreenshotPath(inSleepFolder(initialFilename).c_str());
+  const std::string filename = unusedScreenshotPath(flatScreenshotPath(initialFilename).c_str());
 
   bool saved = saveFramebufferAsBmp(filename.c_str(), fb, renderer.getDisplayWidth(), renderer.getDisplayHeight());
   if (saved) {
-    ImageFolderIndex::invalidateForPath(filename.c_str());
     LOG_DBG("SCR", "Screenshot saved to %s", filename.c_str());
   } else {
     LOG_ERR("SCR", "Failed to save screenshot");
