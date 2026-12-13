@@ -1163,6 +1163,30 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       return;
     }
   }
+  if (input.type == Type::TouchRelease && input.x >= 0 && input.y >= 0 && uiReady && gridEnabled() && isSkerbTheme() &&
+      rowCount() > 0) {
+    // Tapping the left or right edge below the header flips a page of covers, like on Home.
+    constexpr int kEdgeTapPx = 40;
+    const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+    const int screenW = renderer.getScreenWidth();
+    if (input.y >= header.y + header.height && (input.x < kEdgeTapPx || input.x >= screenW - kEdgeTapPx)) {
+      const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+      const int target =
+          std::clamp(gridPageStart + (input.x >= screenW - kEdgeTapPx ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
+      pendingInput.clear();
+      app.clearTapFlash();
+      if (target != gridPageStart) {
+        gridPageStart = target;
+        selection = CONTROL_COUNT + target;
+        loadedGridPageStart = -1;
+        nextGridCoverRow = -1;
+        gridProgressRow = -1;
+        loadGridProgress();
+        requestUpdate();
+      }
+      return;
+    }
+  }
   if (input.type == Type::ConfirmLongPress) {
     pendingInput.clear();
     ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
@@ -1224,6 +1248,17 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
     return;
   }
   if (swipe != MappedInputManager::SwipeDir::None) swipeDelete.close();
+  if (gridEnabled() && isSkerbTheme() &&
+      (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down)) {
+    // Same gestures as the Home cover wall: up opens the menu, down opens Settings. Pages flip left and right.
+    pendingInput.clear();
+    if (swipe == MappedInputManager::SwipeDir::Up) {
+      activityManager.goHome(HomeMenuItem::MENU_DRAWER);
+    } else {
+      activityManager.goToSettings(true);
+    }
+    return;
+  }
   if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down ||
       (gridEnabled() &&
        (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right))) {

@@ -317,6 +317,7 @@ HomeMenuAction homeActionForInitialMenuItem(HomeMenuItem item) {
     case HomeMenuItem::SETTINGS_MENU:
       return HomeMenuAction::Settings;
     case HomeMenuItem::NONE:
+    case HomeMenuItem::MENU_DRAWER:
     default:
       return HomeMenuAction::ContinueReading;
   }
@@ -909,11 +910,12 @@ void HomeActivity::onEnter() {
         selectorIndex = base + 3 + hasPlugins;
         break;
       case HomeMenuItem::NONE:
+      case HomeMenuItem::MENU_DRAWER:
         break;
     }
     coverGridUi->begin(recentBooks, hasPlugins, gridHasContinueReading,
                        gridHasContinueReading ? loadRecentBookProgress(recentBooks.front()) : -1.0f);
-  } else if (initialMenuItem != HomeMenuItem::NONE) {
+  } else if (initialMenuItem != HomeMenuItem::NONE && initialMenuItem != HomeMenuItem::MENU_DRAWER) {
     const bool includeContinueReading = metrics.homeContinueReadingInMenu && !recentBooks.empty();
     const auto menuItems =
         buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, includeContinueReading);
@@ -923,6 +925,10 @@ void HomeActivity::onEnter() {
     }
   }
 
+  if (usesMinimalHomeInteraction() && initialMenuItem == HomeMenuItem::MENU_DRAWER) {
+    minimalMenuOpen = true;
+    minimalMenuIndex = 0;
+  }
   if (usesMinimalHomeInteraction() && initialMenuItem == HomeMenuItem::PLUGINS && hasPlugins) {
     minimalMenuOpen = true;
     const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
@@ -2443,7 +2449,9 @@ bool HomeActivity::handleSkerbCoverTouch() {
     if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) showShelfMenu(recentBooks[bookIndex]);
     return true;
   }
-  if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
+  int tapX = 0;
+  int tapY = 0;
+  if (!mappedInput.wasScreenTapped(tapX, tapY)) return false;
   // A finger that travelled was a swipe that came out short or slow, not a tap: flip the page its way instead of
   // opening a book. The touch layer only calls 60 px in under 0.7 s a swipe; anything less counts as a tap.
   const int dx = skerbTouchLastX - skerbTouchStartX;
@@ -2464,6 +2472,22 @@ bool HomeActivity::handleSkerbCoverTouch() {
     }
     return true;
   }
+  // Tapping the left or right edge flips the page, like a reader. The bottom strip stays the menu's.
+  const int screenW = renderer.getScreenWidth();
+  if (tapY < renderer.getScreenHeight() - kSkerbMenuStripPx &&
+      (tapX < kSkerbEdgeTapPx || tapX >= screenW - kSkerbEdgeTapPx)) {
+    if (tapX >= screenW - kSkerbEdgeTapPx) {
+      if (skerbShelfPage + 1 < skerbShelfPageCount()) {
+        turnSkerbShelfPage(true);
+      } else {
+        onLibraryOpen();
+      }
+    } else if (skerbShelfPage > 0) {
+      turnSkerbShelfPage(false);
+    }
+    return true;
+  }
+  if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
   const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
   if (bookIndex >= static_cast<int>(recentBooks.size())) return true;
   const RecentBook& book = recentBooks[bookIndex];
