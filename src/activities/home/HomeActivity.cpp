@@ -26,6 +26,7 @@
 #include "../reader/BookStatsActivity.h"
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
+#include "BigCoverThumb.h"
 #include "BookActions.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
@@ -1572,6 +1573,8 @@ void HomeActivity::loop() {
 
     switch (mappedInput.wasSwipe()) {
       case MappedInputManager::SwipeDir::Down:
+        // Skerb: Settings has its own icon; a pull from the top edge opens the quick panel.
+        if (isSkerbTheme()) return;
         minimalHomeNavIndex = 2;
         onSettingsOpen();
         return;
@@ -2196,6 +2199,11 @@ void HomeActivity::render(RenderLock&&) {
       const size_t last = std::min(recentBooks.size(), first + kSkerbShelfPageSize);
       skerbShelfBooks.assign(recentBooks.begin() + first, recentBooks.begin() + last);
       shownBooks = &skerbShelfBooks;
+      // The big cover is a screen-height thumbnail, made once per book (shared with the cover page).
+      if (!coverRendered) {
+        SkerbTheme::setHomeCoverThumb(skerbShelfBooks.empty() ? std::string{}
+                                                              : ensureBigCoverThumb(renderer, skerbShelfBooks[0].path));
+      }
     }
     GUI.drawRecentBookCover(renderer, Rect{coverRectX, coverRectY, coverRectW, coverRectH}, *shownBooks, selectorIndex,
                             coverRendered, coverBufferStored, bufferRestored,
@@ -2203,12 +2211,12 @@ void HomeActivity::render(RenderLock&&) {
                             (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
                             currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
     if (isSkerbTheme() && skerbShelfPageCount() > 1) {
-      // Page dots sit just above the menu grab bar, filled for the page on screen.
+      // Page dots along the top of the icon row, filled for the book on screen.
       constexpr int dotSize = 6;
       constexpr int dotGap = 8;
       const int pages = skerbShelfPageCount();
       const int dotsWidth = pages * dotSize + (pages - 1) * dotGap;
-      const int dotY = renderer.getScreenHeight() - 38;
+      const int dotY = renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight + 4;
       for (int page = 0; page < pages; ++page) {
         const int x = (renderer.getScreenWidth() - dotsWidth) / 2 + page * (dotSize + dotGap);
         if (page == skerbShelfPage) {
@@ -2454,6 +2462,21 @@ bool HomeActivity::handleSkerbCoverTouch() {
     if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) showShelfMenu(recentBooks[bookIndex]);
     return true;
   }
+  int icon = -1;
+  if (mappedInput.wasItemTapped(icon)) {
+    if (icon == SkerbTheme::kHomeIconLibrary) {
+      onLibraryOpen();
+      return true;
+    }
+    if (icon == SkerbTheme::kHomeIconSettings) {
+      onSettingsOpen();
+      return true;
+    }
+    if (icon == SkerbTheme::kHomeIconStats) {
+      onReadingStatsOpen();
+      return true;
+    }
+  }
   int tapX = 0;
   int tapY = 0;
   if (!mappedInput.wasScreenTapped(tapX, tapY)) return false;
@@ -2496,18 +2519,8 @@ bool HomeActivity::handleSkerbCoverTouch() {
   if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
   const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
   if (bookIndex >= static_cast<int>(recentBooks.size())) return true;
-  const RecentBook& book = recentBooks[bookIndex];
-  if (!FsHelpers::hasEpubExtension(book.path)) {
-    onSelectBook(book.path);
-    return true;
-  }
-  // A cover opens its cover page, never the book itself. From there a left swipe reads and a right swipe (or Back)
-  // comes back to this wall.
-  startActivityForResult(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book, false),
-                         [this](const ActivityResult&) {
-                           coverRendered = false;
-                           requestUpdate();
-                         });
+  // Home's big cover is the book's cover page already: a tap opens the book where you left off.
+  onSelectBook(recentBooks[bookIndex].path);
   return true;
 }
 

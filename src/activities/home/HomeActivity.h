@@ -29,7 +29,7 @@ class HomeActivity final : public Activity {
   // Must be >= LyraCarouselMetrics::values.homeRecentBooksCount (asserted in .cpp)
   static constexpr int kMaxCachedBooks = 4;
   // Skerb Home shows the recents as pages of covers, 3 across and 3 down.
-  static constexpr int kSkerbShelfPageSize = 9;
+  static constexpr int kSkerbShelfPageSize = 1;  // one book per page, big
 
  private:
 #ifdef SIMULATOR
@@ -103,7 +103,7 @@ class HomeActivity final : public Activity {
   // Follows the finger on the cover wall so a short or slow swipe is not mistaken for a tap on a cover.
   void trackSkerbTouch();
   static constexpr int kSkerbTapTravelPx = 30;
-  static constexpr int kSkerbMenuStripPx = 44;  // bottom strip with the menu grab bar
+  static constexpr int kSkerbMenuStripPx = 72;  // bottom icon row (Library, Settings, Stats)
   bool skerbTouchHeld = false;
   bool skerbTouchTracked = false;
   int skerbTouchStartX = 0;
