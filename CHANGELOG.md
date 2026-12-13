@@ -5,6 +5,7 @@
 - Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library as covers. No words on screen: a small grab bar at the bottom opens the menu.
 - Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
 - Home background picture: put a .bmp in a `home-background` folder on the SD card and it shows behind the covers on Home (if there are several, the first by name). Delete it to go back to plain white.
+- Library covers on a touch screen show no selected first book and no title line above them, since you open books by tapping.
 - Holding a cover, on Home or in the Library, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home. Pinned books stay first on Home, ahead of recently read books, and never age out. The full book menu stays on a long press of the Confirm button.
 - On the Home cover wall and the Library covers, the page buttons flip a whole page of covers instead of moving one book at a time.
 - Tap an empty spot on Home or the Library covers (a gap, a margin or an empty slot) to flip a page: left half goes back, right half goes forward. A tap on a cover always opens that cover, even at the edge. In the Library covers, swipe up opens the menu and swipe down opens Settings, the same as Home.

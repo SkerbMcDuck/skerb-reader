@@ -1745,7 +1745,8 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     nextGridCoverRow = -1;
   }
 
-  const int selectedRow = selection - CONTROL_COUNT;
+  // Skerb covers are opened by tapping, so a touch device shows no selected cover and no title line above them.
+  const int selectedRow = isSkerbTheme() && mappedInput.hasTouchHardware() ? -1 : selection - CONTROL_COUNT;
   if (selectedRow >= gridPageStart && selectedRow < gridPageStart + GRID_PAGE_SIZE && selectedRow < count &&
       readBook(selectedRow, rowScratch)) {
     const bool hasProgress = gridProgressRow == selectedRow && RecentBookProgress::hasPercent(gridProgress);
