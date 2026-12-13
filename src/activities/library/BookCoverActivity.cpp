@@ -27,8 +27,9 @@ constexpr int kButtonHeight = 46;
 constexpr int kButtonGap = 10;
 }  // namespace
 
-BookCoverActivity::BookCoverActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, RecentBook book)
-    : Activity("BookCover", renderer, mappedInput), book(std::move(book)) {}
+BookCoverActivity::BookCoverActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, RecentBook book,
+                                     const bool returnToLibrary)
+    : Activity("BookCover", renderer, mappedInput), book(std::move(book)), returnToLibrary(returnToLibrary) {}
 
 void BookCoverActivity::onEnter() {
   Activity::onEnter();
@@ -44,24 +45,24 @@ void BookCoverActivity::prepareCover() {
   thumbPath.clear();
   if (!FsHelpers::hasEpubExtension(book.path)) return;
 
-  // The EPUB cache is keyed by path. load() builds it if this book was never opened; skip CSS and locations because
-  // only the cover is needed here.
+  // A never-opened book has no book cache. Building one parses the whole spine and table of contents, which is
+  // slow, so such books read only the package file to find the cover. Opened books already have the cache.
   Epub epub(book.path, "/.crosspoint");
-  if (!epub.load(true, true, Epub::XLocationLoadMode::Skip)) {
-    LOG_ERR("COVER", "Cannot load EPUB for cover: %s", book.path.c_str());
-    return;
-  }
   const int height = renderer.getScreenHeight();
   std::string path = epub.getThumbBmpPath(0, height);
   if (!Storage.exists(path.c_str())) {
-    if (!epub.hasCoverImage() || !epub.generateThumbBmp(0, height, &renderer, SETTINGS.getReaderFontId())) {
+    bool made = false;
+    if (Epub::hasCache(book.path, "/.crosspoint")) {
+      made = epub.load(false, true, Epub::XLocationLoadMode::Skip) && epub.hasCoverImage() &&
+             epub.generateThumbBmp(0, height, &renderer, SETTINGS.getReaderFontId());
+    } else {
+      made = epub.generateThumbBmpFromSource(0, height, &renderer, SETTINGS.getReaderFontId());
+    }
+    if (!made || !Storage.exists(path.c_str())) {
       LOG_ERR("COVER", "No cover thumbnail for %s", book.path.c_str());
       return;
     }
-    path = epub.getThumbBmpPath(0, height);
   }
-  if (book.title.empty()) book.title = epub.getTitle();
-  if (book.author.empty()) book.author = epub.getAuthor();
   thumbPath = std::move(path);
 }
 
@@ -99,14 +100,12 @@ void BookCoverActivity::render(RenderLock&&) {
   const int screenH = renderer.getScreenHeight();
   const int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
   const int detailFont = renderer.filenameFontId(UI_10_FONT_ID);
-  const int hintFont = SMALL_FONT_ID;
   const int count = choiceCount();
 
   const int panelW = screenW - 2 * kPanelMargin;
   const int innerW = panelW - 2 * kPanelPadding;
   const int panelH = kPanelPadding + renderer.getLineHeight(titleFont) + renderer.getLineHeight(detailFont) + 12 +
-                     count * kButtonHeight + (count - 1) * kButtonGap + 10 + renderer.getLineHeight(hintFont) +
-                     kPanelPadding;
+                     count * kButtonHeight + (count - 1) * kButtonGap + kPanelPadding;
   const int panelX = kPanelMargin;
   const int panelY = screenH - kPanelMargin - panelH;
 
@@ -152,12 +151,6 @@ void BookCoverActivity::render(RenderLock&&) {
                       y + (buttonH - renderer.getLineHeight(buttonFont)) / 2, label, !isSelected, EpdFontFamily::BOLD);
     y += buttonH + kButtonGap;
   }
-  y += 10 - kButtonGap;
-
-  const char* hint = tr(STR_COVER_HINT);
-  const int hintW = renderer.getTextWidth(hintFont, hint);
-  renderer.drawText(hintFont, panelX + (panelW - hintW) / 2, y, hint, true);
-
   renderer.displayBuffer();
 }
 
@@ -165,20 +158,22 @@ void BookCoverActivity::open(const Choice choice) {
   if (choice == Choice::StartOver && hasProgress && !BookActions::resetBookProgress(book.path, false)) {
     LOG_ERR("COVER", "Could not reset progress for %s", book.path.c_str());
   }
-  activityManager.setReturnToLibraryOnBack(true);
+  activityManager.setReturnToLibraryOnBack(returnToLibrary);
   activityManager.goToReader(book.path);
 }
 
 void BookCoverActivity::loop() {
   using Button = MappedInputManager::Button;
 
-  if (mappedInput.wasReleased(Button::Back)) {
+  // Swiping the cover away (right to left) reads, like turning the first page; swiping it back (left to right)
+  // returns to the covers, like Back. The page keys are not used here: on the X4 Pro they are the same side
+  // buttons as Up/Down, which move between the two choices.
+  const auto swipe = mappedInput.wasSwipe();
+  if (mappedInput.wasReleased(Button::Back) || swipe == MappedInputManager::SwipeDir::Right) {
     finish();
     return;
   }
-  // Swiping the cover away (right to left) reads, like turning the first page. The page keys are not used here:
-  // on the X4 Pro they are the same side buttons as Up/Down, which move between the two choices.
-  if (mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Left) {
+  if (swipe == MappedInputManager::SwipeDir::Left) {
     open(Choice::Continue);
     return;
   }

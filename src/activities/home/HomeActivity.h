@@ -96,6 +96,8 @@ class HomeActivity final : public Activity {
   int skerbShelfPageCount() const;
   void turnSkerbShelfPage(bool forward);
   void promptResetProgress(const RecentBook& book);
+  // Skerb cover wall: hold a cover to reset its progress, tap it to open its cover page. True when handled.
+  bool handleSkerbCoverTouch();
   bool bookStatsCached = false;
 
   uint8_t* carouselFrames[kCarouselFrameCount] = {};

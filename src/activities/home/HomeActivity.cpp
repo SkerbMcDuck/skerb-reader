@@ -36,6 +36,7 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "activities/library/BookCoverActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
@@ -1652,18 +1653,8 @@ void HomeActivity::loop() {
       }
       return;
     }
+    if (isSkerbTheme() && handleSkerbCoverTouch()) return;
     int touchedBookIndex = -1;
-    int longPressX = 0;
-    int longPressY = 0;
-    if (isSkerbTheme() && !recentBooks.empty() && mappedInput.wasScreenLongPress(longPressX, longPressY) &&
-        TouchRegistry::getInstance().hitTest(longPressX, longPressY, TouchRegistry::Cover, touchedBookIndex)) {
-      // Holding a cover goes straight to clearing that book's progress; its release must not open the book.
-      mappedInput.suppressCurrentTouchContact();
-      const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
-      if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size()))
-        promptResetProgress(recentBooks[bookIndex]);
-      return;
-    }
     if (mappedInput.wasCoverTouchedDown(touchedBookIndex) && touchedBookIndex >= 0 && !recentBooks.empty()) {
       if (minimalHomeNavIndex != 3) {
         minimalHomeNavIndex = 3;
@@ -1678,12 +1669,6 @@ void HomeActivity::loop() {
     }
     if (mappedInput.wasCoverTapped(touchedBookIndex) && touchedBookIndex >= 0 && !recentBooks.empty()) {
       minimalHomeNavIndex = 3;
-      // Skerb's shelf: every cover opens its own book; touch indices count from the page's first cover.
-      const int bookIndex = isSkerbTheme() ? skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex : 0;
-      if (bookIndex > 0 && bookIndex < static_cast<int>(recentBooks.size())) {
-        onSelectBook(recentBooks[bookIndex].path);
-        return;
-      }
       onContinueReading();
       return;
     }
@@ -2395,6 +2380,37 @@ void HomeActivity::onSelectBook(const std::string& path) {
     Storage.remove(CAROUSEL_CACHE_TMP_PATH);
   }
   activityManager.goToReader(path);
+}
+
+bool HomeActivity::handleSkerbCoverTouch() {
+  if (recentBooks.empty()) return false;
+  int touchedBookIndex = -1;
+  int longPressX = 0;
+  int longPressY = 0;
+  if (mappedInput.wasScreenLongPress(longPressX, longPressY) &&
+      TouchRegistry::getInstance().hitTest(longPressX, longPressY, TouchRegistry::Cover, touchedBookIndex)) {
+    // Holding a cover goes straight to clearing that book's progress; its release must not open the book.
+    mappedInput.suppressCurrentTouchContact();
+    const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
+    if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) promptResetProgress(recentBooks[bookIndex]);
+    return true;
+  }
+  if (!mappedInput.wasCoverTapped(touchedBookIndex) || touchedBookIndex < 0) return false;
+  const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
+  if (bookIndex >= static_cast<int>(recentBooks.size())) return true;
+  const RecentBook& book = recentBooks[bookIndex];
+  if (!FsHelpers::hasEpubExtension(book.path)) {
+    onSelectBook(book.path);
+    return true;
+  }
+  // A cover opens its cover page, never the book itself. From there a left swipe reads and a right swipe (or Back)
+  // comes back to this wall.
+  startActivityForResult(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book, false),
+                         [this](const ActivityResult&) {
+                           coverRendered = false;
+                           requestUpdate();
+                         });
+  return true;
 }
 
 void HomeActivity::promptResetProgress(const RecentBook& book) {

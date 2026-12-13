@@ -6,10 +6,12 @@
 #include "activities/Activity.h"
 
 // Skerb Reader: the page between the Library list and the book. Shows the cover full screen with the title, how
-// far in you are, and Continue / Start from first page. Back returns to the list; a left swipe reads.
+// far in you are, and Continue / Start from first page. Back or a right swipe returns; a left swipe reads.
 class BookCoverActivity final : public Activity {
  public:
-  BookCoverActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, RecentBook book);
+  // returnToLibrary: Back from the book goes to the Library (opened from there) instead of Home.
+  BookCoverActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, RecentBook book,
+                    bool returnToLibrary = true);
 
   void onEnter() override;
   void loop() override;
@@ -24,6 +26,7 @@ class BookCoverActivity final : public Activity {
   int choiceCount() const { return hasProgress ? 2 : 1; }
 
   RecentBook book;
+  bool returnToLibrary = true;
   std::string thumbPath;  // Screen-height cover thumbnail; empty when the book has no usable cover.
   float progressPercent = -1.0f;
   bool hasProgress = false;
