@@ -95,6 +95,7 @@
 #include "fontIds.h"
 #include "sync/BookSyncFile.h"
 #include "util/BookCacheUtils.h"
+#include "util/BookIdentity.h"
 #include "util/BookMoveUtils.h"
 #include "util/Dictionary.h"
 #include "util/DictionaryEraPick.h"
@@ -2554,6 +2555,8 @@ void EpubReaderActivity::onEnter() {
       dictionaryRegistry.discover();
     }
   }
+  // A renamed or moved book picks up where you left off (recognized by its contents, see BookIdentity).
+  if (epub) BookIdentity::adoptProgress(epub->getPath(), epub->getCachePath());
   // Books get the dictionary of their era ("Auto (by year)") unless one was picked by hand for the book.
   if (epub) DictionaryEraPick::apply(*epub);
 

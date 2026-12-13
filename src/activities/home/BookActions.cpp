@@ -166,9 +166,10 @@ bool canSendNearby(const std::string& path) {
 
 void clearFileMetadata(const std::string& fullPath) {
   if (FsHelpers::hasEpubExtension(fullPath)) {
-    Epub(fullPath, "/.crosspoint").clearCache();
-    BookmarkStore::deleteForFilePath(fullPath, "epub");
-    ClippingStore::deleteForFilePath(fullPath, "epub");
+    // Skerb Reader: deleting a book frees its space but keeps your place (progress, bookmarks, clippings), so it
+    // resumes if the book comes back. Clearing your place is its own deliberate action (Reset Progress).
+    if (!clearBookCachePreservingUserState(fullPath))
+      LOG_ERR("BookActions", "Cache not cleared for %s", fullPath.c_str());
   } else if (FsHelpers::hasXtcExtension(fullPath)) {
     BookmarkStore::deleteForFilePath(fullPath, "xtc");
   } else if (FsHelpers::hasTxtExtension(fullPath) || FsHelpers::hasMarkdownExtension(fullPath)) {
