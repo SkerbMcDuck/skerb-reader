@@ -97,6 +97,7 @@
 #include "util/BookCacheUtils.h"
 #include "util/BookMoveUtils.h"
 #include "util/Dictionary.h"
+#include "util/DictionaryRegistry.h"
 #include "util/ScreenshotUtil.h"
 
 namespace {
@@ -109,7 +110,7 @@ void idleReaderDisplayDuringBuild() {
 #endif
 }
 
-constexpr unsigned long TOUCH_DICTIONARY_LOOKUP_HOLD_MS = 1000;
+constexpr unsigned long TOUCH_DICTIONARY_LOOKUP_HOLD_MS = 500;  // phone-like: half a second
 // pagesPerRefresh now comes from SETTINGS.getRefreshFrequency()
 constexpr unsigned long longPressMenuMs = 600;
 constexpr uint16_t DEFAULT_AUTO_PAGE_TURN_INTERVAL_S = 30;
@@ -2544,6 +2545,14 @@ void EpubReaderActivity::onEnter() {
   touchReaderDrawerState = initialReaderDrawerState(mappedInput.hasTouchHardware());
 
   MemoryBudget::logEpubHeapPools("reader enter");
+  // A dictionary dropped on the card works on the first held word: when none is chosen yet (or the chosen one was
+  // removed), find one now (one folder listing) instead of waiting for the reader menu or Settings to scan.
+  {
+    const std::string dictPath = Dictionary::readConfiguredDictPath();
+    if (dictPath.empty() ? !Dictionary::hasGlobalDictPathFile() : !Dictionary::existsAt(dictPath)) {
+      dictionaryRegistry.discover();
+    }
+  }
 
   // epub is a required collaborator: ReaderActivity dereferences it before handing it
   // over, and onExit() unconditionally tears down the setup below. Returning early here
