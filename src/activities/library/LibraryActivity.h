@@ -185,6 +185,8 @@ class LibraryActivity final : public Activity {
   void openLetterJump();
   void jumpToLetter(uint32_t letter);
   void toggleCoverView();
+  // Long press on a book: straight to the reset-progress confirmation.
+  void promptResetProgress(size_t bookIndex, bool markUnread);
   uint32_t letterChoice = UINT32_MAX;
   void openSettings();
   void activateControl(int control);

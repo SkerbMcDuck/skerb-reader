@@ -95,6 +95,7 @@ class HomeActivity final : public Activity {
   std::vector<RecentBook> skerbShelfBooks;
   int skerbShelfPageCount() const;
   void turnSkerbShelfPage(bool forward);
+  void promptResetProgress(const RecentBook& book);
   bool bookStatsCached = false;
 
   uint8_t* carouselFrames[kCarouselFrameCount] = {};

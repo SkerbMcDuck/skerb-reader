@@ -25,6 +25,7 @@
 #include "../reader/BookStatsActivity.h"
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
+#include "BookActions.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -35,6 +36,8 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "activities/util/ConfirmationActivity.h"
+#include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -1650,6 +1653,17 @@ void HomeActivity::loop() {
       return;
     }
     int touchedBookIndex = -1;
+    int longPressX = 0;
+    int longPressY = 0;
+    if (isSkerbTheme() && !recentBooks.empty() && mappedInput.wasScreenLongPress(longPressX, longPressY) &&
+        TouchRegistry::getInstance().hitTest(longPressX, longPressY, TouchRegistry::Cover, touchedBookIndex)) {
+      // Holding a cover goes straight to clearing that book's progress; its release must not open the book.
+      mappedInput.suppressCurrentTouchContact();
+      const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
+      if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size()))
+        promptResetProgress(recentBooks[bookIndex]);
+      return;
+    }
     if (mappedInput.wasCoverTouchedDown(touchedBookIndex) && touchedBookIndex >= 0 && !recentBooks.empty()) {
       if (minimalHomeNavIndex != 3) {
         minimalHomeNavIndex = 3;
@@ -2381,6 +2395,33 @@ void HomeActivity::onSelectBook(const std::string& path) {
     Storage.remove(CAROUSEL_CACHE_TMP_PATH);
   }
   activityManager.goToReader(path);
+}
+
+void HomeActivity::promptResetProgress(const RecentBook& book) {
+  auto confirm = makeUniqueNoThrow<ConfirmationActivity>(
+      renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_RESET_PROGRESS), book.title);
+  if (!confirm) {
+    LOG_ERR("HOME", "OOM: reset progress confirmation");
+    return;
+  }
+  const std::string path = book.path;
+  startActivityForResult(std::move(confirm), [this, path](const ActivityResult& result) {
+    if (!result.isCancelled) {
+      if (!BookActions::resetBookProgress(path, false)) {
+        LOG_ERR("HOME", "Failed to reset progress for: %s", path.c_str());
+      } else {
+        {
+          RenderLock lock(*this);
+          BookActions::drawToast(renderer, tr(STR_PROGRESS_RESET));
+        }
+        delay(1000);
+      }
+    }
+    // The progress lines are part of the cached cover snapshot.
+    coverRendered = false;
+    coverBufferStored = false;
+    requestUpdate();
+  });
 }
 
 int HomeActivity::skerbShelfPageCount() const {

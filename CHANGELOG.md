@@ -8,6 +8,9 @@
 
 ### Changed
 
+- Holding a book's cover on Home, or a book in the Library, goes straight to Reset Progress. The full book menu stays on a long press of the Confirm button.
+- The Library cover grid opens faster: Home and the Library share one cover picture per book, new covers appear one at a time, and the last four pages of covers stay in memory, so coming back from a book or flipping back a page is instant.
+- Going to sleep is faster: the sleep image is identified from a few small samples instead of reading the whole file every time, and plain image or blank sleep screens skip the "Entering sleep" popup.
 - Skerb Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Tap a cover to read it. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library. No title bar and no text: a small grab bar at the bottom opens the menu (swipe up or tap it).
 - A book moves to the front of your recent books only after you turn a few pages in it, so opening one by accident no longer bumps it to the top.
 - In the Skerb theme, the Library can show every book as covers in any sort (Library settings > Show Books As > Covers). The A-Z jump works there too.
