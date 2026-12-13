@@ -103,7 +103,6 @@ class HomeActivity final : public Activity {
   // Follows the finger on the cover wall so a short or slow swipe is not mistaken for a tap on a cover.
   void trackSkerbTouch();
   static constexpr int kSkerbTapTravelPx = 30;
-  static constexpr int kSkerbEdgeTapPx = 40;    // edge strips that flip pages on a tap
   static constexpr int kSkerbMenuStripPx = 44;  // bottom strip with the menu grab bar
   bool skerbTouchHeld = false;
   bool skerbTouchTracked = false;

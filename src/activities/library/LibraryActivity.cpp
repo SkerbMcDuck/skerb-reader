@@ -1163,30 +1163,6 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       return;
     }
   }
-  if (input.type == Type::TouchRelease && input.x >= 0 && input.y >= 0 && uiReady && gridEnabled() && isSkerbTheme() &&
-      rowCount() > 0) {
-    // Tapping the left or right edge below the header flips a page of covers, like on Home.
-    constexpr int kEdgeTapPx = 40;
-    const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
-    const int screenW = renderer.getScreenWidth();
-    if (input.y >= header.y + header.height && (input.x < kEdgeTapPx || input.x >= screenW - kEdgeTapPx)) {
-      const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
-      const int target =
-          std::clamp(gridPageStart + (input.x >= screenW - kEdgeTapPx ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
-      pendingInput.clear();
-      app.clearTapFlash();
-      if (target != gridPageStart) {
-        gridPageStart = target;
-        selection = CONTROL_COUNT + target;
-        loadedGridPageStart = -1;
-        nextGridCoverRow = -1;
-        gridProgressRow = -1;
-        loadGridProgress();
-        requestUpdate();
-      }
-      return;
-    }
-  }
   if (input.type == Type::ConfirmLongPress) {
     pendingInput.clear();
     ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
@@ -1213,6 +1189,29 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
     if (event) {
       pendingInput.clear();
       return;
+    }
+    if (input.type == Type::TouchRelease && input.x >= 0 && input.y >= 0 && gridEnabled() && isSkerbTheme() &&
+        rowCount() > 0) {
+      // A tap that missed every cover and control (the gaps, margins or empty slots) flips a page of covers: the
+      // left half goes back, the right half forward. A tap on a cover always opens that cover.
+      const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+      if (input.y >= header.y + header.height) {
+        const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+        const bool forward = input.x >= renderer.getScreenWidth() / 2;
+        const int target = std::clamp(gridPageStart + (forward ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
+        pendingInput.clear();
+        app.clearTapFlash();
+        if (target != gridPageStart) {
+          gridPageStart = target;
+          selection = CONTROL_COUNT + target;
+          loadedGridPageStart = -1;
+          nextGridCoverRow = -1;
+          gridProgressRow = -1;
+          loadGridProgress();
+          requestUpdate();
+        }
+        return;
+      }
     }
   }
   if (input.type == Type::ConfirmRelease) {

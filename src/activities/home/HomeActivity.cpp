@@ -2483,11 +2483,12 @@ bool HomeActivity::handleSkerbCoverTouch() {
     }
     return true;
   }
-  // Tapping the left or right edge flips the page, like a reader. The bottom strip stays the menu's.
-  const int screenW = renderer.getScreenWidth();
+  // A tap that misses every cover (gaps, margins, empty slots) flips the page: left half back, right half forward.
+  // A tap on a cover always opens that cover. The bottom strip stays the menu's.
+  int hitCover = -1;
   if (tapY < renderer.getScreenHeight() - kSkerbMenuStripPx &&
-      (tapX < kSkerbEdgeTapPx || tapX >= screenW - kSkerbEdgeTapPx)) {
-    if (tapX >= screenW - kSkerbEdgeTapPx) {
+      !TouchRegistry::getInstance().hitTest(tapX, tapY, TouchRegistry::Cover, hitCover)) {
+    if (tapX >= renderer.getScreenWidth() / 2) {
       if (skerbShelfPage + 1 < skerbShelfPageCount()) {
         turnSkerbShelfPage(true);
       } else {
