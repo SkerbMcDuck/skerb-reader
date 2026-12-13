@@ -2,25 +2,22 @@
 
 ### Added
 
-- Tapping an EPUB in the Library opens its cover page first: the cover full screen with the title and how far in you are. Choose Continue or Start from first page, swipe left to read, or press Back to return to the list.
-- A-Z in the Library header (or Jump to letter in the menu) opens a letter grid. Tap a letter to jump straight to it when sorted by title or author.
-- Make Sleep Screen on a clipping (hold it in the Clippings list) turns the quote, book title and author into a sleep screen: plain text on a white card over a random psychedelic black-and-white pattern, with a small SKERB badge. New look rolls another pattern. The picture is saved into the sleep folder.
+- Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library as covers. No words on screen: a small grab bar at the bottom opens the menu.
+- Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
+- Holding a cover goes straight to Reset Progress. The full book menu stays on a long press of the Confirm button.
+- A-Z in the Library header opens a letter grid to jump straight to a letter.
+- Make Sleep Screen on a clipping turns the quote, title and author into a sleep screen in the sleep folder.
+- A PC tool (scripts/skerb/Make-Reader-Covers.bat) makes the cover pictures onto the SD card, so the reader never has to build them.
 
 ### Changed
 
-- Holding a book's cover on Home, or a book in the Library, goes straight to Reset Progress. The full book menu stays on a long press of the Confirm button.
-- The Library cover grid opens faster: Home and the Library share one cover picture per book, new covers appear one at a time, and the last four pages of covers stay in memory, so coming back from a book or flipping back a page is instant.
-- Going to sleep is faster: the sleep image is identified from a few small samples instead of reading the whole file every time, and plain image or blank sleep screens skip the "Entering sleep" popup.
-- Skerb Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Tap a cover to read it. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library. No title bar and no text: a small grab bar at the bottom opens the menu (swipe up or tap it).
-- A book moves to the front of your recent books only after you turn a few pages in it, so opening one by accident no longer bumps it to the top.
-- In the Skerb theme, the Library can show every book as covers in any sort (Library settings > Show Books As > Covers). The A-Z jump works there too.
-- Library title sort skips a leading The, A or An, so The Hobbit files under H. The Library index rebuilds once to apply it.
-- Skerb look: screen headings use the Bungee font, and the Home and cover-page buttons have pixel-step corners.
-- Back goes one step: a book opened from the Library returns to the Library list, and a book opened from Home returns Home. Holding Back now goes Home by default (it opened the file browser before).
-- Screenshots are saved straight into the sleep folder, so anything on screen can become a sleep screen.
-- Waking or turning on the reader opens Home instead of jumping back into the book. Home shows the current book's cover large, with its title, chapter, progress bar and a Continue Reading button.
-- The default theme is now Skerb (in the old Lyra slot). Its Home drops Browse Files because the Library already lists every book.
-- New defaults: Bitter reading font, hyphenation on, and Library sorted by Title so new books show up right away.
+- Library covers come up fast: a never-opened book reads only its cover, each cover shows as soon as it is ready, and the next page is made while you look at the current one.
+- Going to sleep is faster, and plain image sleep screens skip the "Entering sleep" popup.
+- A book moves to the front of your recent books only after you turn a few pages in it.
+- Library title sort skips a leading The, A or An.
+- One look: the Skerb theme is always on and the theme setting is gone. Settings from earlier builds get the Skerb defaults once: Bitter, justified text, hyphenation, Library as covers sorted by title, and holding Back goes Home.
+- Back goes one step: a book opened from the Library returns to the Library, and from Home returns Home.
+- Screenshots save straight into the sleep folder.
 
 ## [v2.0.0] - 2026-11-24
 
