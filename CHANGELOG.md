@@ -4,7 +4,6 @@
 
 - Home is a wall of covers, 3 across and 3 down, with a thin progress line under each. Swipe left or right to flip through your books, and swipe past the last page to keep browsing the whole Library as covers. No words on screen: a small grab bar at the bottom opens the menu.
 - Tapping a cover, on Home or in the Library, opens its cover page: the cover full screen with Continue or Start from first page. Swipe left to read, swipe right or press Back to go back.
-- Home background picture: put a .bmp in a `home-background` folder on the SD card and it shows behind the covers on Home (if there are several, the first by name). Delete it to go back to plain white.
 - Library covers on a touch screen show no selected first book and no title line above them, since you open books by tapping.
 - Dictionaries work as soon as they are on the SD card: the first book you open finds them, no trip to Settings. Hold a word for half a second (was one second) to look it up.
 - Each book picks the dictionary of its era by itself, once: dictionary folders named with a year (Johnson 1755, Webster 1828, Webster 1913) are matched to the book's publication year (Calibre's Published date). Newer books keep the modern dictionary. Picking a dictionary by hand for a book always wins.

@@ -33,7 +33,6 @@
 #include "CrossPointState.h"
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
-#include "HomeBackground.h"
 #include "MappedInputManager.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
@@ -842,7 +841,6 @@ void HomeActivity::onEnter() {
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
   skerbShelfPage = 0;
-  if (isSkerbTheme()) HomeBackground::refresh(renderer);
   minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
   backPressSeen = false;
   minimalMenuIndex = 0;
@@ -2183,15 +2181,11 @@ void HomeActivity::render(RenderLock&&) {
     coverRectX = safe.x;
     coverRectY = homeTop;
     coverRectW = safe.width;
-    // Skerb's snapshot reaches down to the pull tab so a Home background fills everything between the bars.
+    // Skerb's snapshot reaches down to the pull tab.
     coverRectH = isSkerbTheme() ? std::max(0, renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight - homeTop)
                                 : metrics.homeCoverTileHeight;
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    if (!bufferRestored && !coverRendered && isSkerbTheme() && HomeBackground::draw(renderer)) {
-      // The picture sits behind the covers only; the battery strip above stays white like the pull tab below.
-      renderer.fillRect(0, 0, renderer.getScreenWidth(), homeTop, false);
-    }
     GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
