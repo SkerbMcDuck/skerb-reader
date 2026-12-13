@@ -641,7 +641,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   bool supportsLibraryFileBrowserSwap() const { return uiTheme == MINIMAL || uiTheme == DASHBOARD; }
   bool isLibraryFileBrowserSwapped() const { return supportsLibraryFileBrowserSwap() && swapLibraryFileBrowser; }
   // Recently Opened layout in Library; keep the original raw values for older settings.
-  uint8_t recentBooksView = RECENT_BOOKS_LIST;
+  uint8_t recentBooksView = RECENT_BOOKS_GRID;  // Skerb Reader: Library shows covers
   // UI scale (list fonts + row heights); touch boards default one step larger
   uint8_t uiScale = defaultUiScale();
   // Sunlight fading compensation
@@ -668,6 +668,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t dictionaryFontPointSize = 0;
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
+  // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 1;
+  uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
   // Prefer embedded EPUB titles/authors in Library; disable for filename-only scans.

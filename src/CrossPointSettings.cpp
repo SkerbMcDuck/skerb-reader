@@ -553,6 +553,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["screenInverted"] = screenInverted;
   doc["pluginsEnabled"] = pluginsEnabled;
   doc["pluginHubPromptHidden"] = pluginHubPromptHidden;
+  doc["skerbDefaultsVersion"] = skerbDefaultsVersion;
 }
 
 bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint) {
@@ -1043,6 +1044,24 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     pluginsEnabled = clamp(doc["pluginsEnabled"] | uint8_t{0}, 2, 0);
   }
   pluginHubPromptHidden = clamp(doc["pluginHubPromptHidden"] | uint8_t{0}, 2, 0);
+  // Skerb Reader has one look. Older builds saved other themes, and settings outlive firmware updates.
+  if (uiTheme != LYRA) {
+    uiTheme = LYRA;
+    needsResave = true;
+  }
+  // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
+  // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
+  skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < SKERB_DEFAULTS_VERSION) {
+    fontFamily = BITTER;
+    paragraphAlignment = JUSTIFIED;
+    hyphenationEnabled = 1;
+    longPressBackAction = LONG_MENU_BACK_HOME;
+    recentBooksView = RECENT_BOOKS_GRID;
+    librarySortMethod = 1;
+    skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
+    needsResave = true;
+  }
   if (needsResave) requestResave();
   WifiTransmitPower::setLimit(wifiTransmitPower);
   LOG_DBG("CPS", "Settings loaded from file");
