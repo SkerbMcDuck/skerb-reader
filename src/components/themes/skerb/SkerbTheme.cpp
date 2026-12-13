@@ -19,10 +19,10 @@
 
 namespace {
 constexpr int kIconRowHeight = SkerbTheme::kMenuTabHeight;
-constexpr int kMarksGap = 10;      // between the cover and its quarter marks
+constexpr int kMarksGap = 10;  // between the cover and its quarter marks
 constexpr int kMarksHeight = 6;
-constexpr int kCoverSide = 16;     // margin left and right of the Home cover
-std::string homeCoverThumb;        // screen-height thumbnail of the book on Home, set by Home before each draw
+constexpr int kCoverSide = 16;  // margin left and right of the Home cover
+std::string homeCoverThumb;     // screen-height thumbnail of the book on Home, set by Home before each draw
 
 // Draws a cover thumbnail into the box, or a placeholder when there is none yet. The thumbnail is generated at
 // the shelf cover height (homeCoverHeight), so it normally draws 1:1.

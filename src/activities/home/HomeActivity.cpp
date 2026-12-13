@@ -1405,8 +1405,6 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
-// The Home input loop routes every theme's gestures; cppcheck's normal level only notes it stops tracing loops here.
-// cppcheck-suppress checkLevelNormal
 bool HomeActivity::handleHomeGesture() {
   // Home key on Home: close the drawer and go back to the first page (the current book).
   const bool changed = minimalMenuOpen || skerbShelfPage != 0;
@@ -1420,6 +1418,8 @@ bool HomeActivity::handleHomeGesture() {
   return true;
 }
 
+// The Home input loop routes every theme's gestures; cppcheck's normal level only notes it stops tracing loops here.
+// cppcheck-suppress checkLevelNormal
 void HomeActivity::loop() {
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {

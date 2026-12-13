@@ -8,7 +8,7 @@
 
 #include "CrossPointSettings.h"
 
-std::string ensureBigCoverThumb(GfxRenderer& renderer, const std::string& bookPath) {
+std::string ensureBigCoverThumb(const GfxRenderer& renderer, const std::string& bookPath) {
   if (!FsHelpers::hasEpubExtension(bookPath)) return {};
   Epub epub(bookPath, "/.crosspoint");
   const int height = renderer.getScreenHeight();
