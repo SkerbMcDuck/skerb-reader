@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <numeric>
 #include <string>
 
 #include "DictionaryRegistry.h"
@@ -49,8 +50,9 @@ void applyIfUnset(Epub& epub) {
 
   if (dictionaryRegistry.getEntries().empty()) dictionaryRegistry.discover();
   const auto& entries = dictionaryRegistry.getEntries();
-  int lastEra = 0;
-  for (const auto& entry : entries) lastEra = std::max(lastEra, folderYear(entry.name));
+  const int lastEra =
+      std::accumulate(entries.begin(), entries.end(), 0,
+                      [](const int latest, const DictionaryEntry& e) { return std::max(latest, folderYear(e.name)); });
   if (lastEra == 0) return;  // no era dictionaries installed yet: try again on a later open
 
   const int year = epub.loadPublishYear();
