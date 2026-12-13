@@ -47,7 +47,7 @@ static constexpr char kBullet[] = "- ";
 static constexpr const char kEtymologyTreeMarker[] = "Etymology tree";
 static constexpr int kDictionarySwitchTouchHeight = 56;
 #if CROSSINK_APP_CAP_TOUCH
-static constexpr unsigned long kTouchDefinitionLookupHoldMs = 1000;
+static constexpr unsigned long kTouchDefinitionLookupHoldMs = 500;
 static constexpr int kDictionaryCloseTouchSize = 48;
 #endif
 

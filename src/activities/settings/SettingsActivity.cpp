@@ -61,6 +61,7 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/frontlightHeaderIcons.h"
 #include "fontIds.h"
+#include "network/ToolsSlot.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FrontlightSchedule.h"
 
@@ -1626,6 +1627,18 @@ void SettingsActivity::toggleCurrentSetting() {
         break;
       case SettingAction::SdFirmwareUpdate:
         startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), resultHandler);
+        break;
+      case SettingAction::UsbDrive:
+        SETTINGS.saveToFile();
+        activityManager.goToUsbDrive();
+        break;
+      case SettingAction::SwitchToTools:
+        SETTINGS.saveToFile();
+        if (!tools_slot::switchToTools()) {
+          startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, tr(STR_SWITCH_TO_TOOLS),
+                                                                        tr(STR_TOOLS_NOT_INSTALLED)),
+                                 resultHandler);
+        }
         break;
       case SettingAction::DownloadFonts:
         silentRestartToManageFonts();

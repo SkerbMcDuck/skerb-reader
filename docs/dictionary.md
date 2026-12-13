@@ -66,7 +66,7 @@ The **Look Up Word** option in the reader menu is only visible when a dictionary
 ### Touchscreen
 
 In an EPUB with the touchscreen enabled, touch and hold a
-word for about one second, then lift your finger to open its definition.
+word for about half a second, then lift your finger to open its definition.
 Under **Settings > Controls > Taps & Gestures > Long-press Text**, choose
 **Clip** to save the word immediately or **Ask** to show the floating
 **Look Up** and **Clip** toolbar. Dragging across words opens the toolbar

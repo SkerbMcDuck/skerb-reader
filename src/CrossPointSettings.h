@@ -459,7 +459,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static uint8_t defaultUiScale();
 
   // Sleep screen settings
-  uint8_t sleepScreen = DARK;
+  uint8_t sleepScreen = CUSTOM;  // Skerb Reader: a picture from the sleep folder
   // Night mode: inverted output polarity, applied to every activity per render
   // by ActivityManager. Quick Resume preserves it; other sleep screens remain normal.
   uint8_t screenInverted = 0;
@@ -560,7 +560,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // X4 Pro capacitive Home-key actions. Values below SHORT_PWRBTN_COUNT map
   // directly to the matching power-button shortcut action.
   uint8_t homeButtonTapAction = HOME_BUTTON_BACK_HOME;
-  uint8_t homeButtonDoubleTapAction = HOME_BUTTON_TOGGLE_FRONTLIGHT;
+  uint8_t homeButtonDoubleTapAction = HOME_BUTTON_BACK_HOME;
   uint8_t homeButtonLongPressAction = HOME_BUTTON_READER_MENU;
   // Home-key devices can lock the capacitive Home key while a reader page is
   // active. Reader menus temporarily override this without changing the value.
@@ -594,7 +594,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerFrontButtonLeft = FRONT_HW_LEFT;
   uint8_t readerFrontButtonRight = FRONT_HW_RIGHT;
   // Reader font settings
-  uint8_t fontFamily = LEXENDDECA;
+  uint8_t fontFamily = BITTER;  // Skerb Reader default reading font
   // The physical reader size selected by the user. Built-in and SD-card font
   // families resolve this to their closest available file.
   uint8_t readerFontPointSize = 14;
@@ -614,7 +614,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t wifiTransmitPower = 0;
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
-  uint8_t hyphenationEnabled = 0;
+  uint8_t hyphenationEnabled = 1;  // Skerb Reader default: on, pairs with justified text
 
   // Reader screen margins. Legacy single-axis settings initialize both values.
   uint8_t screenMarginVertical = 5;
@@ -641,7 +641,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   bool supportsLibraryFileBrowserSwap() const { return uiTheme == MINIMAL || uiTheme == DASHBOARD; }
   bool isLibraryFileBrowserSwapped() const { return supportsLibraryFileBrowserSwap() && swapLibraryFileBrowser; }
   // Recently Opened layout in Library; keep the original raw values for older settings.
-  uint8_t recentBooksView = RECENT_BOOKS_LIST;
+  uint8_t recentBooksView = RECENT_BOOKS_GRID;  // Skerb Reader: Library shows covers
   // UI scale (list fonts + row heights); touch boards default one step larger
   uint8_t uiScale = defaultUiScale();
   // Sunlight fading compensation
@@ -668,11 +668,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t dictionaryFontPointSize = 0;
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
+  // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 4;
+  uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
   // Prefer embedded EPUB titles/authors in Library; disable for filename-only scans.
   uint8_t libraryUseMetadata = 1;
-  uint8_t librarySortMethod = 4;
+  uint8_t librarySortMethod = 1;  // Skerb Reader: Title, so new books show up (Recently Opened starts empty)
   uint8_t librarySortDescending = 1;
   uint8_t libraryListExpanded = 1;
   uint8_t libraryShowSeries = 1;
@@ -700,7 +703,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Long-press Confirm (menu button) quick action in reader (0 = off)
   uint8_t longPressMenuAction = LONG_MENU_OFF;
   // Long-press Back quick action in reader (defaults to the historical file browser shortcut)
-  uint8_t longPressBackAction = LONG_MENU_FILE_BROWSER;
+  uint8_t longPressBackAction = LONG_MENU_BACK_HOME;
   // Five reusable reader commands and their single owning shortcut. Keep these
   // adjacent so old settings files simply retain their default-initialized tail.
   uint8_t quickActionSlots[5] = {IGNORE, IGNORE, IGNORE, IGNORE, IGNORE};
@@ -789,7 +792,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     return sleepScreen == QUICK_RESUME || (fromTimeout && quickResumeSleepScreen == QUICK_RESUME_AFTER_TIMEOUT);
   }
 
-  bool shouldTrackReadingStats() const { return trackReadingStats != 0; }
+  // Skerb Reader keeps no reading stats: the reader is just your copy of the book. Progress per book still shows.
+  bool shouldTrackReadingStats() const { return false; }
   static const char* getDefaultDeviceName();
   const char* getEffectiveDeviceName() const;
   uint16_t getReadingIdleTimeThresholdSeconds() const;

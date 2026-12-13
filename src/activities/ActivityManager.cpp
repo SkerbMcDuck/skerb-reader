@@ -55,6 +55,7 @@
 #include "reader/EpubReaderActivity.h"
 #include "reader/GlobalReadingStats.h"
 #include "reader/ReaderActivity.h"
+#include "reader/SkerbPanels.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
@@ -175,6 +176,18 @@ bool openFrontlightPanel(Activity& activity, GfxRenderer& renderer, MappedInputM
     const auto* panelResult = std::get_if<FrontlightPanelResult>(&result.data);
     if (panelResult) activity.handleFrontlightPanelResult(*panelResult);
   });
+  return true;
+}
+
+// Skerb Reader replaces the stock light panel with its own cockpit. The open book fills in its rows itself.
+bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  if (activity.openSkerbCockpit()) return true;
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, CockpitInfo{});
+  if (!cockpit) {
+    LOG_ERR("ACT", "OOM opening cockpit");
+    return openFrontlightPanel(activity, renderer, mappedInput);
+  }
+  activity.startActivityForResult(std::move(cockpit), [&activity](const ActivityResult&) { activity.requestUpdate(); });
   return true;
 }
 
@@ -619,7 +632,7 @@ void ActivityManager::loop() {
       if (supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
                                   currentActivity->isReaderActivity()) &&
           currentActivity->name != "FrontlightPanel" && currentActivity->allowFrontlightPanelGesture() &&
-          lightPanelGesture && openFrontlightPanel(*currentActivity, renderer, mappedInput)) {
+          lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput)) {
         return;
       }
       // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed
@@ -859,9 +872,13 @@ bool ActivityManager::restoreBackdropBehindCurrentOverlay() {
 }
 
 bool ActivityManager::handleGlobalHomeGesture() {
-  if (!currentActivity || pendingAction != PendingAction::None || currentActivity->isHomeActivity() ||
-      !currentActivity->allowGlobalHomeGesture() || (!mappedInput.hasTouch() && !mappedInput.hasHomeKey())) {
+  if (!currentActivity || pendingAction != PendingAction::None || !currentActivity->allowGlobalHomeGesture() ||
+      (!mappedInput.hasTouch() && !mappedInput.hasHomeKey())) {
     return false;
+  }
+  if (currentActivity->isHomeActivity()) {
+    // Only the Home key reaches Home here; Home handles its own swipes.
+    return mappedInput.hasHomeKey() && mappedInput.wasHomeGesture() && handleHomeButtonBackOrHome();
   }
 
   // Outside the open book, the bottom edge remains a Home shortcut even on
@@ -892,21 +909,20 @@ bool ActivityManager::handleGlobalHomeGesture() {
 }
 
 bool ActivityManager::handleHomeButtonBackOrHome() {
-  if (!currentActivity || pendingAction != PendingAction::None || currentActivity->isHomeActivity()) {
+  if (!currentActivity || pendingAction != PendingAction::None) {
     return false;
   }
 
-  if (currentActivity->handleHomeGesture()) {
-    return true;
+  // Skerb Reader: the Home key works like a phone's. From anywhere it goes straight Home; on Home it jumps back to
+  // the first page (the current book). The left-edge swipe and the Back button still step back one screen.
+  if (currentActivity->isHomeActivity()) {
+    return currentActivity->handleHomeGesture();
   }
 
-  if (!stackActivities.empty()) {
-    ActivityResult result;
-    result.isCancelled = true;
-    currentActivity->setResult(std::move(result));
-    popActivity();
-    return true;
-  }
+  // Settings saves when it is closed normally; going straight Home skips that, so save here.
+  bool settingsOpen = currentActivity->name == "Settings";
+  for (const auto& activity : stackActivities) settingsOpen = settingsOpen || activity->name == "Settings";
+  if (settingsOpen) SETTINGS.saveToFile();
 
   goHome();
   return true;
@@ -1215,6 +1231,7 @@ void ActivityManager::goToFullScreenMessage(StrId title, StrId message) {
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::RefreshMode initialRefreshMode) {
   std::string initialBookPath;
+  returnToLibraryOnBack = false;
   if (returningHomeThroughSettings) {
     initialBookPath = std::move(preferredHomeBookPath);
   }

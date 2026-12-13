@@ -68,6 +68,7 @@ class EpubReaderActivity final : public Activity {
   }
 #endif
   bool usesFullScreenReaderVerticalSwipes() const override { return true; }
+  bool openSkerbCockpit() override;
 
   struct ReaderSettingsSnapshot {
     uint8_t fontFamily = 0;
@@ -338,6 +339,10 @@ class EpubReaderActivity final : public Activity {
   // Tracks whether this book is currently removed from Recent Books by the
   // removeReadBooksFromRecents feature (set at End-of-Book, cleared if paged back in).
   bool recentsEntryRemoved = false;
+  // A book moves to the front of the recents only after a few forward page turns in one visit.
+  static constexpr uint8_t kPageTurnsBeforePromote = 3;
+  uint8_t forwardTurnsThisVisit = 0;
+  bool promotedThisVisit = false;
   // Set when the reader is left at end-of-book and SETTINGS.moveFinishedToReadFolder is on.
   // Consumed in onExit() to relocate the finished book into /Read/.
   bool pendingReadFolderMove = false;
@@ -554,6 +559,9 @@ class EpubReaderActivity final : public Activity {
                            const PendingOverlayResume* replacementResume = nullptr);
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
+  void openMiniHome();
+  void openJump();
+  void handleSkerbPanelResult(const ActivityResult& result);
   void applyOrientation(uint8_t orientation);
   bool handleEndOfBookPageTurn(bool isForwardTurn);
   void requestManualPageTurn(bool isForwardTurn, const char* source);

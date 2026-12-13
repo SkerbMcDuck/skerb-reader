@@ -52,7 +52,8 @@ struct LiveLightSwipeState {
 #endif
 
 enum class RequestUpdateResult { Rendered, Rejected };
-enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, FILE_TRANSFER, SETTINGS_MENU, PLUGINS };
+// MENU_DRAWER: Skerb Home opens with its swipe-up menu drawer already open.
+enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, FILE_TRANSFER, SETTINGS_MENU, PLUGINS, MENU_DRAWER };
 
 /**
  * ActivityManager
@@ -174,6 +175,14 @@ class ActivityManager {
   void markReleaseNotesShown() { releaseNotesShown = true; }
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
+  // Skerb Reader: a book opened from the Library returns there on Back (one step back); Home clears it.
+  void setReturnToLibraryOnBack(bool value) { returnToLibraryOnBack = value; }
+  bool takeReturnToLibraryOnBack() {
+    const bool value = returnToLibraryOnBack;
+    returnToLibraryOnBack = false;
+    return value;
+  }
+  // Skerb Reader: Home's Library entry opens shelves; goToLibrary() stays the plain list.
   void goToBrowser();
   bool goToPlugins(bool networkBootReady = false);
   bool goToOpdsServer(uint32_t serverIndex, bool networkBootReady = false);
@@ -248,6 +257,7 @@ class ActivityManager {
   // Returns Rejected when a synchronous render would be unsafe, such as from the render task,
   // while another task is already waiting, or while holding a RenderLock.
   RequestUpdateResult requestUpdateAndWait();
+  bool returnToLibraryOnBack = false;
 };
 
 extern ActivityManager activityManager;  // singleton, to be defined in main.cpp

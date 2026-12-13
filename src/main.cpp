@@ -122,6 +122,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "components/UITheme.h"
 #include "components/icons/tablerFilledIcons.h"
 #include "fontIds.h"
+#include "network/ToolsSlot.h"
 #include "network/UsbSerialFileTransfer.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/PluginBundle.h"
@@ -255,6 +256,9 @@ EpdFontFamily ui10FontFamily(&ui10RegularFont, &ui10BoldFont, nullptr, nullptr, 
 EpdFont ui12RegularFont(&inter_12_regular);
 EpdFont ui12BoldFont(&inter_12_bold);
 EpdFontFamily ui12FontFamily(&ui12RegularFont, &ui12BoldFont, nullptr, nullptr, &uiSymbols10Font);
+// Skerb theme headings. Bungee has one weight, so the bold slot (titles are drawn bold) reuses it.
+EpdFont skerbTitleFont(&bungee_12_regular);
+EpdFontFamily skerbTitleFontFamily(&skerbTitleFont, &skerbTitleFont, nullptr, nullptr, &uiSymbols10Font);
 
 const char* resetReasonName(const esp_reset_reason_t reason) {
   switch (reason) {
@@ -387,6 +391,10 @@ constexpr uint32_t READER_RENDER_TASK_STACK_BYTES = FREEINK_MCU_S3 ? 24576 : 163
 // flows suppress the splash and leave the panel holding its pre-boot frame; a
 // plain boot shows the splash. See setup() for the resolution.
 using BootResume = SleepWakePolicy::Resume;
+
+// Skerb Reader: wakes and cold boots open Home (current book shown big) instead of reopening the reader.
+// Quick Resume sleep keeps its own resume-to-page behavior because it shows the retained page on wake.
+static bool skerbWakeToHome() { return SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME; }
 
 // Latched true once enterDeepSleep() commits to sleeping, before it tears down
 // the current activity. WiFi activities call silentRestart() in onExit() to
@@ -882,6 +890,26 @@ void putTiltSensorToSleepForDeepSleep() {
   LOG_ERR("MAIN", "Tilt sensor did not confirm sleep before deep sleep");
 }
 
+// A reader SD update writes the other app slot, which is where the Tools app lives. Put Tools back from the card
+// (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
+void restoreToolsSlot() {
+  RenderLock lock;
+  struct Progress {
+    Rect popup;
+    int shownTenth;
+  } progress{GUI.drawPopup(renderer, tr(STR_RESTORING_TOOLS)), 0};
+  const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
+    auto* p = static_cast<Progress*>(ctx);
+    const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
+    if (tenth == p->shownTenth) return;
+    p->shownTenth = tenth;
+    GUI.fillPopupProgress(renderer, p->popup, tenth * 10);
+  };
+  if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
+    LOG_ERR("MAIN", "Tools app was not restored");
+  }
+}
+
 bool executeX4ProHomeButtonAction(const uint8_t action,
                                   const QuickLockTrigger quickLockTrigger = QuickLockTrigger::None) {
   switch (action) {
@@ -1033,6 +1061,18 @@ bool handleX4ProHomeKeyShortcuts() {
   }
 
   if (!wasX4ProHomeKeyTapped()) return completedPendingTap;
+
+  // Skerb Reader: when a double tap does the same as a single tap (both go Home), there is nothing to wait for, so
+  // the key acts on the first touch.
+  if (SETTINGS.homeButtonDoubleTapAction == SETTINGS.homeButtonTapAction) {
+    x4ProHomeKeyTapPending = false;
+    if (SETTINGS.homeButtonTapAction == CrossPointSettings::HOME_BUTTON_BACK_HOME) {
+      mappedInputManager.queueDeferredHomeGesture();
+    } else {
+      executeX4ProHomeButtonAction(SETTINGS.homeButtonTapAction, QuickLockTrigger::HomeTap);
+    }
+    return true;
+  }
 
   if (!x4ProHomeKeyTapPending) {
     lastX4ProHomeKeyTapAt = now;
@@ -1368,6 +1408,7 @@ void setupDisplayAndFonts(const bool seamless, const bool loadReaderResources, c
 #endif
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
+  renderer.insertFont(SKERB_TITLE_FONT_ID, skerbTitleFontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
   // Network screens can return Home without another reboot. Keep the lookup
   // callback available for the next reader, without loading font data here.
@@ -1783,6 +1824,11 @@ void setup() {
       break;
   }
 
+  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
+  // Skerb Reader: holding the side Down button while waking goes straight to the Tools app when it is installed
+  // (Tools comes back with its own "Switch to Reader"). Without Tools it stays the SD firmware recovery picker.
+  if (recoveryFirmwareMode && tools_slot::otherSlotHasTools()) tools_slot::switchToTools();
+
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
@@ -1874,10 +1920,11 @@ void setup() {
     // by network screens. Keep X3's existing full refresh behavior unchanged.
     const auto homeRefreshMode = gpio.deviceIsX3() ? HalDisplay::FULL_REFRESH : HalDisplay::HALF_REFRESH;
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
+  } else if (skerbWakeToHome() || APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
-    // crashed (indicated by readerActivityLoadCount > 0)
+    // crashed (indicated by readerActivityLoadCount > 0). Skerb Reader always lands on Home after a wake or cold
+    // boot so the current book is shown before reading resumes; Quick Resume keeps the upstream reader resume.
     // Use the first Home paint to clean any retained sleep image without a restored baseline.
     const auto homeRefreshMode = x3WakeNeedsRefresh || (resume == BootResume::SplashlessWake &&
                                                         shouldClearX4WakeGhosting() && !x4WakeCanFastPaint)

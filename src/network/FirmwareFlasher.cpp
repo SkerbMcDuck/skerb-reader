@@ -263,7 +263,8 @@ Result validateImageFile(const char* sdPath, size_t partitionSize) {
   return result;
 }
 
-Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
+namespace {
+Result writeImage(HalFile& file, ProgressCb onProgress, void* ctx, const bool switchBoot) {
   const esp_partition_t* dest = esp_ota_get_next_update_partition(nullptr);
   if (!dest || dest == esp_ota_get_running_partition()) {
     LOG_ERR("FLASH", "no next-update partition");
@@ -315,11 +316,20 @@ Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
     if (onProgress) onProgress(streamPos, firmwareSize, ctx);
     delay(1);
   }
-  if (!ota_boot::switchTo(dest)) {
+  if (switchBoot && !ota_boot::switchTo(dest)) {
     LOG_ERR("FLASH", "otadata switch failed");
     return Result::OTADATA_FAIL;
   }
   return Result::OK;
+}
+}  // namespace
+
+Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
+  return writeImage(file, onProgress, ctx, true);
+}
+
+Result writeValidatedFileToOtherSlot(HalFile& file, ProgressCb onProgress, void* ctx) {
+  return writeImage(file, onProgress, ctx, false);
 }
 
 Result flashFromSdPath(const char* sdPath, ProgressCb onProgress, void* ctx) {

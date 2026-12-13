@@ -549,6 +549,13 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
   }
   if (seriesIndex) *seriesIndex = std::move(opfParser.seriesIndex);
   bookMetadata.subject = utf8ComposeNfc(opfParser.subject);
+  bookMetadata.publishYear = 0;
+  if (opfParser.date.size() >= 4) {
+    int year = 0;
+    for (int i = 0; i < 4 && opfParser.date[i] >= '0' && opfParser.date[i] <= '9'; ++i)
+      year = year * 10 + (opfParser.date[i] - '0');
+    if (year >= 1000) bookMetadata.publishYear = year;
+  }
 
   if (metadataOnly) {
     // Nothing below is populated: the parser stopped at </metadata>, before
@@ -1158,6 +1165,13 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   if (series) *series = std::move(metadata.series);
   if (genre) *genre = std::move(metadata.subject);
   return true;
+}
+
+int Epub::loadPublishYear() {
+  BookMetadataCache::BookMetadata metadata;
+  if (!parseContentOpf(metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false, /*metadataOnly=*/true))
+    return 0;
+  return metadata.publishYear;
 }
 
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
