@@ -143,11 +143,12 @@ struct TouchPageTurn {
 };
 
 inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const MappedInputManager& input,
-                                         const bool rtlBook = false) {
+                                         const bool rtlBook = false, const bool swipeOnly = false) {
 #if !CROSSINK_APP_CAP_TOUCH
   (void)renderer;
   (void)input;
   (void)rtlBook;
+  (void)swipeOnly;
   return {false, false, false, false, 0, 0, 0};
 #else
   TouchPageTurn result{false, false, false, false, 0, 0, 0};
@@ -170,11 +171,12 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
 
   const auto swipe = input.wasSwipe();
   if (swipe != MappedInputManager::SwipeDir::None) {
-    if (SETTINGS.disablePageTurnGestures) return result;
+    if (SETTINGS.disablePageTurnGestures ||
+        (swipeOnly && swipe == MappedInputManager::SwipeDir::Right && input.wasLeftEdgeGesture())) return result;
     result.prev = swipe == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
-                  allowsSwipe(SETTINGS.previousPageGesture);
+                  (swipeOnly || allowsSwipe(SETTINGS.previousPageGesture));
     result.next = swipe == (rtlBook ? MappedInputManager::SwipeDir::Right : MappedInputManager::SwipeDir::Left) &&
-                  allowsSwipe(SETTINGS.pageTurnGesture);
+                  (swipeOnly || allowsSwipe(SETTINGS.pageTurnGesture));
     return result;
   }
 
@@ -187,6 +189,7 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.x = x;
   result.y = y;
   result.heldMs = input.getHeldTime();
+  if (swipeOnly) return result;
   // wasScreenTapped() already rejects swipe motion. Stationary edge taps stay
   // available for page turns; readers reserve only enabled status-bar targets.
 

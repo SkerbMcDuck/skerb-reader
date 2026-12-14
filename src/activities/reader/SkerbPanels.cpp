@@ -9,22 +9,21 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
+#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR)
+#include <esp_bt.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
 #include <utility>
 
-#include "ClippingStore.h"
 #include "CrossPointSettings.h"
-#include "GlobalActions.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
 #include "activities/home/BigCoverThumb.h"
-#include "activities/util/ConfirmationActivity.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
-#include "network/ToolsSlot.h"
 
 namespace {
 using SkerbPanels::Button;
@@ -33,6 +32,7 @@ constexpr int kSide = 16;
 constexpr int kButtonH = 52;
 constexpr int kGap = 10;
 constexpr int kBorder = 3;
+constexpr int kLightStep = 1;
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -114,6 +114,7 @@ void ReaderCockpitActivity::close(const SkerbPanelAction action) { finishWith(*t
 
 void ReaderCockpitActivity::setBrightness(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
+  if (Frontlight.isOn() == (level > 0) && (level == 0 || Frontlight.brightness() == level)) return;
   Frontlight.setBrightness(level);
   Frontlight.setOn(level > 0);
   SETTINGS.frontlightBrightness = level;
@@ -124,6 +125,7 @@ void ReaderCockpitActivity::setBrightness(const int value) {
 
 void ReaderCockpitActivity::setWarmth(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
+  if (Frontlight.warmth() == level) return;
   Frontlight.setWarmth(level);
   SETTINGS.frontlightWarmth = level;
   lightChanged = true;
@@ -139,13 +141,13 @@ void ReaderCockpitActivity::loop() {
   int x = 0;
   int y = 0;
   // Drag along the light bar to set the light.
-  if (Frontlight.present() && mappedInput.isScreenTouchHeld(x, y) && contains(lightBar, x, y + 0)) {
-    const int value = (x - lightBar.x) * 100 / std::max(1, lightBar.width);
+  if (Frontlight.present() && mappedInput.isScreenTouchHeld(x, y) && contains(lightBar, x, y)) {
+    const int value = (x - lightBar.x) * 100 / std::max(1, lightBar.width - 1);
     if (std::abs(value - Frontlight.brightness()) >= 5) setBrightness(value);
     return;
   }
   if (warmthSupported && mappedInput.isScreenTouchHeld(x, y) && contains(warmBar, x, y)) {
-    const int value = (x - warmBar.x) * 100 / std::max(1, warmBar.width);
+    const int value = (x - warmBar.x) * 100 / std::max(1, warmBar.width - 1);
     if (std::abs(value - Frontlight.warmth()) >= 5) setWarmth(value);
     return;
   }
@@ -155,36 +157,31 @@ void ReaderCockpitActivity::loop() {
     return;
   }
   if (Frontlight.present() && contains(lightBar, x, y)) {
-    setBrightness((x - lightBar.x) * 100 / std::max(1, lightBar.width));
+    setBrightness((x - lightBar.x) * 100 / std::max(1, lightBar.width - 1));
     return;
   }
   if (warmthSupported && contains(warmBar, x, y)) {
-    setWarmth((x - warmBar.x) * 100 / std::max(1, warmBar.width));
+    setWarmth((x - warmBar.x) * 100 / std::max(1, warmBar.width - 1));
     return;
   }
   switch (hit(buttons, x, y)) {
-    case kLightToggle:
-      Frontlight.setOn(!Frontlight.isOn());
-      SETTINGS.frontlightOn = Frontlight.isOn() ? 1 : 0;
-      lightChanged = true;
-      requestUpdate();
+    case kBrightnessDown:
+      setBrightness((Frontlight.isOn() ? Frontlight.brightness() : 0) - kLightStep);
       return;
-    case kDictionary:
-      close(SkerbPanelAction::Dictionary);
+    case kBrightnessUp:
+      setBrightness((Frontlight.isOn() ? Frontlight.brightness() : 0) + kLightStep);
+      return;
+    case kWarmthDown:
+      setWarmth(Frontlight.warmth() - kLightStep);
+      return;
+    case kWarmthUp:
+      setWarmth(Frontlight.warmth() + kLightStep);
       return;
     case kJump:
       close(SkerbPanelAction::Jump);
       return;
-    case kTools:
-      SETTINGS.saveToFile();
-      if (!tools_slot::switchToTools()) {
-        startActivityForResult(std::make_unique<ConfirmationActivity>(renderer, mappedInput, tr(STR_SWITCH_TO_TOOLS),
-                                                                      tr(STR_TOOLS_NOT_INSTALLED)),
-                               [this](const ActivityResult&) { requestUpdate(); });
-      }
-      return;
-    case kSleep:
-      enterDeepSleep();
+    case kClips:
+      close(SkerbPanelAction::Marks);
       return;
     default:
       return;
@@ -192,85 +189,88 @@ void ReaderCockpitActivity::loop() {
 }
 
 void ReaderCockpitActivity::render(RenderLock&&) {
-  // Drawn over the page like a pulled-down sheet; the reader redraws its page when the sheet closes.
   const int w = renderer.getScreenWidth();
   const int innerW = w - 2 * kSide;
+  const bool lightPresent = Frontlight.present();
+  constexpr int statusH = 40;
+  constexpr int lightRowH = 80;
+  constexpr int progressH = 64;
   buttons.clear();
-  int y = 0;
-  // Status line: Wi-Fi and battery, small.
-  const int statusH = 40;
-  int contentH = statusH + 70 + kButtonH + kGap + 20;
-  if (info.inBook) contentH += 64 + 2 * (kButtonH + kGap);
-  if (warmthSupported) contentH += 56;
-  panelBottom = contentH;
+  lightBar = {};
+  warmBar = {};
+  panelBottom = statusH + (lightPresent ? lightRowH : 0) + (warmthSupported ? lightRowH : 0) +
+                (info.inBook ? progressH + kButtonH : 0) + 20;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
-  char status[48];
-  snprintf(status, sizeof(status), "%s   \xC2\xB7   %u%%",
-           WiFi.getMode() == WIFI_MODE_NULL ? tr(STR_WIFI_OFF) : tr(STR_WIFI_ON),
-           static_cast<unsigned>(powerManager.getBatteryPercentage()));
-  drawSmallCentered(renderer, 12, status);
-  y = statusH;
-
-  // Light: a bar you tap or drag, and an on/off button.
-  if (Frontlight.present()) {
-    renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_FRONTLIGHT));
-    const int labelW = std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_FRONTLIGHT)),
-                                warmthSupported ? renderer.getTextWidth(UI_12_FONT_ID, tr(STR_WARMTH)) : 0) +
-                       14;
-    const int toggleW =
-        std::max(renderer.getTextWidth(UI_12_FONT_ID, tr(STR_OFF)), renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ON))) +
-        32;
-    lightBar = Rect{kSide + labelW, y + 14, innerW - labelW - toggleW - kGap, 36};
-    renderer.drawRect(lightBar.x, lightBar.y, lightBar.width, lightBar.height, 2, true);
-    const int fill = Frontlight.isOn() ? (lightBar.width - 8) * Frontlight.brightness() / 100 : 0;
-    renderer.fillRect(lightBar.x + 4, lightBar.y + 4, fill, lightBar.height - 8, true);
-    const Rect toggle{w - kSide - toggleW, y + 8, toggleW, 48};
-    drawButton(renderer, toggle, Frontlight.isOn() ? tr(STR_ON) : tr(STR_OFF), Frontlight.isOn());
-    buttons.push_back({toggle, kLightToggle});
-    // Warmth: same kind of bar, right under the light, when the light can change color.
-    if (warmthSupported) {
-      y += 56;
-      renderer.drawText(UI_12_FONT_ID, kSide, y + 22, tr(STR_WARMTH));
-      warmBar = Rect{lightBar.x, y + 14, lightBar.width, 36};
-      renderer.drawRect(warmBar.x, warmBar.y, warmBar.width, warmBar.height, 2, true);
-      const int warmFill = (warmBar.width - 8) * Frontlight.warmth() / 100;
-      renderer.fillRect(warmBar.x + 4, warmBar.y + 4, warmFill, warmBar.height - 8, true);
-    }
+  char battery[8];
+  snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
+  drawSmallCentered(renderer, 12, battery);
+  int radioX = kSide;
+  if (WiFi.getMode() != WIFI_MODE_NULL) {
+    renderer.drawLine(radioX, 16, radioX + 8, 12, true);
+    renderer.drawLine(radioX + 8, 12, radioX + 16, 16, true);
+    renderer.drawLine(radioX + 4, 20, radioX + 8, 18, true);
+    renderer.drawLine(radioX + 8, 18, radioX + 12, 20, true);
+    renderer.fillRect(radioX + 7, 23, 3, 3, true);
+    radioX += 28;
   }
-  y += 70;
+#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR)
+  if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
+    renderer.drawLine(radioX + 6, 9, radioX + 6, 29, true);
+    renderer.drawLine(radioX + 6, 9, radioX + 12, 14, true);
+    renderer.drawLine(radioX + 12, 14, radioX, 24, true);
+    renderer.drawLine(radioX, 14, radioX + 12, 24, true);
+    renderer.drawLine(radioX + 12, 24, radioX + 6, 29, true);
+  }
+#else
+  (void)radioX;
+#endif
+
+  int y = statusH;
+  const auto drawLightRow = [&](const char* label, const int value, Rect& bar, const Id downId, const Id upId) {
+    char percent[8];
+    snprintf(percent, sizeof(percent), "%d%%", value);
+    renderer.drawText(UI_12_FONT_ID, kSide, y, label);
+    renderer.drawText(UI_10_FONT_ID, w - kSide - renderer.getTextWidth(UI_10_FONT_ID, percent), y + 2, percent);
+
+    constexpr int stepW = 48;
+    constexpr int controlH = 44;
+    const Rect down{kSide, y + 24, stepW, controlH};
+    const Rect up{w - kSide - stepW, y + 24, stepW, controlH};
+    bar = Rect{down.x + stepW + kGap, y + 24, innerW - 2 * (stepW + kGap), controlH};
+    drawButton(renderer, down, "-");
+    drawButton(renderer, up, "+");
+    buttons.push_back({down, downId});
+    buttons.push_back({up, upId});
+    renderer.drawRect(bar.x, bar.y, bar.width, bar.height, 2, true);
+    renderer.fillRect(bar.x + 4, bar.y + 4, (bar.width - 8) * value / 100, bar.height - 8, true);
+    y += lightRowH;
+  };
+  if (lightPresent) {
+    drawLightRow(tr(STR_BRIGHTNESS), Frontlight.isOn() ? Frontlight.brightness() : 0, lightBar, kBrightnessDown,
+                 kBrightnessUp);
+  }
+  if (warmthSupported) {
+    drawLightRow(tr(STR_WARMTH), Frontlight.warmth(), warmBar, kWarmthDown, kWarmthUp);
+  }
 
   if (info.inBook) {
-    // How far in: the bar with its percentage, then pages left in this chapter.
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {
       char left[48];
       snprintf(left, sizeof(left), tr(STR_PAGES_LEFT_IN_CHAPTER_FORMAT), info.pagesLeftInChapter);
       renderer.drawText(UI_10_FONT_ID, kSide, y + 28, left);
     }
-    y += 64;
-    char dict[96];
-    snprintf(dict, sizeof(dict), "%s: %s", tr(STR_DICTIONARY_LABEL),
-             info.dictionaryName.empty() ? tr(STR_DICT_USE_GLOBAL) : info.dictionaryName.c_str());
-    const Rect dictRect{kSide, y, innerW, kButtonH};
-    drawButton(renderer, dictRect, dict);
-    buttons.push_back({dictRect, kDictionary});
-    y += kButtonH + kGap;
-    const Rect jumpRect{kSide, y, innerW, kButtonH};
-    drawButton(renderer, jumpRect, tr(STR_JUMP));
-    buttons.push_back({jumpRect, kJump});
-    y += kButtonH + kGap;
+    y += progressH;
+    const int halfW = (innerW - kGap) / 2;
+    const Rect jump{kSide, y, halfW, kButtonH};
+    const Rect clips{kSide + halfW + kGap, y, halfW, kButtonH};
+    drawButton(renderer, jump, tr(STR_JUMP));
+    drawButton(renderer, clips, tr(STR_CLIPS));
+    buttons.push_back({jump, kJump});
+    buttons.push_back({clips, kClips});
   }
 
-  const int halfW = (innerW - kGap) / 2;
-  const Rect tools{kSide, y, halfW, kButtonH};
-  const Rect sleep{kSide + halfW + kGap, y, halfW, kButtonH};
-  drawButton(renderer, tools, tr(STR_SWITCH_TO_TOOLS));
-  drawButton(renderer, sleep, tr(STR_SLEEP_NOW));
-  buttons.push_back({tools, kTools});
-  buttons.push_back({sleep, kSleep});
-
-  // Bottom edge of the sheet and a small grab bar.
   renderer.fillRect(0, panelBottom - kBorder, w, kBorder, true);
   renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -411,8 +411,6 @@ void JumpActivity::loop() {
   const int id = hit(buttons, x, y);
   if (id == kClose) {
     finishWith(*this, SkerbPanelAction::None);
-  } else if (id == kMarks) {
-    finishWith(*this, SkerbPanelAction::Marks);
   } else if (id == kGo) {
     finishWith(*this, SkerbPanelAction::Percent, targetPercent);
   } else if (id >= kRowBase) {
@@ -432,15 +430,6 @@ void JumpActivity::render(RenderLock&&) {
   const Rect closeRect{w - kSide - 90, 12, 90, 44};
   drawButton(renderer, closeRect, tr(STR_DONE));
   buttons.push_back({closeRect, kClose});
-  // Marks: the passages saved in this book. Tap one there to go to it.
-  if (CLIPPINGS.clippingCount() > 0) {
-    char marks[32];
-    snprintf(marks, sizeof(marks), tr(STR_MARKS_FORMAT), static_cast<int>(CLIPPINGS.clippingCount()));
-    const int marksW = renderer.getTextWidth(UI_12_FONT_ID, marks) + 32;
-    const Rect marksRect{closeRect.x - kGap - marksW, 12, marksW, 44};
-    drawButton(renderer, marksRect, marks);
-    buttons.push_back({marksRect, kMarks});
-  }
   renderer.fillRect(kSide, 66, innerW, 2, true);
 
   // Scrubber at the bottom: tap or drag anywhere on the bar, then Go.

@@ -1,15 +1,19 @@
 ## [Unreleased] - Skerb Reader
 
+### Changed
+
+- On X4 Pro, turn pages with horizontal swipes or the physical page buttons. Tap an EPUB word to look it up.
+- Hold Home or swipe down in an EPUB to open the reading panel. Clips is beside Jump, and both light sliders have fine adjustment buttons.
+- The reading panel shows active radio icons. Use Settings > System to switch to Tools and the physical sleep shortcut to sleep.
+
 ### Added
 
-- Notes: a notepad on the reader. Open it from the Home menu or the sheet you get by swiping up in a book. Notes are plain text files in /notes on the card. New note and Add type with the on-screen keyboard; hold a note to delete it.
+- Notes: a notepad on the reader. Open it from the Library or Home menu, or the sheet you get by swiping up in a book. Notes are plain text files in /notes on the card. New note and Add type with the on-screen keyboard; hold a note to delete it.
 - Warmth bar in the pull-down, under the light bar, when the light can change color.
-- Jump shows Marks (N) when the book has saved passages; tap it to see them and go to one.
 
-- Swipe down anywhere opens the cockpit: frontlight bar and on/off, Wi-Fi and battery, Switch to Tools and Sleep now. In a book it also shows how far in you are, pages left in the chapter, the book's dictionary (tap to switch) and Jump.
 - Jump: the book's chapters (tap one to go there) and a bar to scrub to any point, then Go.
 - Swipe up in a book opens a small sheet with the cover and Home, Library, Notes and Settings.
-- Switch to Tools (Settings or cockpit) restarts into the X4 Pro Tools app when it is installed in the second slot. Holding side Down while pressing Power also starts Tools when it is installed, otherwise the SD firmware picker.
+- Switch to Tools (Settings > System) restarts into the X4 Pro Tools app when it is installed in the second slot. Holding side Down while pressing Power also starts Tools when it is installed, otherwise the SD firmware picker.
 - After an SD firmware update, the reader puts Tools back from /firmware/tools.bin (or /tools.bin) on the card.
 - Get books on the Home menu opens Calibre Wireless. USB Drive is in Settings.
 - Your place in a book is kept when the file is renamed, moved or deleted and put back: books are recognized by their contents. Deleting a book on the reader keeps its place too; Reset Progress is the way to clear it.
@@ -17,7 +21,6 @@
 - The cover page is just the cover, full screen. Swipe left or tap to read (it picks up where you left off), swipe right or press Back to go back, hold for a menu with Reset Progress.
 - Holding a cover, on Home, in the Library or on the cover page, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home.
 - The Home key works like a phone's: press it to go Home from anywhere (on Home it jumps back to your current book), hold it for the menu.
-- In a book, tap the left third to go back a page, the right third to go forward, and the middle to open the reading menu. Swipes still turn pages.
 - Screenshots go into their own /screenshots folder. Screenshots in the Home menu lists them; open one to look at it and swipe through, hold for Delete.
 - Library covers on a touch screen show no selected first book and no title line above them.
 - Dictionaries work as soon as they are on the SD card, and a word hold of half a second looks it up.

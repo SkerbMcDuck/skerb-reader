@@ -30,6 +30,7 @@
 #include "activities/home/RecentBookProgress.h"
 #include "activities/library/BookCoverActivity.h"
 #include "activities/library/LetterJumpActivity.h"
+#include "activities/home/NotesActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -855,13 +856,14 @@ void LibraryActivity::openMenu() {
   const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
   const StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
                            covers ? StrId::STR_LIBRARY_SHOW_LIST : StrId::STR_LIBRARY_SHOW_COVERS,
-                           StrId::STR_LIBRARY_JUMP_TO_LETTER};
-  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 5 : 4, 0, [this](const int selected) {
+                           StrId::STR_NOTES, StrId::STR_LIBRARY_JUMP_TO_LETTER};
+  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 6 : 5, 0, [this](const int selected) {
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
     if (selected == 3) toggleCoverView();
-    if (selected == 4) openLetterJump();
+    if (selected == 4) openDialog(makeUniqueNoThrow<NotesActivity>(renderer, mappedInput), [](const ActivityResult&) {});
+    if (selected == 5) openLetterJump();
   });
   requestUpdate();
 }

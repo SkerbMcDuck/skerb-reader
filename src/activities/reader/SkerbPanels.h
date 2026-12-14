@@ -10,8 +10,7 @@
 class Epub;
 
 // Skerb Reader's own swipe panels, drawn in the 1-bit pixel-corner look over whatever is on screen:
-//  - ReaderCockpitActivity: swipe DOWN. Light, how far in, dictionary, Jump, Switch to Tools, Sleep now, Wi-Fi and
-//    battery. Outside a book it shows only the light, Tools, Sleep and status rows.
+//  - ReaderCockpitActivity: swipe DOWN or hold Home in an EPUB. Light, status, progress, Jump and Clips.
 //  - MiniHomeActivity: swipe UP in a book. The current cover plus Home, Library and Settings.
 //  - JumpActivity: the book's chapters plus a scrubber to any point in the book.
 // They return a MenuResult whose action is one of SkerbPanelAction; the reader carries the action out.
@@ -19,7 +18,6 @@ class Epub;
 enum class SkerbPanelAction : int {
   None = 0,
   Jump = 1,
-  Dictionary = 2,
   Chapter = 3,
   Percent = 4,
   Marks = 5,
@@ -30,7 +28,6 @@ struct CockpitInfo {
   bool inBook = false;
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
-  std::string dictionaryName;
 };
 
 namespace SkerbPanels {
@@ -50,7 +47,7 @@ class ReaderCockpitActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kLightBar = 1, kLightToggle, kDictionary, kJump, kTools, kSleep };
+  enum Id : int { kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips };
   void close(SkerbPanelAction action = SkerbPanelAction::None);
   void setBrightness(int value);
   void setWarmth(int value);
@@ -91,7 +88,7 @@ class JumpActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kClose = 1, kGo, kMarks, kRowBase = 100 };
+  enum Id : int { kClose = 1, kGo, kRowBase = 100 };
   std::shared_ptr<Epub> epub;
   int currentTocIndex;
   float targetPercent;

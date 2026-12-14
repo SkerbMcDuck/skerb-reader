@@ -2804,11 +2804,6 @@ bool EpubReaderActivity::openSkerbCockpit() {
     info.percent = getCurrentBookProgressPercent();
     if (section && section->pageCount > 0) info.pagesLeftInChapter = section->pageCount - section->currentPage - 1;
   }
-  std::string dictPath = Dictionary::readDictPath(epub->getCachePath().c_str());
-  if (dictPath.empty()) dictPath = Dictionary::readDictPath();
-  if (dictPath.empty()) dictPath = tr(STR_DICT_USE_GLOBAL);
-  const size_t slash = dictPath.find_last_of('/');
-  info.dictionaryName = slash == std::string::npos ? dictPath : dictPath.substr(slash + 1);
   auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, std::move(info));
   if (!cockpit) {
     LOG_ERR("ERE", "OOM: cockpit");
@@ -2858,9 +2853,6 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
   switch (static_cast<SkerbPanelAction>(menu->action)) {
     case SkerbPanelAction::Jump:
       openJump();
-      return;
-    case SkerbPanelAction::Dictionary:
-      onReaderMenuConfirm(EpubReaderMenuAction::SET_BOOK_DICTIONARY, false);
       return;
     case SkerbPanelAction::Chapter: {
       if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
@@ -3520,14 +3512,15 @@ void EpubReaderActivity::loop() {
 #endif
 
   const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput,
-                                                      epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
+                                                      epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()),
+                                                      mappedInput.hasHomeKeyHardware());
   const int bottomTapHeight =
       SETTINGS.readerStatusBar(ReaderStatusBarPosition::Bottom).hidden ? 0
       : automaticPageTurnActive
           ? std::max(UITheme::getStatusBarHeight(renderer),
                      UITheme::getProgressBarHeight() + UITheme::getReaderStatusBarTextHeight(renderer))
           : UITheme::getStatusBarHeight(renderer);
-  if (SETTINGS.tapToHideStatusBar && touch.tapped &&
+  if (!mappedInput.hasHomeKeyHardware() && SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, bottomTapHeight) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y,
                                       UITheme::getReaderStatusBarHeight(ReaderStatusBarPosition::Top, renderer)))) {
@@ -3871,8 +3864,11 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Skerb Reader: swipe up in a book opens the mini-Home sheet; holding the Home key, the middle tap and Confirm
-  // still open the full reading menu.
+  if (!endOfBookMenuOpen && mappedInput.wasReaderMenuHold() && openSkerbCockpit()) {
+    return;
+  }
+
+  // Swipe up opens the mini-Home sheet.
   if (!endOfBookMenuOpen && mappedInput.hasTouch() && mappedInput.wasReaderMenuGesture() &&
       !mappedInput.wasReaderMenuHold()) {
     openMiniHome();
@@ -3882,6 +3878,12 @@ void EpubReaderActivity::loop() {
   // Enter reader menu activity.
   if (!endOfBookMenuOpen && (confirmReleased || touch.menu || ReaderUtils::isTouchMenuGesture(mappedInput))) {
     openReaderMenu();
+    return;
+  }
+
+  if (!endOfBookMenuOpen && touch.tapped && mappedInput.hasHomeKeyHardware() &&
+      touch.heldMs < TOUCH_DICTIONARY_LOOKUP_HOLD_MS && !RenderLock::peek() && !activeFootnotePreview && epub) {
+    openWordSelect(true, touch.x, touch.y, true, true);
     return;
   }
 
@@ -4304,7 +4306,7 @@ std::unique_ptr<Page> EpubReaderActivity::reloadDictionaryLookupPageCallback(voi
 }
 
 void EpubReaderActivity::openWordSelect(bool framebufferContainsPage, int initialTouchX, int initialTouchY,
-                                        bool autoLookupInitialWord) {
+                                        bool autoLookupInitialWord, const bool lookupOnTap) {
   std::unique_ptr<Page> pageForLookup;
   ReaderViewportLayout layout{};
   std::string bookCachePath;
@@ -4351,13 +4353,15 @@ void EpubReaderActivity::openWordSelect(bool framebufferContainsPage, int initia
   const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(bookCachePath);
   // The activity outlives this call, so it must be heap-owned; make the fixed-size
   // object allocation fallible instead of aborting the firmware when memory is tight.
+  uint8_t wordAction = bookSettings.wordHoldAction == CrossPointSettings::WORD_HOLD_USE_GLOBAL
+                           ? SETTINGS.wordHoldAction
+                           : bookSettings.wordHoldAction;
+  if (lookupOnTap) wordAction = CrossPointSettings::WORD_HOLD_LOOKUP;
   auto wordSelect = makeUniqueNoThrow<DictionaryWordSelectActivity>(
       renderer, mappedInput, std::move(pageForLookup), layout.marginLeft, layout.marginTop, std::move(bookCachePath),
       std::move(nextPageFirstWord), hasNextPageForLookup, framebufferContainsPage, layout.marginBottom, initialTouchX,
       initialTouchY, autoLookupInitialWord, bookSettings.dictionarySdFontFamilyName,
-      bookSettings.dictionaryFontPointSize, this, &EpubReaderActivity::reloadDictionaryLookupPageCallback,
-      bookSettings.wordHoldAction == CrossPointSettings::WORD_HOLD_USE_GLOBAL ? SETTINGS.wordHoldAction
-                                                                              : bookSettings.wordHoldAction);
+      bookSettings.dictionaryFontPointSize, this, &EpubReaderActivity::reloadDictionaryLookupPageCallback, wordAction);
   if (!wordSelect) {
     LOG_ERR("DICT", "OOM allocating DictionaryWordSelectActivity (%u bytes)",
             static_cast<unsigned>(sizeof(DictionaryWordSelectActivity)));
