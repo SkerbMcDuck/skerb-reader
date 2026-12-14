@@ -215,7 +215,7 @@ void TxtReaderActivity::loop() {
   }
   if (handlePinchFontResize()) return;
 #endif
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, false, mappedInput.hasHomeKeyHardware());
+  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, false, mappedInput.hasHomeKey());
   if (SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, UITheme::getInstance().getStatusBarHeight(renderer)) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y,

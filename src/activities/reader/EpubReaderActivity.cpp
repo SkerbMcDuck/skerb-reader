@@ -3513,14 +3513,14 @@ void EpubReaderActivity::loop() {
 
   const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput,
                                                       epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()),
-                                                      mappedInput.hasHomeKeyHardware());
+                                                      mappedInput.hasHomeKey());
   const int bottomTapHeight =
       SETTINGS.readerStatusBar(ReaderStatusBarPosition::Bottom).hidden ? 0
       : automaticPageTurnActive
           ? std::max(UITheme::getStatusBarHeight(renderer),
                      UITheme::getProgressBarHeight() + UITheme::getReaderStatusBarTextHeight(renderer))
           : UITheme::getStatusBarHeight(renderer);
-  if (!mappedInput.hasHomeKeyHardware() && SETTINGS.tapToHideStatusBar && touch.tapped &&
+  if (!mappedInput.hasHomeKey() && SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, bottomTapHeight) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y,
                                       UITheme::getReaderStatusBarHeight(ReaderStatusBarPosition::Top, renderer)))) {
@@ -3881,7 +3881,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (!endOfBookMenuOpen && touch.tapped && mappedInput.hasHomeKeyHardware() &&
+  if (!endOfBookMenuOpen && touch.tapped && mappedInput.hasHomeKey() &&
       touch.heldMs < TOUCH_DICTIONARY_LOOKUP_HOLD_MS && !RenderLock::peek() && !activeFootnotePreview && epub) {
     openWordSelect(true, touch.x, touch.y, true, true);
     return;
