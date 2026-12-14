@@ -9,7 +9,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
-#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR)
+#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
 #include <esp_bt.h>
 #endif
 
@@ -214,7 +214,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     renderer.fillRect(radioX + 7, 23, 3, 3, true);
     radioX += 28;
   }
-#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR)
+#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
   if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
     renderer.drawLine(radioX + 6, 9, radioX + 6, 29, true);
     renderer.drawLine(radioX + 6, 9, radioX + 12, 14, true);
