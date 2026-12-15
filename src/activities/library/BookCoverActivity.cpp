@@ -46,11 +46,11 @@ void BookCoverActivity::drawCover() const {
     if (Storage.openFileForRead("COVER", thumbPath, file)) {
       Bitmap bitmap(file);
       if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        const int w = bitmap.getWidth();
-        // The thumbnail is screen height; crop the sides evenly when it is wider than the screen.
-        const float cropX = w > screenW ? 1.0f - static_cast<float>(screenW) / static_cast<float>(w) : 0.0f;
-        const int x = w < screenW ? (screenW - w) / 2 : 0;
-        renderer.drawBitmap(bitmap, x, 0, std::min(w, screenW), screenH, cropX);
+        const float scale = std::min({1.0f, static_cast<float>(screenW) / bitmap.getWidth(),
+                                      static_cast<float>(screenH - 18) / bitmap.getHeight()});
+        const int width = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
+        const int height = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
+        renderer.drawBitmap(bitmap, (screenW - width) / 2, (screenH - 18 - height) / 2, width, height);
         file.close();
         return;
       }

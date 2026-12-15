@@ -1,11 +1,9 @@
 #include "SkerbPanels.h"
 
-#include <Bitmap.h>
 #include <CrossInkHalFrontlight.h>
 #include <Epub.h>
 #include <GfxRenderer.h>
 #include <HalPowerManager.h>
-#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
@@ -21,7 +19,6 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
-#include "activities/home/BigCoverThumb.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
@@ -58,27 +55,6 @@ void drawSmallCentered(const GfxRenderer& renderer, const int y, const char* tex
   renderer.drawText(UI_10_FONT_ID, (renderer.getScreenWidth() - w) / 2, y, text);
 }
 
-// The book cover fitted into a box, centred, with a thin frame. Returns false when there is no picture.
-bool drawCoverFit(const GfxRenderer& renderer, const std::string& path, const Rect& box) {
-  if (path.empty()) return false;
-  HalFile file;
-  if (!Storage.openFileForRead("SKPN", path, file)) return false;
-  bool drawn = false;
-  Bitmap bitmap(file);
-  if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-    const float scale = std::min(1.0f, std::min(static_cast<float>(box.width) / bitmap.getWidth(),
-                                                static_cast<float>(box.height) / bitmap.getHeight()));
-    const int w = static_cast<int>(bitmap.getWidth() * scale);
-    const int h = static_cast<int>(bitmap.getHeight() * scale);
-    const int x = box.x + (box.width - w) / 2;
-    const int y = box.y + (box.height - h) / 2;
-    drawn = renderer.drawBitmap(bitmap, x, y, w, h);
-    if (drawn) renderer.drawRect(x, y, w, h, 2, true);
-  }
-  file.close();
-  return drawn;
-}
-
 void finishWith(Activity& activity, const SkerbPanelAction action, const float percent = -1.0f, const int value = -1) {
   ActivityResult result;
   result.isCancelled = action == SkerbPanelAction::None;
@@ -102,6 +78,7 @@ ReaderCockpitActivity::ReaderCockpitActivity(GfxRenderer& renderer, MappedInputM
 void ReaderCockpitActivity::onEnter() {
   Activity::onEnter();
   warmthSupported = Frontlight.present() && Frontlight.hasColorTemperature();
+  savedBrightness = Frontlight.brightness();
   requestUpdate();
 }
 
@@ -115,9 +92,12 @@ void ReaderCockpitActivity::close(const SkerbPanelAction action) { finishWith(*t
 void ReaderCockpitActivity::setBrightness(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
   if (Frontlight.isOn() == (level > 0) && (level == 0 || Frontlight.brightness() == level)) return;
-  Frontlight.setBrightness(level);
+  if (level > 0) {
+    savedBrightness = level;
+    Frontlight.setBrightness(level);
+  }
   Frontlight.setOn(level > 0);
-  SETTINGS.frontlightBrightness = level;
+  SETTINGS.frontlightBrightness = savedBrightness;
   SETTINGS.frontlightOn = level > 0 ? 1 : 0;
   lightChanged = true;
   requestUpdate();
@@ -132,6 +112,14 @@ void ReaderCockpitActivity::setWarmth(const int value) {
   requestUpdate();
 }
 
+void ReaderCockpitActivity::stepLight(const int id, const int step) {
+  const int brightness = Frontlight.isOn() ? Frontlight.brightness() : 0;
+  if (id == kBrightnessDown) setBrightness(brightness - step);
+  if (id == kBrightnessUp) setBrightness(brightness + step);
+  if (id == kWarmthDown) setWarmth(Frontlight.warmth() - step);
+  if (id == kWarmthUp) setWarmth(Frontlight.warmth() + step);
+}
+
 void ReaderCockpitActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
       mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Up) {
@@ -140,6 +128,26 @@ void ReaderCockpitActivity::loop() {
   }
   int x = 0;
   int y = 0;
+  const bool held = mappedInput.isScreenTouchHeld(x, y);
+  const int heldButton = held ? hit(buttons, x, y) : 0;
+  if (heldButton >= kBrightnessDown && heldButton <= kWarmthUp) {
+    const unsigned long now = millis();
+    if (heldLightButton != heldButton) {
+      heldLightButton = heldButton;
+      lightHoldStart = lastLightRepeat = now;
+      repeatedLight = false;
+    } else if (now - lightHoldStart >= 350 && now - lastLightRepeat >= 130) {
+      const unsigned long duration = now - lightHoldStart;
+      const int step = duration >= 1800 ? 5 : duration >= 850 ? 3 : 1;
+      stepLight(heldButton, step);
+      lastLightRepeat = now;
+      repeatedLight = true;
+    }
+    return;
+  }
+  const bool consumedTap = repeatedLight;
+  heldLightButton = 0;
+  repeatedLight = false;
   // Drag along the light bar to set the light.
   if (Frontlight.present() && mappedInput.isScreenTouchHeld(x, y) && contains(lightBar, x, y)) {
     const int value = (x - lightBar.x) * 100 / std::max(1, lightBar.width - 1);
@@ -151,7 +159,7 @@ void ReaderCockpitActivity::loop() {
     if (std::abs(value - Frontlight.warmth()) >= 5) setWarmth(value);
     return;
   }
-  if (!mappedInput.wasScreenTapped(x, y)) return;
+  if (!mappedInput.wasScreenTapped(x, y) || consumedTap) return;
   if (y >= panelBottom) {
     close();
     return;
@@ -166,16 +174,33 @@ void ReaderCockpitActivity::loop() {
   }
   switch (hit(buttons, x, y)) {
     case kBrightnessDown:
-      setBrightness((Frontlight.isOn() ? Frontlight.brightness() : 0) - kLightStep);
-      return;
     case kBrightnessUp:
-      setBrightness((Frontlight.isOn() ? Frontlight.brightness() : 0) + kLightStep);
-      return;
     case kWarmthDown:
-      setWarmth(Frontlight.warmth() - kLightStep);
-      return;
     case kWarmthUp:
-      setWarmth(Frontlight.warmth() + kLightStep);
+      stepLight(hit(buttons, x, y), kLightStep);
+      return;
+    case kFrontlight:
+      setBrightness(Frontlight.isOn() ? 0 : std::max(1, static_cast<int>(savedBrightness)));
+      return;
+    case kDarkMode:
+      SETTINGS.screenInverted = !SETTINGS.screenInverted;
+      lightChanged = true;
+      requestUpdate();
+      return;
+    case kHome:
+      activityManager.goHome();
+      return;
+    case kLibrary:
+      activityManager.goToLibrary();
+      return;
+    case kSettings:
+      activityManager.goToSettings();
+      return;
+    case kTransfer:
+      activityManager.goToCalibreWireless();
+      return;
+    case kDictionary:
+      close(SkerbPanelAction::Dictionary);
       return;
     case kJump:
       close(SkerbPanelAction::Jump);
@@ -199,7 +224,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   lightBar = {};
   warmBar = {};
   panelBottom = statusH + (lightPresent ? lightRowH : 0) + (warmthSupported ? lightRowH : 0) +
-                (info.inBook ? progressH + kButtonH : 0) + 20;
+                kButtonH + kGap + (info.inBook ? progressH + kButtonH + kGap : 0) + kButtonH + 20;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
   char battery[8];
@@ -238,8 +263,15 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     const Rect down{kSide, y + 24, stepW, controlH};
     const Rect up{w - kSide - stepW, y + 24, stepW, controlH};
     bar = Rect{down.x + stepW + kGap, y + 24, innerW - 2 * (stepW + kGap), controlH};
-    drawButton(renderer, down, "-");
-    drawButton(renderer, up, "+");
+    const auto drawStep = [&](const Rect& bounds, const bool plus) {
+      SkerbTheme::drawPixelButton(renderer, bounds.x, bounds.y, bounds.width, bounds.height, false);
+      const int centerX = bounds.x + bounds.width / 2;
+      const int centerY = bounds.y + bounds.height / 2;
+      renderer.fillRect(centerX - 8, centerY - 2, 16, 4, true);
+      if (plus) renderer.fillRect(centerX - 2, centerY - 8, 4, 16, true);
+    };
+    drawStep(down, false);
+    drawStep(up, true);
     buttons.push_back({down, downId});
     buttons.push_back({up, upId});
     renderer.drawRect(bar.x, bar.y, bar.width, bar.height, 2, true);
@@ -254,6 +286,22 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     drawLightRow(tr(STR_WARMTH), Frontlight.warmth(), warmBar, kWarmthDown, kWarmthUp);
   }
 
+  const auto drawRow = [&](const char* first, const Id firstId, const char* second, const Id secondId,
+                           const bool firstOn = false, const bool secondOn = false) {
+    const int halfW = (innerW - kGap) / 2;
+    const Rect left{kSide, y, halfW, kButtonH};
+    const Rect right{kSide + halfW + kGap, y, halfW, kButtonH};
+    if (first) {
+      drawButton(renderer, left, first, firstOn);
+      buttons.push_back({left, firstId});
+    }
+    drawButton(renderer, right, second, secondOn);
+    buttons.push_back({right, secondId});
+    y += kButtonH + kGap;
+  };
+  drawRow(lightPresent ? tr(STR_FRONTLIGHT) : nullptr, kFrontlight, tr(STR_READER_DARK_MODE), kDarkMode,
+          Frontlight.isOn(), SETTINGS.screenInverted);
+
   if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {
@@ -262,102 +310,19 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, kSide, y + 28, left);
     }
     y += progressH;
-    const int halfW = (innerW - kGap) / 2;
-    const Rect jump{kSide, y, halfW, kButtonH};
-    const Rect clips{kSide + halfW + kGap, y, halfW, kButtonH};
-    drawButton(renderer, jump, tr(STR_JUMP));
-    drawButton(renderer, clips, tr(STR_CLIPS));
-    buttons.push_back({jump, kJump});
-    buttons.push_back({clips, kClips});
+    drawRow(tr(STR_JUMP), kJump, tr(STR_CLIPS), kClips);
+  }
+
+  if (info.inBook) {
+    drawRow(tr(STR_DICTIONARY_LABEL), kDictionary, tr(STR_HOME), kHome);
+  } else if (info.atHome) {
+    drawRow(tr(STR_FILE_TRANSFER), kTransfer, tr(STR_SETTINGS_TITLE), kSettings);
+  } else {
+    drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_HOME), kHome);
   }
 
   renderer.fillRect(0, panelBottom - kBorder, w, kBorder, true);
   renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Mini-Home (swipe up in a book)
-// ---------------------------------------------------------------------------------------------------------------
-
-MiniHomeActivity::MiniHomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookPath,
-                                   std::string title)
-    : Activity("MiniHome", renderer, mappedInput), bookPath(std::move(bookPath)), title(std::move(title)) {}
-
-void MiniHomeActivity::onEnter() {
-  Activity::onEnter();
-  thumbPath = ensureBigCoverThumb(renderer, bookPath);
-  requestUpdate();
-}
-
-void MiniHomeActivity::loop() {
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
-      mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Down) {
-    finishWith(*this, SkerbPanelAction::None);
-    return;
-  }
-  int x = 0;
-  int y = 0;
-  if (!mappedInput.wasScreenTapped(x, y)) return;
-  if (y < panelTop) {
-    finishWith(*this, SkerbPanelAction::None);
-    return;
-  }
-  switch (hit(buttons, x, y)) {
-    case kCover:
-      finishWith(*this, SkerbPanelAction::None);  // back to reading
-      return;
-    case kHome:
-      activityManager.goHome();
-      return;
-    case kLibrary:
-      activityManager.goToLibrary();
-      return;
-    case kSettings:
-      activityManager.goToSettings();
-      return;
-    case kNotes:
-      finishWith(*this, SkerbPanelAction::Notes);
-      return;
-    default:
-      return;
-  }
-}
-
-void MiniHomeActivity::render(RenderLock&&) {
-  const int w = renderer.getScreenWidth();
-  const int h = renderer.getScreenHeight();
-  constexpr int kPanelH = 330;
-  panelTop = h - kPanelH;
-  buttons.clear();
-  renderer.fillRect(0, panelTop, w, kPanelH, false);
-  renderer.fillRect(0, panelTop, w, kBorder, true);
-  renderer.fillRect(w / 2 - 24, panelTop + 10, 48, 4, true);
-
-  // Left: the cover of the book you are in (tap it to keep reading). Right: where to go.
-  const Rect cover{kSide, panelTop + 28, 170, kPanelH - 56};
-  if (!drawCoverFit(renderer, thumbPath, cover)) {
-    renderer.drawRect(cover.x, cover.y, cover.width, cover.height, 2, true);
-    const std::string t = renderer.truncatedText(UI_10_FONT_ID, title.c_str(), cover.width - 16);
-    renderer.drawText(UI_10_FONT_ID, cover.x + 8, cover.y + cover.height / 2, t.c_str());
-  }
-  buttons.push_back({cover, kCover});
-
-  const int bx = cover.x + cover.width + 20;
-  const int bw = w - kSide - bx;
-  const int step = (cover.height - 4 * kButtonH) / 3;
-  const Rect home{bx, cover.y, bw, kButtonH};
-  const Rect library{bx, cover.y + kButtonH + step, bw, kButtonH};
-  const Rect notes{bx, cover.y + 2 * (kButtonH + step), bw, kButtonH};
-  const Rect settings{bx, cover.y + 3 * (kButtonH + step), bw, kButtonH};
-  drawButton(renderer, home, tr(STR_HOME));
-  drawButton(renderer, library, tr(STR_LIBRARY));
-  drawButton(renderer, notes, tr(STR_NOTES));
-  drawButton(renderer, settings, tr(STR_SETTINGS_TITLE));
-  buttons.push_back({home, kHome});
-  buttons.push_back({library, kLibrary});
-  buttons.push_back({notes, kNotes});
-  buttons.push_back({settings, kSettings});
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 

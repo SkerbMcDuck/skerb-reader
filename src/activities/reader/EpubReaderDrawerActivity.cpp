@@ -676,7 +676,6 @@ void EpubReaderDrawerActivity::discoverDictionaries() {
     dictionaryLabels.push_back(entry.name);
     dictionaryPaths.push_back(entry.basePath);
   }
-  // "Auto (by year)" shows as Auto; only a dictionary picked by hand for this book shows by name.
   bookDictionaryPath = epub && DictionaryEraPick::isManual(epub->getCachePath())
                            ? Dictionary::readDictPath(epub->getCachePath().c_str())
                            : std::string{};
@@ -2625,7 +2624,7 @@ void EpubReaderDrawerActivity::scrollBy(const int delta) {
 
 bool EpubReaderDrawerActivity::saveBookDictionary(const std::string& path) {
   if (!epub) return false;
-  // An empty path is "Auto (by year)"; anything else is the reader's own pick and sticks.
+  // An empty path is "Use default"; anything else is the reader's own pick and sticks.
   DictionaryEraPick::setBookChoice(epub->getCachePath(), path);
   return true;
 }

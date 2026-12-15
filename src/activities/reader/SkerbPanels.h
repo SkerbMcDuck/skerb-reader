@@ -11,7 +11,6 @@ class Epub;
 
 // Skerb Reader's own swipe panels, drawn in the 1-bit pixel-corner look over whatever is on screen:
 //  - ReaderCockpitActivity: swipe DOWN or hold Home in an EPUB. Light, status, progress, Jump and Clips.
-//  - MiniHomeActivity: swipe UP in a book. The current cover plus Home, Library and Settings.
 //  - JumpActivity: the book's chapters plus a scrubber to any point in the book.
 // They return a MenuResult whose action is one of SkerbPanelAction; the reader carries the action out.
 
@@ -21,11 +20,12 @@ enum class SkerbPanelAction : int {
   Chapter = 3,
   Percent = 4,
   Marks = 5,
-  Notes = 6
+  Dictionary = 7,
 };
 
 struct CockpitInfo {
   bool inBook = false;
+  bool atHome = false;
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
 };
@@ -46,8 +46,19 @@ class ReaderCockpitActivity final : public Activity {
   void render(RenderLock&&) override;
   bool allowFrontlightPanelGesture() const override { return false; }
 
+  void dismissFromHomeKey() { close(); }
+
  private:
-  enum Id : int { kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips };
+  enum Id : int {
+    kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips,
+    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary
+  };
+  void stepLight(int id, int step);
+  int heldLightButton = 0;
+  unsigned long lightHoldStart = 0;
+  unsigned long lastLightRepeat = 0;
+  bool repeatedLight = false;
+  uint8_t savedBrightness = 0;
   void close(SkerbPanelAction action = SkerbPanelAction::None);
   void setBrightness(int value);
   void setWarmth(int value);
@@ -58,23 +69,6 @@ class ReaderCockpitActivity final : public Activity {
   bool warmthSupported = false;  // the light can change color
   int panelBottom = 0;
   bool lightChanged = false;
-};
-
-class MiniHomeActivity final : public Activity {
- public:
-  MiniHomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookPath, std::string title);
-  void onEnter() override;
-  void loop() override;
-  void render(RenderLock&&) override;
-  bool allowFrontlightPanelGesture() const override { return false; }
-
- private:
-  enum Id : int { kCover = 1, kHome, kLibrary, kSettings, kNotes };
-  std::string bookPath;
-  std::string title;
-  std::string thumbPath;
-  std::vector<SkerbPanels::Button> buttons;
-  int panelTop = 0;
 };
 
 class JumpActivity final : public Activity {

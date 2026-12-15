@@ -82,9 +82,8 @@ void DictionarySelectActivity::onEnter() {
       f.close();
     }
 
-    // A book that follows its era ("Auto (by year)") shows Auto selected, even though dictionary.bin holds the pick.
     if (!DictionaryEraPick::isManual(bookCachePath)) currentBookDictPath.clear();
-    selectedIndex = 0;  // default: Auto (by year)
+    selectedIndex = 0;  // default: Use default
     if (!currentBookDictPath.empty()) {
       for (int i = 0; i < static_cast<int>(dictFolders.size()); i++) {
         if (folderForIndex(i + 1) == currentBookDictPath) {
@@ -196,7 +195,6 @@ bool DictionarySelectActivity::applySelection() {
   } else {
     // Per-book mode: save to book cache.
     if (currentBookDictPath == folder) return false;
-    // Index 0 is "Auto (by year)": the book follows its era dictionary again. Any other row sticks for this book.
     DictionaryEraPick::setBookChoice(bookCachePath, folder);
     currentBookDictPath = folder;
   }

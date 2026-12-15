@@ -182,7 +182,9 @@ bool openFrontlightPanel(Activity& activity, GfxRenderer& renderer, MappedInputM
 // Skerb Reader replaces the stock light panel with its own cockpit. The open book fills in its rows itself.
 bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput) {
   if (activity.openSkerbCockpit()) return true;
-  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, CockpitInfo{});
+  CockpitInfo info;
+  info.atHome = activity.isHomeActivity();
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, info);
   if (!cockpit) {
     LOG_ERR("ACT", "OOM opening cockpit");
     return openFrontlightPanel(activity, renderer, mappedInput);
@@ -629,7 +631,7 @@ void ActivityManager::loop() {
       const bool lightPanelGesture = currentActivity->usesFullScreenReaderVerticalSwipes()
                                          ? mappedInput.wasReaderLightPanelGesture()
                                          : mappedInput.wasLightPanelGesture();
-      if (supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
+      if (!mappedInput.hasHomeKey() && supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
                                   currentActivity->isReaderActivity()) &&
           currentActivity->name != "FrontlightPanel" && currentActivity->allowFrontlightPanelGesture() &&
           lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput)) {
@@ -926,6 +928,15 @@ bool ActivityManager::handleHomeButtonBackOrHome() {
 
   goHome();
   return true;
+}
+
+bool ActivityManager::toggleSkerbHomeMenu() {
+  if (!currentActivity || pendingAction != PendingAction::None) return false;
+  if (currentActivity->name == "ReaderCockpit") {
+    static_cast<ReaderCockpitActivity*>(currentActivity.get())->dismissFromHomeKey();
+    return true;
+  }
+  return openSkerbCockpitFor(*currentActivity, renderer, mappedInput);
 }
 
 bool ActivityManager::openReaderMenuFromShortcut() {

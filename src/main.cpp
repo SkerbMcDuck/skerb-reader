@@ -1061,28 +1061,10 @@ bool handleX4ProHomeKeyShortcuts() {
   }
 
   if (!wasX4ProHomeKeyTapped()) return completedPendingTap;
-
-  // Skerb Reader: when a double tap does the same as a single tap (both go Home), there is nothing to wait for, so
-  // the key acts on the first touch.
-  if (SETTINGS.homeButtonDoubleTapAction == SETTINGS.homeButtonTapAction) {
-    x4ProHomeKeyTapPending = false;
-    if (SETTINGS.homeButtonTapAction == CrossPointSettings::HOME_BUTTON_BACK_HOME) {
-      mappedInputManager.queueDeferredHomeGesture();
-    } else {
-      executeX4ProHomeButtonAction(SETTINGS.homeButtonTapAction, QuickLockTrigger::HomeTap);
-    }
-    return true;
-  }
-
-  if (!x4ProHomeKeyTapPending) {
-    lastX4ProHomeKeyTapAt = now;
-    x4ProHomeKeyTapPending = true;
-    return true;
-  }
-
   x4ProHomeKeyTapPending = false;
-  executeX4ProHomeButtonAction(SETTINGS.homeButtonDoubleTapAction, QuickLockTrigger::HomeDoubleTap);
-  return true;
+  mappedInputManager.clearDeferredHomeGesture();
+  return activityManager.toggleSkerbHomeMenu() || completedPendingTap;
+
 }
 }  // namespace
 constexpr char SLEEP_FRAME_FILE[] = "/.crosspoint/sleep_frame.bin";

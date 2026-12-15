@@ -30,7 +30,6 @@
 #include "activities/home/RecentBookProgress.h"
 #include "activities/library/BookCoverActivity.h"
 #include "activities/library/LetterJumpActivity.h"
-#include "activities/home/NotesActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -791,15 +790,10 @@ void LibraryActivity::openDialog(std::unique_ptr<Activity>&& child, ActivityResu
 void LibraryActivity::openBook(const int row) {
   RecentBook book;
   if (!readBook(row, book)) return;
-  // Skerb Reader: EPUBs open on their cover page first (Continue / Start from first page); Back returns here.
-  if (FsHelpers::hasEpubExtension(book.path)) {
-    openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, std::move(book)),
-               [](const ActivityResult&) {});
-    return;
-  }
   app.clearTapFlash();
   recentBadgeWork.reset();
   index.close();
+  activityManager.setReturnToLibraryOnBack(true);
   onSelectBook(book.path);
 }
 
@@ -856,14 +850,13 @@ void LibraryActivity::openMenu() {
   const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
   const StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
                            covers ? StrId::STR_LIBRARY_SHOW_LIST : StrId::STR_LIBRARY_SHOW_COVERS,
-                           StrId::STR_NOTES, StrId::STR_LIBRARY_JUMP_TO_LETTER};
-  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 6 : 5, 0, [this](const int selected) {
+                           StrId::STR_LIBRARY_JUMP_TO_LETTER};
+  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 5 : 4, 0, [this](const int selected) {
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
     if (selected == 3) toggleCoverView();
-    if (selected == 4) openDialog(makeUniqueNoThrow<NotesActivity>(renderer, mappedInput), [](const ActivityResult&) {});
-    if (selected == 5) openLetterJump();
+    if (selected == 4) openLetterJump();
   });
   requestUpdate();
 }
@@ -1804,8 +1797,14 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
           FsFile file;
           if (Storage.openFileForRead("LIB", path, file)) {
             Bitmap bitmap(file);
-            if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0)
-              drawn = renderer.drawBitmap(bitmap, x, y, coverWidth, coverHeight);
+            if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+              const float scale = std::min({1.0f, static_cast<float>(coverWidth) / bitmap.getWidth(),
+                                            static_cast<float>(coverHeight) / bitmap.getHeight()});
+              const int imageWidth = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
+              const int imageHeight = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
+              drawn = renderer.drawBitmap(bitmap, x + (coverWidth - imageWidth) / 2,
+                                          y + (coverHeight - imageHeight) / 2, imageWidth, imageHeight);
+            }
             file.close();
           }
         }
@@ -2103,6 +2102,9 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
   std::vector<FileBrowserActionActivity::MenuItem> items =
       BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent,
                                         /*includeProgressReset=*/true);
+  if (FsHelpers::hasEpubExtension(book.path)) {
+    items.insert(items.begin(), {FileBrowserAction::ViewCover, StrId::STR_SKERB_VIEW_COVER});
+  }
   if (BookActions::canSendNearby(book.path)) {
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
   }
@@ -2123,6 +2125,10 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
         }
 
         switch (static_cast<FileBrowserAction>(actionResult->action)) {
+          case FileBrowserAction::ViewCover:
+            openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book),
+                       [](const ActivityResult&) {});
+            return;
           case FileBrowserAction::ToggleBookStatsTracking: {
             bool enabled = false;
             if (!BookActions::toggleBookStatsTracking(book.path, enabled)) {

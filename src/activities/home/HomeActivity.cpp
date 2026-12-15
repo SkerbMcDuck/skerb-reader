@@ -35,7 +35,6 @@
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
 #include "MappedInputManager.h"
-#include "NotesActivity.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
@@ -70,7 +69,6 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   GetBooks,
-  Notes,
   Screenshots,
   Settings,
 };
@@ -271,7 +269,6 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   } else {
     items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   }
-  if (isSkerbTheme()) items.push({tr(STR_NOTES), Text, HomeMenuAction::Notes});
   // Skerb Reader: screenshots live in their own folder; this opens it to look through them and delete the bad ones.
   if (isSkerbTheme() && Storage.exists("/screenshots")) {
     items.push({tr(STR_SCREENSHOTS), Image, HomeMenuAction::Screenshots});
@@ -1416,21 +1413,6 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
-void HomeActivity::openNotes() {
-  minimalMenuOpen = false;
-  auto notes = makeUniqueNoThrow<NotesActivity>(renderer, mappedInput);
-  if (!notes) {
-    LOG_ERR("HOME", "OOM: notes");
-    requestUpdate();
-    return;
-  }
-  startActivityForResult(std::move(notes), [this](const ActivityResult&) {
-    coverRendered = false;
-    coverBufferStored = false;
-    requestUpdate();
-  });
-}
-
 bool HomeActivity::handleHomeGesture() {
   // Home key on Home: close the drawer and go back to the first page (the current book).
   const bool changed = minimalMenuOpen || skerbShelfPage != 0;
@@ -1580,9 +1562,6 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::GetBooks:
             activityManager.goToCalibreWireless();
-            break;
-          case HomeMenuAction::Notes:
-            openNotes();
             break;
           case HomeMenuAction::Screenshots:
             activityManager.goToFileBrowser("/screenshots");
@@ -1858,9 +1837,6 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::GetBooks:
         activityManager.goToCalibreWireless();
-        break;
-      case HomeMenuAction::Notes:
-        openNotes();
         break;
       case HomeMenuAction::Screenshots:
         activityManager.goToFileBrowser("/screenshots");

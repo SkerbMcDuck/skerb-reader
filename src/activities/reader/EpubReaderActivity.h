@@ -559,7 +559,6 @@ class EpubReaderActivity final : public Activity {
                            const PendingOverlayResume* replacementResume = nullptr);
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
-  void openMiniHome();
   void openJump();
   void handleSkerbPanelResult(const ActivityResult& result);
   void applyOrientation(uint8_t orientation);

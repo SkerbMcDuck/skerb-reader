@@ -39,6 +39,7 @@ enum class FileBrowserAction : int {
   EditDetails = 25,
   PinToHome = 28,
   UnpinFromHome = 29,
+  ViewCover = 30,
 };
 
 class FileBrowserActionActivity final : public Activity {

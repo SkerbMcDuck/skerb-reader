@@ -33,11 +33,12 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
     if (Storage.openFileForRead("HOME", thumbPath, file)) {
       Bitmap bitmap(file);
       if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        const float ratio = static_cast<float>(bitmap.getWidth()) / static_cast<float>(bitmap.getHeight());
-        const float boxRatio = static_cast<float>(w) / static_cast<float>(h);
-        const float cropX = ratio > boxRatio ? 1.0f - boxRatio / ratio : 0.0f;
-        renderer.drawBitmap(bitmap, x, y, w, h, cropX);
-        hasCover = true;
+        const float scale = std::min({1.0f, static_cast<float>(w) / bitmap.getWidth(),
+                                      static_cast<float>(h) / bitmap.getHeight()});
+        const int imageWidth = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
+        const int imageHeight = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
+        hasCover = renderer.drawBitmap(bitmap, x + (w - imageWidth) / 2, y + (h - imageHeight) / 2,
+                                       imageWidth, imageHeight);
       }
       file.close();
     }

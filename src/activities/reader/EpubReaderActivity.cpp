@@ -79,7 +79,6 @@
 #include "SilentRestart.h"
 #include "SkerbPanels.h"
 #include "WordRef.h"
-#include "activities/home/NotesActivity.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
 #include "activities/settings/HyphenationManagerActivity.h"
@@ -2559,7 +2558,7 @@ void EpubReaderActivity::onEnter() {
   }
   // A renamed or moved book picks up where you left off (recognized by its contents, see BookIdentity).
   if (epub) BookIdentity::adoptProgress(epub->getPath(), epub->getCachePath());
-  // Books get the dictionary of their era ("Auto (by year)") unless one was picked by hand for the book.
+  // Default to Modern unless a dictionary was picked for this book.
   if (epub) DictionaryEraPick::apply(*epub);
 
   // epub is a required collaborator: ReaderActivity dereferences it before handing it
@@ -2814,17 +2813,6 @@ bool EpubReaderActivity::openSkerbCockpit() {
   return true;
 }
 
-void EpubReaderActivity::openMiniHome() {
-  if (!epub) return;
-  auto miniHome = makeUniqueNoThrow<MiniHomeActivity>(renderer, mappedInput, epub->getPath(), epub->getTitle());
-  if (!miniHome) {
-    LOG_ERR("ERE", "OOM: mini home");
-    return;
-  }
-  pauseReadingPaceTimer("mini_home");
-  startActivityForResult(std::move(miniHome), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
-}
-
 void EpubReaderActivity::openJump() {
   if (!epub) return;
   int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
@@ -2867,19 +2855,9 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       armReadingPaceWarmup("chapter_jump");
       break;
     }
-    case SkerbPanelAction::Notes: {
-      auto notes = makeUniqueNoThrow<NotesActivity>(renderer, mappedInput);
-      if (!notes) {
-        LOG_ERR("ERE", "OOM: notes");
-        break;
-      }
-      pauseReadingPaceTimer("notes");
-      startActivityForResult(std::move(notes), [this](const ActivityResult&) {
-        resumeReadingPaceTimer("notes_return");
-        requestUpdate();
-      });
+    case SkerbPanelAction::Dictionary:
+      onReaderMenuConfirm(EpubReaderMenuAction::SET_BOOK_DICTIONARY, false);
       return;
-    }
     case SkerbPanelAction::Marks:
       onReaderMenuConfirm(EpubReaderMenuAction::VIEW_CLIPPINGS, false);
       return;
@@ -3868,15 +3846,9 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Swipe up opens the mini-Home sheet.
-  if (!endOfBookMenuOpen && mappedInput.hasTouch() && mappedInput.wasReaderMenuGesture() &&
-      !mappedInput.wasReaderMenuHold()) {
-    openMiniHome();
-    return;
-  }
-
-  // Enter reader menu activity.
-  if (!endOfBookMenuOpen && (confirmReleased || touch.menu || ReaderUtils::isTouchMenuGesture(mappedInput))) {
+  // Keep the alternate reader-menu gesture on touch devices without a Home key.
+  if (!endOfBookMenuOpen &&
+      (confirmReleased || touch.menu || (!mappedInput.hasHomeKey() && ReaderUtils::isTouchMenuGesture(mappedInput)))) {
     openReaderMenu();
     return;
   }
