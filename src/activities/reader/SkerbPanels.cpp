@@ -1,4 +1,5 @@
 #include "SkerbPanels.h"
+#include "network/ToolsSlot.h"
 
 #include <CrossInkHalFrontlight.h>
 #include <Epub.h>
@@ -30,6 +31,7 @@ constexpr int kButtonH = 52;
 constexpr int kGap = 10;
 constexpr int kBorder = 3;
 constexpr int kLightStep = 1;
+uint8_t previousWarmth = 50;
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -106,6 +108,7 @@ void ReaderCockpitActivity::setBrightness(const int value) {
 void ReaderCockpitActivity::setWarmth(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
   if (Frontlight.warmth() == level) return;
+  if (level) previousWarmth = level;
   Frontlight.setWarmth(level);
   SETTINGS.frontlightWarmth = level;
   lightChanged = true;
@@ -136,9 +139,9 @@ void ReaderCockpitActivity::loop() {
       heldLightButton = heldButton;
       lightHoldStart = lastLightRepeat = now;
       repeatedLight = false;
-    } else if (now - lightHoldStart >= 350 && now - lastLightRepeat >= 130) {
+    } else if (now - lightHoldStart >= 220 && now - lastLightRepeat >= 65) {
       const unsigned long duration = now - lightHoldStart;
-      const int step = duration >= 1800 ? 5 : duration >= 850 ? 3 : 1;
+      const int step = duration >= 950 ? 9 : duration >= 520 ? 5 : 2;
       stepLight(heldButton, step);
       lastLightRepeat = now;
       repeatedLight = true;
@@ -179,6 +182,16 @@ void ReaderCockpitActivity::loop() {
     case kWarmthUp:
       stepLight(hit(buttons, x, y), kLightStep);
       return;
+    case kDone: close(); return;
+    case kSearch: close(SkerbPanelAction::Search); return;
+    case kSort: close(SkerbPanelAction::Sort); return;
+    case kRotate: close(SkerbPanelAction::Rotate); return;
+    case kBook: close(SkerbPanelAction::BookSettings); return;
+    case kTools: if (!tools_slot::switchToTools()) activityManager.goToSettings(); return;
+    case kWarmToggle:
+      if (Frontlight.warmth()) { previousWarmth = Frontlight.warmth(); setWarmth(0); }
+      else setWarmth(previousWarmth);
+      return;
     case kFrontlight:
       setBrightness(Frontlight.isOn() ? 0 : std::max(1, static_cast<int>(savedBrightness)));
       return;
@@ -216,15 +229,18 @@ void ReaderCockpitActivity::loop() {
 void ReaderCockpitActivity::render(RenderLock&&) {
   const int w = renderer.getScreenWidth();
   const int innerW = w - 2 * kSide;
-  const bool lightPresent = Frontlight.present();
+  const bool lightPresent = info.displayOnly && Frontlight.present();
+  const bool showWarmth = info.displayOnly && warmthSupported;
   constexpr int statusH = 40;
   constexpr int lightRowH = 80;
   constexpr int progressH = 64;
   buttons.clear();
   lightBar = {};
   warmBar = {};
-  panelBottom = statusH + (lightPresent ? lightRowH : 0) + (warmthSupported ? lightRowH : 0) +
-                kButtonH + kGap + (info.inBook ? progressH + kButtonH + kGap : 0) + kButtonH + 20;
+  panelBottom = statusH + 20 + kButtonH;
+  if (info.displayOnly) panelBottom += (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
+  else if (info.inBook) panelBottom += progressH + kButtonH + kGap;
+  if (info.displayOnly || info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
   char battery[8];
@@ -282,7 +298,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     drawLightRow(tr(STR_BRIGHTNESS), Frontlight.isOn() ? Frontlight.brightness() : 0, lightBar, kBrightnessDown,
                  kBrightnessUp);
   }
-  if (warmthSupported) {
+  if (showWarmth) {
     drawLightRow(tr(STR_WARMTH), Frontlight.warmth(), warmBar, kWarmthDown, kWarmthUp);
   }
 
@@ -299,10 +315,10 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     buttons.push_back({right, secondId});
     y += kButtonH + kGap;
   };
-  drawRow(lightPresent ? tr(STR_FRONTLIGHT) : nullptr, kFrontlight, tr(STR_READER_DARK_MODE), kDarkMode,
-          Frontlight.isOn(), SETTINGS.screenInverted);
-
-  if (info.inBook) {
+  if (info.displayOnly) {
+    drawRow("Light", kFrontlight, "Warm", kWarmToggle, Frontlight.isOn(), Frontlight.warmth() > 0);
+    drawRow("Dark mode", kDarkMode, "Rotate 90", kRotate, SETTINGS.screenInverted);
+  } else if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {
       char left[48];
@@ -310,13 +326,15 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, kSide, y + 28, left);
     }
     y += progressH;
+    drawRow("Book settings", kBook, "Resume", kDone);
     drawRow(tr(STR_JUMP), kJump, tr(STR_CLIPS), kClips);
-  }
-
-  if (info.inBook) {
     drawRow(tr(STR_DICTIONARY_LABEL), kDictionary, tr(STR_HOME), kHome);
   } else if (info.atHome) {
-    drawRow(tr(STR_FILE_TRANSFER), kTransfer, tr(STR_SETTINGS_TITLE), kSettings);
+    drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_SETTINGS_TITLE), kSettings);
+    drawRow("File Transfer", kTransfer, "Tools", kTools);
+  } else if (info.library) {
+    drawRow("Search", kSearch, "Sort", kSort);
+    drawRow("Home", kHome, "Settings", kSettings);
   } else {
     drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_HOME), kHome);
   }

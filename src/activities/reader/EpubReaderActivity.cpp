@@ -2547,10 +2547,11 @@ void EpubReaderActivity::onEnter() {
   pageLoadRetryCount = 0;
   touchReaderDrawerState = initialReaderDrawerState(mappedInput.hasTouchHardware());
 
+  openingStartedAt = millis();
   MemoryBudget::logEpubHeapPools("reader enter");
   // A dictionary dropped on the card works on the first held word: when none is chosen yet (or the chosen one was
   // removed), find one now (one folder listing) instead of waiting for the reader menu or Settings to scan.
-  {
+  if (dictionaryRegistry.getEntries().empty()) {
     const std::string dictPath = Dictionary::readConfiguredDictPath();
     if (dictPath.empty() ? !Dictionary::hasGlobalDictPathFile() : !Dictionary::existsAt(dictPath)) {
       dictionaryRegistry.discover();
@@ -2569,13 +2570,10 @@ void EpubReaderActivity::onEnter() {
   ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
   showOpeningFeedback();
   epub->setupCacheDir();
-  {
-    GfxRenderer::FrameBufferLoan loan(renderer);
-    epub->ensureOptimizerImageIndex();
-  }
-  showOpeningFeedback();
+  const auto fontsAt = millis();
   sdFontSystem.setSettingsPersistenceCallback(persistReaderSdFontSettingsForBook, this);
   ensureReaderSdFontLoaded(renderer, epub.get());
+  LOG_INF("OPEN", "entry=%lu fonts=%lu ms", (unsigned long)(fontsAt-openingStartedAt), (unsigned long)(millis()-fontsAt));
   showOpeningFeedback();
   ImageBlock::clearSessionRenderFailures();
   ImageBlock::setExtractor(
@@ -2839,6 +2837,10 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
     return;
   }
   switch (static_cast<SkerbPanelAction>(menu->action)) {
+    case SkerbPanelAction::BookSettings: openReaderMenu(); return;
+    case SkerbPanelAction::Rotate: handleTwoFingerRotation(true); return;
+    case SkerbPanelAction::Search:
+    case SkerbPanelAction::Sort: break;
     case SkerbPanelAction::Jump:
       openJump();
       return;
@@ -7556,6 +7558,10 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     }
 
     const int renderFontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
+    if (openingStartedAt) {
+      LOG_INF("OPEN", "entry to first page layout=%lu ms", (unsigned long)(millis()-openingStartedAt));
+      openingStartedAt = 0;
+    }
     if (!renderContents(std::move(p), renderFontId, layout.marginTop, layout.marginRight, layout.marginBottom,
                         layout.marginLeft, /*updatePanel=*/true)) {
       currentPageFootnotes.clear();

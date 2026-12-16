@@ -223,3 +223,14 @@ select:not([multiple]):not([size])  {
   background-position: right 12px center;
   background-size: 14px;
 }
+
+/* Skerb pixel-edge controls */
+:root {--font-color:#111;--bg:#fff;--title-color:#111;--card-bg:#fff;--label-color:#444;--border-color:#111;--accent-color:#222;--accent-hover-color:#444;--accent-soft:#ddd;--radius-lg:0;--radius-md:0;--radius-sm:0;--shadow-sm:none;--shadow-md:none}
+@media(prefers-color-scheme:dark){:root{--bg:#101010;--card-bg:#101010;--font-color:#fff;--title-color:#fff;--label-color:#ccc;--border-color:#eee;--accent-soft:#444;--accent-color:#666}}
+body{font-family:system-ui,sans-serif;filter:grayscale(1)}
+h1,.wordmark{font-weight:900;letter-spacing:-.04em}
+.card,.nav-links a,button,input,select{border:2px solid var(--border-color);border-radius:0;box-shadow:none}
+button,.nav-links a,#sendBins{min-height:44px;font-weight:700;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
+.nav-links a.active,#sendBins{background:var(--font-color);color:var(--bg)}
+#stage input{box-sizing:border-box;width:100%;padding:9px;background:var(--bg);color:var(--font-color)}
+#sendBins{width:100%}

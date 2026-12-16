@@ -22,6 +22,8 @@
 class LibraryActivity final : public Activity {
  public:
   LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, LibraryScope scope = {});
+  bool isSkerbLibrary() const override { return true; }
+  void libraryShortcut(bool search) override { if (search) openSearch(); else openSortPicker(); }
   void onEnter() override;
   void onExit() override;
   void loop() override;

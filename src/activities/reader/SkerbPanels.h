@@ -20,12 +20,14 @@ enum class SkerbPanelAction : int {
   Chapter = 3,
   Percent = 4,
   Marks = 5,
-  Dictionary = 7,
+  Dictionary = 7, Rotate, Search, Sort, BookSettings,
 };
 
 struct CockpitInfo {
   bool inBook = false;
   bool atHome = false;
+  bool library = false;
+  bool displayOnly = false;
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
 };
@@ -51,7 +53,7 @@ class ReaderCockpitActivity final : public Activity {
  private:
   enum Id : int {
     kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips,
-    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary
+    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary, kWarmToggle, kRotate, kSearch, kSort, kBook, kTools, kDone
   };
   void stepLight(int id, int step);
   int heldLightButton = 0;

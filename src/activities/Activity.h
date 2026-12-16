@@ -85,6 +85,8 @@ class Activity {
   virtual bool allowFrontlightPanelGesture() const { return true; }
   // Skerb Reader: swipe down opens the Skerb cockpit. A screen that has its own (the open book) opens it here and
   // returns true; otherwise ActivityManager opens the plain cockpit.
+  virtual bool isSkerbLibrary() const { return false; }
+  virtual void libraryShortcut(bool) {}
   virtual bool openSkerbCockpit() { return false; }
   // Partial-screen overlays preserve pixels from the activity beneath them.
   // After a full-screen child pops, ActivityManager must redraw that source

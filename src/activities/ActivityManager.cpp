@@ -56,6 +56,7 @@
 #include "reader/GlobalReadingStats.h"
 #include "reader/ReaderActivity.h"
 #include "reader/SkerbPanels.h"
+#include "reader/ReaderUtils.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
@@ -180,16 +181,37 @@ bool openFrontlightPanel(Activity& activity, GfxRenderer& renderer, MappedInputM
 }
 
 // Skerb Reader replaces the stock light panel with its own cockpit. The open book fills in its rows itself.
-bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput) {
-  if (activity.openSkerbCockpit()) return true;
+bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput,
+                         const bool displayOnly = false) {
+  if (!displayOnly && activity.openSkerbCockpit()) return true;
   CockpitInfo info;
+  info.displayOnly = displayOnly;
+  info.library = activity.isSkerbLibrary();
   info.atHome = activity.isHomeActivity();
   auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, info);
   if (!cockpit) {
     LOG_ERR("ACT", "OOM opening cockpit");
     return openFrontlightPanel(activity, renderer, mappedInput);
   }
-  activity.startActivityForResult(std::move(cockpit), [&activity](const ActivityResult&) { activity.requestUpdate(); });
+  activity.startActivityForResult(std::move(cockpit), [&activity, &renderer](const ActivityResult& result) {
+    const auto* menu = std::get_if<MenuResult>(&result.data);
+    if (menu && !result.isCancelled) {
+      const auto action = static_cast<SkerbPanelAction>(menu->action);
+      if (action == SkerbPanelAction::Rotate && !activity.handleTwoFingerRotation(true)) {
+        uint8_t current = 0;
+        for (uint8_t i = 0; i < 4; ++i)
+          if (renderer.getOrientation() == ReaderUtils::toRendererOrientation(i)) current = i;
+        SETTINGS.orientation = ReaderUtils::rotatedOrientation(current, true);
+        ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
+        activityManager.persistGlobalSettings();
+      }
+      if (action == SkerbPanelAction::Search || action == SkerbPanelAction::Sort) {
+        activity.libraryShortcut(action == SkerbPanelAction::Search);
+        return;
+      }
+    }
+    activity.requestUpdate();
+  });
   return true;
 }
 
@@ -631,10 +653,10 @@ void ActivityManager::loop() {
       const bool lightPanelGesture = currentActivity->usesFullScreenReaderVerticalSwipes()
                                          ? mappedInput.wasReaderLightPanelGesture()
                                          : mappedInput.wasLightPanelGesture();
-      if (!mappedInput.hasHomeKey() && supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
-                                  currentActivity->isReaderActivity()) &&
-          currentActivity->name != "FrontlightPanel" && currentActivity->allowFrontlightPanelGesture() &&
-          lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput)) {
+      if ((mappedInput.hasHomeKey() ||
+           supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(), currentActivity->isReaderActivity())) &&
+          currentActivity->name != "FrontlightPanel" && (currentActivity->allowFrontlightPanelGesture() || (mappedInput.hasHomeKey() && currentActivity->name != "ReaderCockpit")) &&
+          lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput, true)) {
         return;
       }
       // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed

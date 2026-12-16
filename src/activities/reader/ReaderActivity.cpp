@@ -37,6 +37,7 @@ int ReaderActivity::initialRefreshCountdown() const {
 }
 
 ReaderActivity::EpubOpenResult ReaderActivity::loadEpub(const std::string& path) {
+  const auto started = millis();
   EpubOpenResult result;
   if (!Storage.exists(path.c_str())) {
     LOG_ERR("READER", "File does not exist: %s", path.c_str());
@@ -70,10 +71,14 @@ ReaderActivity::EpubOpenResult ReaderActivity::loadEpub(const std::string& path)
   // rebuild stale/missing CSS and need miniz's ~43 KB streaming workspace. The
   // panel keeps showing its last image, and the next activity redraws fully.
   GfxRenderer::FrameBufferLoan loan(renderer);
+  const auto loading = millis();
   const bool loaded = epub->load(
       true, result.readerSettings.hasSafeModeOverride || result.readerSettings.readerSettings.embeddedStyle == 0,
       Epub::XLocationLoadMode::Immediate, true);
+  const auto loadedAt = millis();
   if (loaded) epub->ensureOptimizerImageIndex();
+  LOG_INF("OPEN", "cached=%d setup=%lu load=%lu index=%lu ms", !uncached,
+          (unsigned long)(loading-started), (unsigned long)(loadedAt-loading), (unsigned long)(millis()-loadedAt));
   loan.end();
   if (loaded && openingFeedback.showIfPending(renderer)) allowFastInitialRefresh = false;
   // The reader applies its settings on entry; failed opens return to the original UI.

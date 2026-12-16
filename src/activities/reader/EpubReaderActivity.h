@@ -561,6 +561,7 @@ class EpubReaderActivity final : public Activity {
   void openReaderMenu();
   void openJump();
   void handleSkerbPanelResult(const ActivityResult& result);
+  unsigned long openingStartedAt = 0;
   void applyOrientation(uint8_t orientation);
   bool handleEndOfBookPageTurn(bool isForwardTurn);
   void requestManualPageTurn(bool isForwardTurn, const char* source);

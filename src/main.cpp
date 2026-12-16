@@ -896,26 +896,10 @@ void putTiltSensorToSleepForDeepSleep() {
 // (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
 void restoreToolsSlot() {
   RenderLock lock;
-  // Require a fresh press. Boot chords and timeouts must never authorize a write.
-  GUI.drawPopup(renderer, "Install Tools? UP yes / DOWN skip");
-  bool armed = false;
-  bool confirmed = false;
-  const auto started = millis();
-  while (millis() - started < 10000UL) {
-    delay(15);
-    gpio.update();
-    if (gpio.isPressed(HalGPIO::BTN_DOWN)) return;
-    if (!gpio.isPressed(HalGPIO::BTN_UP)) armed = true;
-    else if (armed) {
-      confirmed = true;
-      break;
-    }
-  }
-  if (!confirmed) return;
   struct Progress {
     Rect popup;
     int shownTenth;
-  } progress{GUI.drawPopup(renderer, tr(STR_RESTORING_TOOLS)), 0};
+  } progress{GUI.drawPopup(renderer, "Installing Tools..."), 0};
   const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
     auto* p = static_cast<Progress*>(ctx);
     const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
@@ -1523,7 +1507,7 @@ void setup() {
           resetReasonName(rawResetReason), static_cast<int>(rawWakeupCause), wakeupCauseName(rawWakeupCause));
 
   // Read-and-clear so a panic later in setup() doesn't loop into silent reboot.
-  // Validate the target too — RTC_NOINIT memory is uninitialized on cold boot.
+  // Validate the target too â€” RTC_NOINIT memory is uninitialized on cold boot.
   const bool isSilentReboot = (silentRebootMagic == SILENT_REBOOT_MAGIC);
   const bool hasRestartFrontlight = (silentRebootTarget & SILENT_REBOOT_FRONTLIGHT_VALID) != 0;
   const bool restartFrontlightOn = (silentRebootTarget & SILENT_REBOOT_FRONTLIGHT_ON) != 0;
@@ -1970,7 +1954,7 @@ void setup() {
              !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath, false, false, cleanImageBaseOnEntry);
   } else if (resume == BootResume::Silent) {
-    // target == home (or reader with no open book): land on home — don't fall
+    // target == home (or reader with no open book): land on home â€” don't fall
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     // X4's HALF refresh is the same single-pass clean transition already used
@@ -2303,7 +2287,7 @@ void loop() {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
-    // In the simulator, deep sleep is a no-op and returns — reset the timer so
+    // In the simulator, deep sleep is a no-op and returns â€” reset the timer so
     // the main loop does not immediately re-trigger auto-sleep.
     lastActivityTime = millis();
     return;
