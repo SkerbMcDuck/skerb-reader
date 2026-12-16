@@ -831,6 +831,7 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
 void HomeActivity::onEnter() {
   {
     RenderLock lock(*this);
+    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
     filenameFontSystem.ensureLoaded(renderer);
   }
 

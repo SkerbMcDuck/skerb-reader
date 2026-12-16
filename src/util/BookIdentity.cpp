@@ -65,7 +65,7 @@ std::vector<Entry> loadIndex() {
   HalFile file;
   if (!Storage.openFileForRead("BKID", kIndexPath, file)) return entries;
   std::string line;
-  char c = 0;
+  char chunk[512];
   const auto flush = [&]() {
     if (line.size() > 17 && line[16] == ' ') {
       Entry e{std::strtoull(line.substr(0, 16).c_str(), nullptr, 16), line.substr(17)};
@@ -73,11 +73,13 @@ std::vector<Entry> loadIndex() {
     }
     line.clear();
   };
-  while (file.read(&c, 1) == 1) {
-    if (c == '\n') {
-      flush();
-    } else if (c != '\r' && line.size() < 128) {
-      line.push_back(c);
+  // Read the progress index one SD sector at a time. Lines can span chunks.
+  int count;
+  while ((count = file.read(chunk, sizeof(chunk))) > 0) {
+    for (int i = 0; i < count; ++i) {
+      const char c = chunk[i];
+      if (c == '\n') flush();
+      else if (c != '\r' && line.size() < 128) line.push_back(c);
     }
   }
   flush();

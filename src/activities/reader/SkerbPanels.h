@@ -53,7 +53,7 @@ class ReaderCockpitActivity final : public Activity {
  private:
   enum Id : int {
     kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips,
-    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary, kWarmToggle, kRotate, kSearch, kSort, kBook, kTools, kDone
+    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary, kWarmToggle, kSearch, kSort, kBook, kTools, kDone
   };
   void stepLight(int id, int step);
   int heldLightButton = 0;
@@ -69,6 +69,7 @@ class ReaderCockpitActivity final : public Activity {
   Rect lightBar{};
   Rect warmBar{};
   bool warmthSupported = false;  // the light can change color
+  int panelTop = 0;
   int panelBottom = 0;
   bool lightChanged = false;
 };

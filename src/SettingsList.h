@@ -1,4 +1,7 @@
 #pragma once
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+#include <esp_wifi.h>
+#endif
 
 #include <CrossInkHalFrontlight.h>
 #include <HalClock.h>
@@ -1155,6 +1158,18 @@ inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vecto
   std::vector<SettingInfo> settings;
   settings.reserve(1);
   addSettingByKey(settings, allSettings, "wifiTransmitPower");
+  if (!settings.empty()) {
+    std::string label = "Default (radio limit)";
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+    int8_t limit = 0;
+    if (SETTINGS.wifiTransmitPower == 0 && esp_wifi_get_max_tx_power(&limit) == ESP_OK && limit > 0) {
+      char caption[40];
+      snprintf(caption, sizeof(caption), "Default (%g dBm)", limit * 0.25);
+      label = caption;
+    }
+#endif
+    settings.back().enumStringValues = {label, "15 dBm", "8.5 dBm", "5 dBm", "2 dBm"};
+  }
   return settings;
 }
 

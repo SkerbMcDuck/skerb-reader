@@ -56,7 +56,6 @@
 #include "reader/GlobalReadingStats.h"
 #include "reader/ReaderActivity.h"
 #include "reader/SkerbPanels.h"
-#include "reader/ReaderUtils.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
@@ -193,18 +192,10 @@ bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputM
     LOG_ERR("ACT", "OOM opening cockpit");
     return openFrontlightPanel(activity, renderer, mappedInput);
   }
-  activity.startActivityForResult(std::move(cockpit), [&activity, &renderer](const ActivityResult& result) {
+  activity.startActivityForResult(std::move(cockpit), [&activity](const ActivityResult& result) {
     const auto* menu = std::get_if<MenuResult>(&result.data);
     if (menu && !result.isCancelled) {
       const auto action = static_cast<SkerbPanelAction>(menu->action);
-      if (action == SkerbPanelAction::Rotate && !activity.handleTwoFingerRotation(true)) {
-        uint8_t current = 0;
-        for (uint8_t i = 0; i < 4; ++i)
-          if (renderer.getOrientation() == ReaderUtils::toRendererOrientation(i)) current = i;
-        SETTINGS.orientation = ReaderUtils::rotatedOrientation(current, true);
-        ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
-        activityManager.persistGlobalSettings();
-      }
       if (action == SkerbPanelAction::Search || action == SkerbPanelAction::Sort) {
         activity.libraryShortcut(action == SkerbPanelAction::Search);
         return;

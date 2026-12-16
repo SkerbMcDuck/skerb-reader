@@ -31,7 +31,7 @@ constexpr int kButtonH = 52;
 constexpr int kGap = 10;
 constexpr int kBorder = 3;
 constexpr int kLightStep = 1;
-uint8_t previousWarmth = 50;
+
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -108,7 +108,7 @@ void ReaderCockpitActivity::setBrightness(const int value) {
 void ReaderCockpitActivity::setWarmth(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
   if (Frontlight.warmth() == level) return;
-  if (level) previousWarmth = level;
+
   Frontlight.setWarmth(level);
   SETTINGS.frontlightWarmth = level;
   lightChanged = true;
@@ -139,9 +139,10 @@ void ReaderCockpitActivity::loop() {
       heldLightButton = heldButton;
       lightHoldStart = lastLightRepeat = now;
       repeatedLight = false;
-    } else if (now - lightHoldStart >= 220 && now - lastLightRepeat >= 65) {
+    } else if (now - lightHoldStart >= 400 &&
+               now - lastLightRepeat >= (now - lightHoldStart >= 2000 ? 100UL : now - lightHoldStart >= 1000 ? 120UL : 150UL)) {
       const unsigned long duration = now - lightHoldStart;
-      const int step = duration >= 950 ? 9 : duration >= 520 ? 5 : 2;
+      const int step = duration >= 2000 ? 5 : duration >= 1000 ? 3 : 2;
       stepLight(heldButton, step);
       lastLightRepeat = now;
       repeatedLight = true;
@@ -163,7 +164,7 @@ void ReaderCockpitActivity::loop() {
     return;
   }
   if (!mappedInput.wasScreenTapped(x, y) || consumedTap) return;
-  if (y >= panelBottom) {
+  if (y < panelTop || y >= panelBottom) {
     close();
     return;
   }
@@ -185,12 +186,12 @@ void ReaderCockpitActivity::loop() {
     case kDone: close(); return;
     case kSearch: close(SkerbPanelAction::Search); return;
     case kSort: close(SkerbPanelAction::Sort); return;
-    case kRotate: close(SkerbPanelAction::Rotate); return;
+
     case kBook: close(SkerbPanelAction::BookSettings); return;
     case kTools: if (!tools_slot::switchToTools()) activityManager.goToSettings(); return;
     case kWarmToggle:
-      if (Frontlight.warmth()) { previousWarmth = Frontlight.warmth(); setWarmth(0); }
-      else setWarmth(previousWarmth);
+      setWarmth(Frontlight.warmth() == 100 ? 0 : 100);
+
       return;
     case kFrontlight:
       setBrightness(Frontlight.isOn() ? 0 : std::max(1, static_cast<int>(savedBrightness)));
@@ -241,33 +242,35 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   if (info.displayOnly) panelBottom += (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
   else if (info.inBook) panelBottom += progressH + kButtonH + kGap;
   if (info.displayOnly || info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
-  renderer.fillRect(0, 0, w, panelBottom, false);
+  panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
+  renderer.fillRect(0, panelTop, w, panelBottom, false);
+  panelBottom += panelTop;
 
   char battery[8];
   snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
-  drawSmallCentered(renderer, 12, battery);
+  drawSmallCentered(renderer, panelTop + 12, battery);
   int radioX = kSide;
   if (WiFi.getMode() != WIFI_MODE_NULL) {
-    renderer.drawLine(radioX, 16, radioX + 8, 12, true);
-    renderer.drawLine(radioX + 8, 12, radioX + 16, 16, true);
-    renderer.drawLine(radioX + 4, 20, radioX + 8, 18, true);
-    renderer.drawLine(radioX + 8, 18, radioX + 12, 20, true);
-    renderer.fillRect(radioX + 7, 23, 3, 3, true);
+    renderer.drawLine(radioX, panelTop + 16, radioX + 8, panelTop + 12, true);
+    renderer.drawLine(radioX + 8, panelTop + 12, radioX + 16, panelTop + 16, true);
+    renderer.drawLine(radioX + 4, panelTop + 20, radioX + 8, panelTop + 18, true);
+    renderer.drawLine(radioX + 8, panelTop + 18, radioX + 12, panelTop + 20, true);
+    renderer.fillRect(radioX + 7, panelTop + 23, 3, 3, true);
     radioX += 28;
   }
 #if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
   if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
-    renderer.drawLine(radioX + 6, 9, radioX + 6, 29, true);
-    renderer.drawLine(radioX + 6, 9, radioX + 12, 14, true);
-    renderer.drawLine(radioX + 12, 14, radioX, 24, true);
-    renderer.drawLine(radioX, 14, radioX + 12, 24, true);
-    renderer.drawLine(radioX + 12, 24, radioX + 6, 29, true);
+    renderer.drawLine(radioX + 6, panelTop + 9, radioX + 6, panelTop + 29, true);
+    renderer.drawLine(radioX + 6, panelTop + 9, radioX + 12, panelTop + 14, true);
+    renderer.drawLine(radioX + 12, panelTop + 14, radioX, panelTop + 24, true);
+    renderer.drawLine(radioX, panelTop + 14, radioX + 12, panelTop + 24, true);
+    renderer.drawLine(radioX + 12, panelTop + 24, radioX + 6, panelTop + 29, true);
   }
 #else
   (void)radioX;
 #endif
 
-  int y = statusH;
+  int y = panelTop + statusH;
   const auto drawLightRow = [&](const char* label, const int value, Rect& bar, const Id downId, const Id upId) {
     char percent[8];
     snprintf(percent, sizeof(percent), "%d%%", value);
@@ -316,8 +319,10 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += kButtonH + kGap;
   };
   if (info.displayOnly) {
-    drawRow("Light", kFrontlight, "Warm", kWarmToggle, Frontlight.isOn(), Frontlight.warmth() > 0);
-    drawRow("Dark mode", kDarkMode, "Rotate 90", kRotate, SETTINGS.screenInverted);
+    drawRow("Light", kFrontlight, Frontlight.warmth() == 100 ? "Cool" : "Warm", kWarmToggle, Frontlight.isOn(), false);
+    const Rect dark{kSide, y, innerW, kButtonH};
+    drawButton(renderer, dark, "Dark mode", SETTINGS.screenInverted);
+    buttons.push_back({dark, kDarkMode});
   } else if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {
@@ -339,8 +344,8 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_HOME), kHome);
   }
 
-  renderer.fillRect(0, panelBottom - kBorder, w, kBorder, true);
-  renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
+  renderer.fillRect(0, info.displayOnly ? panelBottom - kBorder : panelTop, w, kBorder, true);
+  if (info.displayOnly) renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
