@@ -1,4 +1,5 @@
 #include "ToolsSlot.h"
+#include "SkerbImage.h"
 
 #include <Arduino.h>
 #include <HalStorage.h>
@@ -125,6 +126,9 @@ firmware_flash::Result restore(firmware_flash::ProgressCb onProgress, void* ctx)
   HalFile file;
   if (!Storage.openFileForRead("TOOLS", image, file)) return firmware_flash::Result::OPEN_FAIL;
   auto result = firmware_flash::validateOpenImageFile(file, other->size);
+  if (result == firmware_flash::Result::OK && !skerb_image::matches(file, true)) {
+    return firmware_flash::Result::WRONG_BOARD;
+  }
   if (result == firmware_flash::Result::OK) {
     result = firmware_flash::writeValidatedFileToOtherSlot(file, onProgress, ctx);
   }

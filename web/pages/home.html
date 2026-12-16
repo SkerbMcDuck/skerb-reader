@@ -1,4 +1,17 @@
 <div class="card">
+  <h2>Skerb firmware</h2>
+  <p>Choose one or both X4 Pro .bin files from a trusted release. This replaces the selected SD copies. Installation needs the reader buttons.</p>
+  <p id="capacity"></p>
+  <form id="stage">
+    <p><label>Reader<br><input style="max-width:100%" type="file" accept=".bin" id="readerBin"></label></p>
+    <p><label>Tools<br><input style="max-width:100%" type="file" accept=".bin" id="toolsBin"></label></p>
+    <button type="submit" id="sendBins">Save to SD card</button>
+    <progress hidden id="binProgress" max="100" style="width:100%"></progress>
+    <p role="status" id="binStatus"></p>
+  </form>
+  <p>Exit transfer. For Reader, open Settings &gt; System &gt; SD Card Firmware Update and choose skerb-reader-update.bin. For Tools alone, restart Reader. Press UP at the Tools prompt to install or DOWN to skip.</p>
+</div>
+<div class="card">
       <h2>Device Status</h2>
       <div class="info-row">
         <span class="label">Serial #</span>

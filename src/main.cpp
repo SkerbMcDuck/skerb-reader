@@ -896,6 +896,22 @@ void putTiltSensorToSleepForDeepSleep() {
 // (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
 void restoreToolsSlot() {
   RenderLock lock;
+  // Require a fresh press. Boot chords and timeouts must never authorize a write.
+  GUI.drawPopup(renderer, "Install Tools? UP yes / DOWN skip");
+  bool armed = false;
+  bool confirmed = false;
+  const auto started = millis();
+  while (millis() - started < 10000UL) {
+    delay(15);
+    gpio.update();
+    if (gpio.isPressed(HalGPIO::BTN_DOWN)) return;
+    if (!gpio.isPressed(HalGPIO::BTN_UP)) armed = true;
+    else if (armed) {
+      confirmed = true;
+      break;
+    }
+  }
+  if (!confirmed) return;
   struct Progress {
     Rect popup;
     int shownTenth;
@@ -909,6 +925,8 @@ void restoreToolsSlot() {
   };
   if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
     LOG_ERR("MAIN", "Tools app was not restored");
+    GUI.drawPopup(renderer, "Tools install failed");
+    delay(1800);
   }
 }
 

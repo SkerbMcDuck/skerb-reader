@@ -7,6 +7,9 @@
 #include <LibraryBuilder.h>
 #include <Memory.h>
 #include <WiFi.h>
+#ifndef SIMULATOR
+#include <esp_random.h>
+#endif
 
 #include <cstddef>
 
@@ -29,11 +32,10 @@
 
 namespace {
 // AP Mode configuration
-constexpr const char* AP_SSID = "CrossPoint-Reader";
-constexpr const char* AP_PASSWORD = nullptr;  // Open network for ease of use
+constexpr const char* AP_SSID = "Skerb-X4";
 constexpr const char* AP_HOSTNAME = "crosspoint";
 constexpr uint8_t AP_CHANNEL = 1;
-constexpr uint8_t AP_MAX_CONNECTIONS = 4;
+constexpr uint8_t AP_MAX_CONNECTIONS = 1;
 constexpr int QR_CODE_WIDTH = 198;
 constexpr int QR_CODE_HEIGHT = 198;
 
@@ -331,14 +333,14 @@ void CrossPointWebServerActivity::startAccessPoint() {
   WiFi.mode(WIFI_AP);
   delay(100);
 
-  // Start soft AP
-  bool apStarted;
-  if (AP_PASSWORD && strlen(AP_PASSWORD) >= 8) {
-    apStarted = WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL, false, AP_MAX_CONNECTIONS);
-  } else {
-    // Open network (no password)
-    apStarted = WiFi.softAP(AP_SSID, nullptr, AP_CHANNEL, false, AP_MAX_CONNECTIONS);
-  }
+  // Generate after the radio is enabled. Never fall back to an open AP.
+#ifndef SIMULATOR
+  constexpr char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (size_t i = 0; i < sizeof(hotspotKey) - 1; ++i) hotspotKey[i] = alphabet[esp_random() & 31];
+#else
+  strcpy(hotspotKey, "Simulator123");
+#endif
+  const bool apStarted = WiFi.softAP(AP_SSID, hotspotKey, AP_CHANNEL, false, AP_MAX_CONNECTIONS);
 
   if (!apStarted) {
     LOG_ERR("WEBACT", "ERROR: Failed to start Access Point!");
@@ -520,6 +522,10 @@ void CrossPointWebServerActivity::loop() {
         }
       }
       lastHandleClientTime = millis();
+      if (webServer->transferIdle()) {
+        exitToOrigin();
+        return;
+      }
     }
   }
 }
@@ -580,13 +586,15 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
     // Show QR code for Wifi
     // follows spec at https://github.com/zxing/zxing/wiki/Barcode-Contents#wi-fi-network-config-android-ios-11
-    const std::string wifiConfig = std::string("WIFI:T:nopass;S:") + connectedSSID + ";;";
+    const std::string wifiConfig = std::string("WIFI:T:WPA;S:") + connectedSSID + ";P:" + hotspotKey + ";;";
     const Rect qrBoundsWifi(safe.x + metrics.contentSidePadding, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
     QrUtils::drawQrCode(renderer, qrBoundsWifi, wifiConfig);
 
     // Show network name
     renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
-                      startY + 80, connectedSSID.c_str());
+                      startY + 65, connectedSSID.c_str());
+    renderer.drawText(SMALL_FONT_ID, safe.x + metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
+                      startY + 100, hotspotKey);
 
     startY += QR_CODE_HEIGHT + 2 * metrics.verticalSpacing;
 
@@ -600,7 +608,7 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
     // Show QR code for URL
     const Rect qrBoundsUrl(safe.x + metrics.contentSidePadding, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
-    QrUtils::drawQrCode(renderer, qrBoundsUrl, hostnameUrl);
+    QrUtils::drawQrCode(renderer, qrBoundsUrl, "http://" + connectedIP + "/");
 
     // Show IP address as fallback
     renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,

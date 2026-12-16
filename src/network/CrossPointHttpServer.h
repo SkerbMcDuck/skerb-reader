@@ -6,6 +6,8 @@ class CrossPointHttpServer final : public WebServer {
  public:
   explicit CrossPointHttpServer(uint16_t port) : WebServer(port) {}
 
+  unsigned long lastResponse = millis();
+
   void releaseRequestArguments() {
 #ifndef SIMULATOR
     if (_currentArgs) {
@@ -35,6 +37,7 @@ class CrossPointHttpServer final : public WebServer {
  private:
   size_t checkedWrite(size_t wanted, size_t sent) {
     // WebServer ignores short writes and would block again for every chunk.
+    if (sent) lastResponse = millis();
     if (sent < wanted) {
       LOG_ERR("WEB", "Short response write: %u/%u, closing client", static_cast<unsigned>(sent),
               static_cast<unsigned>(wanted));

@@ -197,7 +197,7 @@ void ReaderCockpitActivity::loop() {
       activityManager.goToSettings();
       return;
     case kTransfer:
-      activityManager.goToCalibreWireless();
+      activityManager.goToFileTransfer();
       return;
     case kDictionary:
       close(SkerbPanelAction::Dictionary);

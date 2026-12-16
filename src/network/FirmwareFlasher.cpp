@@ -1,4 +1,6 @@
 #include "FirmwareFlasher.h"
+#include "SkerbImage.h"
+#include <strings.h>
 
 #include <Arduino.h>
 #include <HalStorage.h>
@@ -352,6 +354,11 @@ Result flashFromSdPath(const char* sdPath, ProgressCb onProgress, void* ctx) {
     LOG_ERR("FLASH", "image validation failed: %s", resultName(validateRes));
     file.close();
     return validateRes;
+  }
+  if (!strcasecmp(sdPath, "/firmware/tools.bin") || !strcasecmp(sdPath, "/tools.bin") ||
+      (!strcasecmp(sdPath, "/skerb-reader-update.bin") && !skerb_image::matches(file, false))) {
+    file.close();
+    return Result::WRONG_BOARD;
   }
   const Result result = flashValidatedFile(file, onProgress, ctx);
   file.close();
