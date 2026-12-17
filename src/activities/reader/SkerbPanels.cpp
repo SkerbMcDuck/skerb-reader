@@ -252,6 +252,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   warmBar = {};
   panelBottom = statusH + 20 + kButtonH;
   if (info.displayOnly)
+    // cppcheck-suppress knownConditionTrueFalse
     panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
   else if (info.inBook)
     panelBottom += progressH + kButtonH + kGap;
@@ -311,6 +312,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     renderer.fillRect(bar.x + 4, bar.y + 4, (bar.width - 8) * value / 100, bar.height - 8, true);
     y += lightRowH;
   };
+  // cppcheck-suppress knownConditionTrueFalse
   if (lightPresent) {
     drawLightRow(tr(STR_BRIGHTNESS), Frontlight.isOn() ? Frontlight.brightness() : 0, lightBar, kBrightnessDown,
                  kBrightnessUp);

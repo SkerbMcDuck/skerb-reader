@@ -41,9 +41,8 @@ void applyDefault(const std::string& cache) {
   const auto& entries = dictionaryRegistry.getEntries();
   const auto modern = std::find_if(entries.begin(), entries.end(), [](const DictionaryEntry& entry) {
     std::string name = entry.name;
-    for (char& c : name) {
-      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](char c) { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; });
     return name.find("modern") != std::string::npos;
   });
   const std::string file = cache + "/dictionary.bin";
@@ -57,7 +56,7 @@ void applyDefault(const std::string& cache) {
 std::string manualMarker(const std::string& cache) { return cache + "/dictionary.manual"; }
 }  // namespace
 
-void apply(Epub& epub) {
+void apply(const Epub& epub) {
   const std::string& cache = epub.getCachePath();
   if (cache.empty() || Storage.exists(manualMarker(cache).c_str())) return;
   applyDefault(cache);
