@@ -78,8 +78,10 @@ std::vector<Entry> loadIndex() {
   while ((count = file.read(chunk, sizeof(chunk))) > 0) {
     for (int i = 0; i < count; ++i) {
       const char c = chunk[i];
-      if (c == '\n') flush();
-      else if (c != '\r' && line.size() < 128) line.push_back(c);
+      if (c == '\n')
+        flush();
+      else if (c != '\r' && line.size() < 128)
+        line.push_back(c);
     }
   }
   flush();

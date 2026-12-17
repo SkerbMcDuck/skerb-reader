@@ -1,7 +1,9 @@
 #pragma once
 #include <HalStorage.h>
+
 #include <algorithm>
 #include <cstring>
+
 #include "FirmwareFlasher.h"
 
 namespace skerb_image {
@@ -22,8 +24,7 @@ inline bool matches(HalFile& file, bool tools) {
     if (!carry && (n < 24 || bytes[23] != 1)) return false;
     auto end = bytes + carry + n;
     // Reader itself contains the controller marker as part of this check.
-    if (std::search(bytes, end, readerId, readerId + sizeof(readerId) - 1) != end)
-      return !tools && file.seek(0);
+    if (std::search(bytes, end, readerId, readerId + sizeof(readerId) - 1) != end) return !tools && file.seek(0);
     if (std::search(bytes, end, toolsId, toolsId + sizeof(toolsId) - 1) != end) controller = true;
     carry = std::min<size_t>(carry + n, overlap);
     memmove(bytes, end - carry, carry);

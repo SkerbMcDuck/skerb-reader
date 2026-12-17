@@ -1,5 +1,4 @@
 #include "ToolsSlot.h"
-#include "SkerbImage.h"
 
 #include <Arduino.h>
 #include <HalStorage.h>
@@ -13,6 +12,7 @@
 #include <iterator>
 
 #include "OtaBootSwitch.h"
+#include "SkerbImage.h"
 
 #ifdef SIMULATOR
 // The simulator has no app slots: Tools is never installed and nothing is restored.

@@ -2573,7 +2573,8 @@ void EpubReaderActivity::onEnter() {
   const auto fontsAt = millis();
   sdFontSystem.setSettingsPersistenceCallback(persistReaderSdFontSettingsForBook, this);
   ensureReaderSdFontLoaded(renderer, epub.get());
-  LOG_INF("OPEN", "entry=%lu fonts=%lu ms", (unsigned long)(fontsAt-openingStartedAt), (unsigned long)(millis()-fontsAt));
+  LOG_INF("OPEN", "entry=%lu fonts=%lu ms", (unsigned long)(fontsAt - openingStartedAt),
+          (unsigned long)(millis() - fontsAt));
   showOpeningFeedback();
   ImageBlock::clearSessionRenderFailures();
   ImageBlock::setExtractor(
@@ -2837,10 +2838,15 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
     return;
   }
   switch (static_cast<SkerbPanelAction>(menu->action)) {
-    case SkerbPanelAction::BookSettings: openReaderMenu(); return;
-    case SkerbPanelAction::Rotate: handleTwoFingerRotation(true); return;
+    case SkerbPanelAction::BookSettings:
+      openReaderMenu();
+      return;
+    case SkerbPanelAction::Rotate:
+      handleTwoFingerRotation(true);
+      return;
     case SkerbPanelAction::Search:
-    case SkerbPanelAction::Sort: break;
+    case SkerbPanelAction::Sort:
+      break;
     case SkerbPanelAction::Jump:
       openJump();
       return;
@@ -3491,9 +3497,8 @@ void EpubReaderActivity::loop() {
   }
 #endif
 
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput,
-                                                      epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()),
-                                                      mappedInput.hasHomeKey());
+  const auto touch = ReaderUtils::detectTouchPageTurn(
+      renderer, mappedInput, epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()), mappedInput.hasHomeKey());
   const int bottomTapHeight =
       SETTINGS.readerStatusBar(ReaderStatusBarPosition::Bottom).hidden ? 0
       : automaticPageTurnActive
@@ -7559,7 +7564,7 @@ void EpubReaderActivity::render(RenderLock&& lock) {
 
     const int renderFontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
     if (openingStartedAt) {
-      LOG_INF("OPEN", "entry to first page layout=%lu ms", (unsigned long)(millis()-openingStartedAt));
+      LOG_INF("OPEN", "entry to first page layout=%lu ms", (unsigned long)(millis() - openingStartedAt));
       openingStartedAt = 0;
     }
     if (!renderContents(std::move(p), renderFontId, layout.marginTop, layout.marginRight, layout.marginBottom,

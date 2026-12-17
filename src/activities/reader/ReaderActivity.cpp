@@ -77,8 +77,8 @@ ReaderActivity::EpubOpenResult ReaderActivity::loadEpub(const std::string& path)
       Epub::XLocationLoadMode::Immediate, true);
   const auto loadedAt = millis();
   if (loaded) epub->ensureOptimizerImageIndex();
-  LOG_INF("OPEN", "cached=%d setup=%lu load=%lu index=%lu ms", !uncached,
-          (unsigned long)(loading-started), (unsigned long)(loadedAt-loading), (unsigned long)(millis()-loadedAt));
+  LOG_INF("OPEN", "cached=%d setup=%lu load=%lu index=%lu ms", !uncached, (unsigned long)(loading - started),
+          (unsigned long)(loadedAt - loading), (unsigned long)(millis() - loadedAt));
   loan.end();
   if (loaded && openingFeedback.showIfPending(renderer)) allowFastInitialRefresh = false;
   // The reader applies its settings on entry; failed opens return to the original UI.

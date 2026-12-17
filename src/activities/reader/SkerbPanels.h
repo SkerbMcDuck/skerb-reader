@@ -20,7 +20,11 @@ enum class SkerbPanelAction : int {
   Chapter = 3,
   Percent = 4,
   Marks = 5,
-  Dictionary = 7, Rotate, Search, Sort, BookSettings,
+  Dictionary = 7,
+  Rotate,
+  Search,
+  Sort,
+  BookSettings,
 };
 
 struct CockpitInfo {
@@ -52,8 +56,25 @@ class ReaderCockpitActivity final : public Activity {
 
  private:
   enum Id : int {
-    kBrightnessDown = 1, kBrightnessUp, kWarmthDown, kWarmthUp, kJump, kClips,
-    kFrontlight, kDarkMode, kHome, kLibrary, kSettings, kTransfer, kDictionary, kWarmToggle, kSearch, kSort, kBook, kTools, kDone
+    kBrightnessDown = 1,
+    kBrightnessUp,
+    kWarmthDown,
+    kWarmthUp,
+    kJump,
+    kClips,
+    kFrontlight,
+    kDarkMode,
+    kHome,
+    kLibrary,
+    kSettings,
+    kTransfer,
+    kDictionary,
+    kWarmToggle,
+    kSearch,
+    kSort,
+    kBook,
+    kTools,
+    kDone
   };
   void stepLight(int id, int step);
   int heldLightButton = 0;

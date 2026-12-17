@@ -2126,8 +2126,7 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
 
         switch (static_cast<FileBrowserAction>(actionResult->action)) {
           case FileBrowserAction::ViewCover:
-            openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book),
-                       [](const ActivityResult&) {});
+            openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book), [](const ActivityResult&) {});
             return;
           case FileBrowserAction::ToggleBookStatsTracking: {
             bool enabled = false;

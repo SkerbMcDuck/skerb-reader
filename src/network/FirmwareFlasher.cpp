@@ -1,6 +1,4 @@
 #include "FirmwareFlasher.h"
-#include "SkerbImage.h"
-#include <strings.h>
 
 #include <Arduino.h>
 #include <HalStorage.h>
@@ -9,6 +7,7 @@
 #include <esp_partition.h>
 #include <mbedtls/sha256.h>
 #include <spi_flash_mmap.h>
+#include <strings.h>
 
 #include <algorithm>
 #include <cstring>
@@ -16,6 +15,7 @@
 
 #include "FirmwareBoardTag.h"
 #include "OtaBootSwitch.h"
+#include "SkerbImage.h"
 
 namespace firmware_flash {
 

@@ -172,7 +172,8 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const auto swipe = input.wasSwipe();
   if (swipe != MappedInputManager::SwipeDir::None) {
     if (SETTINGS.disablePageTurnGestures ||
-        (swipeOnly && swipe == MappedInputManager::SwipeDir::Right && input.wasLeftEdgeGesture())) return result;
+        (swipeOnly && swipe == MappedInputManager::SwipeDir::Right && input.wasLeftEdgeGesture()))
+      return result;
     result.prev = swipe == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
                   (swipeOnly || allowsSwipe(SETTINGS.previousPageGesture));
     result.next = swipe == (rtlBook ? MappedInputManager::SwipeDir::Right : MappedInputManager::SwipeDir::Left) &&

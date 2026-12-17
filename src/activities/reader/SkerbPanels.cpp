@@ -1,5 +1,4 @@
 #include "SkerbPanels.h"
-#include "network/ToolsSlot.h"
 
 #include <CrossInkHalFrontlight.h>
 #include <Epub.h>
@@ -8,6 +7,8 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
+
+#include "network/ToolsSlot.h"
 #if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
 #include <esp_bt.h>
 #endif
@@ -32,7 +33,6 @@ constexpr int kButtonH = 52;
 constexpr int kGap = 10;
 constexpr int kBorder = 3;
 constexpr int kLightStep = 1;
-
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -140,8 +140,9 @@ void ReaderCockpitActivity::loop() {
       heldLightButton = heldButton;
       lightHoldStart = lastLightRepeat = now;
       repeatedLight = false;
-    } else if (now - lightHoldStart >= 400 &&
-               now - lastLightRepeat >= (now - lightHoldStart >= 2000 ? 100UL : now - lightHoldStart >= 1000 ? 120UL : 150UL)) {
+    } else if (now - lightHoldStart >= 400 && now - lastLightRepeat >= (now - lightHoldStart >= 2000   ? 100UL
+                                                                        : now - lightHoldStart >= 1000 ? 120UL
+                                                                                                       : 150UL)) {
       const unsigned long duration = now - lightHoldStart;
       const int step = duration >= 2000 ? 5 : duration >= 1000 ? 3 : 2;
       stepLight(heldButton, step);
@@ -184,12 +185,22 @@ void ReaderCockpitActivity::loop() {
     case kWarmthUp:
       stepLight(hit(buttons, x, y), kLightStep);
       return;
-    case kDone: close(); return;
-    case kSearch: close(SkerbPanelAction::Search); return;
-    case kSort: close(SkerbPanelAction::Sort); return;
+    case kDone:
+      close();
+      return;
+    case kSearch:
+      close(SkerbPanelAction::Search);
+      return;
+    case kSort:
+      close(SkerbPanelAction::Sort);
+      return;
 
-    case kBook: close(SkerbPanelAction::BookSettings); return;
-    case kTools: if (!tools_slot::switchToTools()) activityManager.goToSettings(); return;
+    case kBook:
+      close(SkerbPanelAction::BookSettings);
+      return;
+    case kTools:
+      if (!tools_slot::switchToTools()) activityManager.goToSettings();
+      return;
     case kWarmToggle:
       setWarmth(Frontlight.warmth() >= 50 ? 0 : 100);
 
@@ -240,8 +251,10 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   lightBar = {};
   warmBar = {};
   panelBottom = statusH + 20 + kButtonH;
-  if (info.displayOnly) panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
-  else if (info.inBook) panelBottom += progressH + kButtonH + kGap;
+  if (info.displayOnly)
+    panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
+  else if (info.inBook)
+    panelBottom += progressH + kButtonH + kGap;
   if (info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
   panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);

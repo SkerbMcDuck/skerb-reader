@@ -1068,7 +1068,6 @@ bool handleX4ProHomeKeyShortcuts() {
   x4ProHomeKeyTapPending = false;
   mappedInputManager.clearDeferredHomeGesture();
   return activityManager.toggleSkerbHomeMenu() || completedPendingTap;
-
 }
 }  // namespace
 constexpr char SLEEP_FRAME_FILE[] = "/.crosspoint/sleep_frame.bin";
@@ -1357,7 +1356,6 @@ void enterDeepSleep(bool fromTimeout) {
 #endif
   powerManager.startDeepSleep(gpio);
 }
-
 
 void setupDisplayAndFonts(const bool seamless, const bool loadReaderResources, const bool useReaderRenderStack) {
 #ifdef SIMULATOR

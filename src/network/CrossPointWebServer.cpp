@@ -1,5 +1,4 @@
 #include "CrossPointWebServer.h"
-#include "SkerbImage.h"
 
 #include <BookKey.h>
 #include <FilePublication.h>
@@ -8,6 +7,7 @@
 #include <unistd.h>
 
 #include "CrossPointHttpServer.h"
+#include "SkerbImage.h"
 #include "util/UrlUtils.h"
 #ifndef SIMULATOR
 #include <lwip/sockets.h>
@@ -1335,7 +1335,8 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
 #else
         const auto result = skerb_image::validate(HTTP_STAGE, role == "tools");
         if (result != firmware_flash::Result::OK) {
-          state.error = String("Rejected firmware. Check model, role and download: ") + firmware_flash::resultName(result);
+          state.error =
+              String("Rejected firmware. Check model, role and download: ") + firmware_flash::resultName(result);
           Storage.remove(HTTP_STAGE);
           return;
         }

@@ -644,9 +644,11 @@ void ActivityManager::loop() {
       const bool lightPanelGesture = currentActivity->usesFullScreenReaderVerticalSwipes()
                                          ? mappedInput.wasReaderLightPanelGesture()
                                          : mappedInput.wasLightPanelGesture();
-      if ((mappedInput.hasHomeKey() ||
-           supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(), currentActivity->isReaderActivity())) &&
-          currentActivity->name != "FrontlightPanel" && (currentActivity->allowFrontlightPanelGesture() || (mappedInput.hasHomeKey() && currentActivity->name != "ReaderCockpit")) &&
+      if ((mappedInput.hasHomeKey() || supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
+                                                               currentActivity->isReaderActivity())) &&
+          currentActivity->name != "FrontlightPanel" &&
+          (currentActivity->allowFrontlightPanelGesture() ||
+           (mappedInput.hasHomeKey() && currentActivity->name != "ReaderCockpit")) &&
           lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput, true)) {
         return;
       }
