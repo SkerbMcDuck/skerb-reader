@@ -1,0 +1,9 @@
+# Light panel "off" states, Tabler outline. Regenerate with:
+# python3 scripts/generate_icons.py --library tabler \
+#   --manifest src/components/icons/skerbLightIcons.manifest \
+#   --sizes 36 --out src/components/icons/skerbLightIcons.h
+# Off/cool/light-mode states are outlines; their "on" twins are filled
+# (skerbLightFilledIcons.manifest).
+light-bulb-off = bulb-off
+light-cool = snowflake
+light-sun = sun

@@ -2,7 +2,9 @@
 
 ### Changed
 
-- The light panel (swipe down) shows symbols instead of words: a bulb turns the light on and off, a flame switches warm and cool light, and a sun or moon switches dark mode. A filled button means on.
+- Settings > System > Release Notes is now Changelog: a short per-build log with a "Test these first" list on top. It pops up once after an update that changes it.
+
+- The light panel (swipe down) shows symbols instead of words: a bulb turns the light on and off, a flame switches warm and cool light, and a sun or moon switches dark mode. The icons now stand upright with no button outline, and each one changes look with its state: filled bulb or struck-out bulb, flame or snowflake, moon or sun.
 - Rotate is gone. A sideways screen saved by an older build is reset to portrait once, and the two-finger rotate gesture is off. Each book's own settings are kept.
 - No hidden key-at-wake shortcut to Tools any more: holding side Down while waking opens the SD firmware picker. Switch apps from the menu.
 - The Wi-Fi transfer page puts Send books first (three short steps, into the Books folder), shows only the version and free SD space, and folds the firmware update into its own section.

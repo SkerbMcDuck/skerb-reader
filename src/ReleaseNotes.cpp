@@ -4,10 +4,11 @@
 
 #include <cstring>
 
+// Skerb build log: newest build first, "Test these first" always on top. Replace the test list each build.
 const ReleaseNoteItem RELEASE_NOTES[] = {
-    {StrId::STR_SKERB_RELEASE_CONTROLS, StrId::STR_SKERB_RELEASE_CONTROLS_BODY, nullptr, 0, nullptr},
-    {StrId::STR_SKERB_RELEASE_COVERS, StrId::STR_SKERB_RELEASE_COVERS_BODY, nullptr, 0, nullptr},
-    {StrId::STR_SKERB_RELEASE_DICTIONARY, StrId::STR_SKERB_RELEASE_DICTIONARY_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_TEST_TITLE, StrId::STR_SKERB_NOTES_TEST_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC17B_TITLE, StrId::STR_SKERB_NOTES_DEC17B_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC17A_TITLE, StrId::STR_SKERB_NOTES_DEC17A_BODY, nullptr, 0, nullptr},
 };
 const size_t RELEASE_NOTES_COUNT = sizeof(RELEASE_NOTES) / sizeof(RELEASE_NOTES[0]);
 

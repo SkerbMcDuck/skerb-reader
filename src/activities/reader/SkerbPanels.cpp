@@ -21,7 +21,8 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
-#include "components/icons/displayPanelIcons.h"
+#include "components/icons/skerbLightFilledIcons.h"
+#include "components/icons/skerbLightIcons.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
@@ -30,6 +31,19 @@ using SkerbPanels::Button;
 
 constexpr int kSide = 16;
 constexpr int kButtonH = 52;
+
+// freeink::Icon rows are stored top-to-bottom (MSB first, 0 = ink). GfxRenderer::drawIcon expects the
+// older column-packed legacy format, which drew these sideways, so blit through drawPixel instead
+// (drawPixel applies the current orientation).
+void drawUprightIcon(const GfxRenderer& renderer, const freeink::Icon& icon, const int x, const int y) {
+  const int stride = (icon.w + 7) / 8;
+  for (int row = 0; row < icon.h; ++row) {
+    const uint8_t* line = icon.bits + row * stride;
+    for (int col = 0; col < icon.w; ++col) {
+      if ((line[col / 8] & (0x80 >> (col % 8))) == 0) renderer.drawPixel(x + col, y + row, true);
+    }
+  }
+}
 constexpr int kGap = 10;
 constexpr int kBorder = 3;
 constexpr int kLightStep = 1;
@@ -335,27 +349,23 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += kButtonH + kGap;
   };
   if (info.displayOnly) {
-    // Three symbol toggles, no words: bulb = light on/off, flame = warm/cool, sun/moon = dark mode.
-    // A filled button means "on" (light on, warm light, dark mode).
+    // Three symbol toggles, no words and no button outline. Each icon shows its own state, like the
+    // sun/moon pair: filled bulb = light on, struck-out bulb = off; flame = warm, snowflake = cool;
+    // filled moon = dark mode, sun = light mode. The whole cell stays tappable.
     const int count = warmthSupported ? 3 : 2;
     const int iconW = (innerW - (count - 1) * kGap) / count;
     int x = kSide;
-    const auto drawIconButton = [&](const freeink::Icon& icon, const bool on, const Id id) {
+    const auto drawIconButton = [&](const freeink::Icon& icon, const Id id) {
       const Rect r{x, y, iconW, kButtonH};
-      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, on);
-      const int ix = r.x + (r.width - icon.w) / 2;
-      const int iy = r.y + (r.height - icon.h) / 2;
-      if (on) {
-        renderer.drawIconInverted(icon.bits, ix, iy, icon.w, icon.h);
-      } else {
-        renderer.drawIcon(icon.bits, ix, iy, icon.w, icon.h);
-      }
+      drawUprightIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2);
       buttons.push_back({r, id});
       x += iconW + kGap;
     };
-    drawIconButton(Frontlight.isOn() ? icon_lightbulb_36 : icon_lightbulb_off_36, Frontlight.isOn(), kFrontlight);
-    if (warmthSupported) drawIconButton(icon_flame_36, Frontlight.warmth() >= 50, kWarmToggle);
-    drawIconButton(SETTINGS.screenInverted ? icon_moon_36 : icon_sun_36, SETTINGS.screenInverted, kDarkMode);
+    drawIconButton(Frontlight.isOn() ? icon_light_bulb_on_36 : icon_light_bulb_off_36, kFrontlight);
+    if (warmthSupported) {
+      drawIconButton(Frontlight.warmth() >= 50 ? icon_light_warm_36 : icon_light_cool_36, kWarmToggle);
+    }
+    drawIconButton(SETTINGS.screenInverted ? icon_light_moon_36 : icon_light_sun_36, kDarkMode);
     y += kButtonH + kGap;
   } else if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);

@@ -1,9 +1,0 @@
-# Display panel toggles (light, warmth, dark mode). Regenerate with:
-# python3 scripts/generate_icons.py --library lucide \
-#   --manifest src/components/icons/displayPanelIcons.manifest \
-#   --sizes 36 --out src/components/icons/displayPanelIcons.h
-lightbulb = lightbulb
-lightbulb-off = lightbulb-off
-flame = flame
-sun = sun
-moon = moon
