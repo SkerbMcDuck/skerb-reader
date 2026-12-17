@@ -27,7 +27,9 @@ class HomeActivity final : public Activity {
   // through the SD snapshot cache and are paged in on demand.
   static constexpr int kCarouselFrameCount = 1;
   // Must be >= LyraCarouselMetrics::values.homeRecentBooksCount (asserted in .cpp)
-  static constexpr int kMaxCachedBooks = 3;
+  static constexpr int kMaxCachedBooks = 4;
+  // Skerb Home shows the recents as pages of covers, 3 across and 3 down.
+  static constexpr int kSkerbShelfPageSize = 1;  // one book per page, big
 
  private:
 #ifdef SIMULATOR
@@ -55,6 +57,7 @@ class HomeActivity final : public Activity {
   bool hasClippings = false;
   bool hasPlugins = false;
   bool minimalMenuOpen = false;
+  unsigned long homeFlashUntil = 0;  // Skerb: clear the "Home" key flash after this time
   bool minimalSuppressInitialFrontRelease = false;
   bool homeBookSwapLongPressHandled = false;
   bool quickActionsLongPowerHandled = false;
@@ -88,6 +91,27 @@ class HomeActivity final : public Activity {
   // Per-book stats and progress cached at onEnter() to avoid SD reads during navigation.
   std::array<BookReadingStats, kMaxCachedBooks> cachedBookStats{};
   std::array<float, kMaxCachedBooks> cachedBookProgress{};
+  // Skerb shelf paging: the page shown and a copy of its books for the theme to draw.
+  int skerbShelfPage = 0;
+  std::vector<RecentBook> skerbShelfBooks;
+  int skerbShelfPageCount() const;
+  void turnSkerbShelfPage(bool forward);
+  void promptResetProgress(const RecentBook& book);
+  // Skerb cover wall: hold a cover to reset its progress, tap it to open its cover page. True when handled.
+  bool handleSkerbCoverTouch();
+  // Skerb cover wall: page buttons flip whole pages. True when a button was handled.
+  bool handleSkerbPageButtons();
+  // Follows the finger on the cover wall so a short or slow swipe is not mistaken for a tap on a cover.
+  void trackSkerbTouch();
+  static constexpr int kSkerbTapTravelPx = 30;
+  static constexpr int kSkerbMenuStripPx = 72;  // bottom icon row (Library, Settings, Stats)
+  bool skerbTouchHeld = false;
+  bool skerbTouchTracked = false;
+  int skerbTouchStartX = 0;
+  int skerbTouchStartY = 0;
+  int skerbTouchLastX = 0;
+  int skerbTouchLastY = 0;
+  void showShelfMenu(const RecentBook& book);
   bool bookStatsCached = false;
 
   uint8_t* carouselFrames[kCarouselFrameCount] = {};
@@ -156,6 +180,7 @@ class HomeActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool isHomeActivity() const override { return true; }
+  bool handleHomeGesture() override;
   bool allowPowerAsConfirmInReaderMode() const override { return quickActionsPopup.isActive(); }
   bool blocksGlobalInput() const override { return quickActionsPopup.isActive(); }
   bool handleShortcutAction(CrossPointSettings::SHORT_PWRBTN action) override;

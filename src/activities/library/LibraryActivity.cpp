@@ -4,6 +4,9 @@
 #include <Bitmap.h>
 #include <DateFormatting.h>
 #include <Epub.h>
+#if defined(BOARD_HAS_PSRAM) || defined(SIMULATOR)
+#include <esp_heap_caps.h>
+#endif
 #include <FsHelpers.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -25,6 +28,8 @@
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
+#include "activities/library/BookCoverActivity.h"
+#include "activities/library/LetterJumpActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -70,6 +75,112 @@ const RecentBook* recentBookForPath(const std::string& path) {
   return it == books.end() ? nullptr : &*it;
 }
 
+// The thumbnail path template for a book's cover: the recents entry when there is one, else the book's own cache.
+// Books that are not in the recents get covers too, so the whole library can be browsed as a cover wall.
+std::string gridCoverTemplate(const std::string& path) {
+  if (const RecentBook* recent = recentBookForPath(path)) {
+    return recent->coverState == RecentBook::CoverState::Missing ? std::string{} : recent->coverBmpPath;
+  }
+  if (FsHelpers::hasEpubExtension(path)) return Epub(path, "/.crosspoint").getThumbBmpPath();
+  if (FsHelpers::hasXtcExtension(path)) return Xtc(path, "/.crosspoint").getThumbBmpPath();
+  return {};
+}
+
+// Recently viewed pages of grid covers, as framebuffer bytes. They survive between Library visits, so coming back
+// from a book or flipping back a page restores 9 covers with one memory copy instead of 9 SD decodes. Each page is
+// about 40 KB in PSRAM, kept for the life of the app. Boards without PSRAM never fill it, so it costs them only
+// these few empty slots.
+struct GridPageCache {
+  uint8_t* buffer = nullptr;
+  size_t capacity = 0;
+  size_t size = 0;
+  uint64_t key = 0;
+  uint32_t lastUsed = 0;
+};
+constexpr size_t kGridPageCacheSlots = 4;
+GridPageCache gridPageCache[kGridPageCacheSlots];
+uint32_t gridPageCacheClock = 0;
+
+bool restoreGridPage(const GfxRenderer& renderer, const uint64_t key, const int x, const int y, const int w,
+                     const int h) {
+  for (auto& slot : gridPageCache) {
+    if (slot.key != key || slot.size == 0) continue;
+    if (!renderer.copyBufferToRegion(x, y, w, h, slot.buffer, slot.size)) return false;
+    slot.lastUsed = ++gridPageCacheClock;
+    return true;
+  }
+  return false;
+}
+
+void storeGridPage(const GfxRenderer& renderer, const uint64_t key, const int x, const int y, const int w,
+                   const int h) {
+#if !defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR)
+  // Without PSRAM, 40 KB pages would come out of the reader's internal RAM.
+  (void)renderer;
+  (void)key;
+  (void)x;
+  (void)y;
+  (void)w;
+  (void)h;
+  return;
+#else
+  const size_t needed = renderer.getRegionByteSize(x, y, w, h);
+  if (needed == 0) return;
+  GridPageCache* target = &gridPageCache[0];
+  for (auto& slot : gridPageCache) {
+    if (slot.key == key) {
+      target = &slot;
+      break;
+    }
+    if (slot.lastUsed < target->lastUsed) target = &slot;
+  }
+  if (target->capacity < needed) {
+    // Ownership stays here for the life of the app; on the device heap_caps_malloc places it in PSRAM, never
+    // internal RAM. The simulator has no PSRAM pool, so it uses the ordinary heap.
+#if defined(SIMULATOR)
+    free(target->buffer);
+    auto* grown = static_cast<uint8_t*>(malloc(needed));
+#else
+    heap_caps_free(target->buffer);
+    auto* grown = static_cast<uint8_t*>(heap_caps_malloc(needed, MALLOC_CAP_SPIRAM));
+#endif
+    *target = GridPageCache{};
+    if (!grown) {
+      LOG_ERR("LIB", "Cannot allocate grid page cache (%u bytes)", static_cast<unsigned>(needed));
+      return;
+    }
+    target->buffer = grown;
+    target->capacity = needed;
+  }
+  target->size = needed;
+  target->key = renderer.copyRegionToBuffer(x, y, w, h, target->buffer, needed) ? key : 0;
+  target->lastUsed = ++gridPageCacheClock;
+#endif
+}
+
+uint64_t fnvMix(uint64_t hash, const void* data, const size_t length) {
+  const auto* bytes = static_cast<const uint8_t*>(data);
+  for (size_t i = 0; i < length; ++i) {
+    hash ^= bytes[i];
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+bool isSkerbTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
+}
+
+// Skerb Reader shares one cover thumbnail per book with Home (generated at Home's cover height) and scales it into
+// the grid cell, so each book's cover is cut out of the EPUB once instead of once per screen.
+int sharedHomeThumbHeight() { return isSkerbTheme() ? UITheme::getInstance().getMetrics().homeCoverHeight : 0; }
+
+std::string gridThumbPath(const std::string& coverTemplate, const int width, const int height) {
+  const int shared = sharedHomeThumbHeight();
+  return shared > 0 ? UITheme::getCoverThumbPath(coverTemplate, shared)
+                    : UITheme::getCoverThumbPath(coverTemplate, width, height);
+}
+
 bool hasValidGridThumb(const std::string& path, const int width, const int height) {
   FsFile file;
   if (path.empty() || !Storage.exists(path.c_str()) || !Storage.openFileForRead("LIB", path, file)) return false;
@@ -87,10 +198,11 @@ int headerControlRightInset() {
 }
 }  // namespace
 
-LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, LibraryScope scope)
     : Activity("Library", renderer, mappedInput),
       uiTarget(makeUiTarget(renderer)),
-      app(uiTarget, uiTarget.deviceContext()) {}
+      app(uiTarget, uiTarget.deviceContext()),
+      scope(std::move(scope)) {}
 
 void LibraryActivity::onEnter() {
   {
@@ -121,6 +233,7 @@ void LibraryActivity::onEnter() {
                ? static_cast<Sort>(SETTINGS.librarySortMethod)
                : Sort::RecentlyRead;
     descending = SETTINGS.librarySortDescending != 0;
+    applyScopeSort();
     if (restoreSyncReturn) {
       if (resume.tab <= static_cast<uint8_t>(Sort::Genre)) sort = static_cast<Sort>(resume.tab);
       descending = resume.pane != 0;
@@ -377,9 +490,23 @@ const char* LibraryActivity::sortLabel() const {
   return tr(STR_LIBRARY_DATE_ADDED);
 }
 
+// Shelves read from the index, so the recent-history view cannot apply them.
+// One author or series reads best in series order; status shelves keep the
+// saved sort unless it is the history-only Recently Opened view.
+void LibraryActivity::applyScopeSort() {
+  if (!scope.active()) return;
+  if (scope.kind == LibraryScope::Kind::Series || scope.kind == LibraryScope::Kind::Author) {
+    sort = Sort::Series;
+    descending = false;
+  } else if (sort == Sort::RecentlyRead) {
+    sort = Sort::DateAdded;
+    descending = true;
+  }
+}
+
 bool LibraryActivity::hasActiveFilter() const {
-  return !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
-         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
+  return scope.active() || !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc ||
+         !SETTINGS.libraryShowTxt || !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
 }
 
 int LibraryActivity::rowCount() const {
@@ -389,7 +516,9 @@ int LibraryActivity::rowCount() const {
 }
 
 bool LibraryActivity::gridEnabled() const {
-  return sort == Sort::RecentlyRead && SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  if (SETTINGS.recentBooksView != CrossPointSettings::RECENT_BOOKS_GRID) return false;
+  // Skerb Reader browses the whole library as covers in every sort; other themes keep covers for Recent only.
+  return sort == Sort::RecentlyRead || isSkerbTheme();
 }
 
 void LibraryActivity::loadGridProgress() {
@@ -482,6 +611,9 @@ void LibraryActivity::applyFilter() {
     return;
   }
   const std::string needle = library::fold(query);
+  const std::string scopeFold = scope.kind == LibraryScope::Kind::Author ? library::fold(scope.value) : std::string();
+  std::string series;
+  series.reserve(UINT8_MAX);
   const uint8_t visibleTypes = visibleLibraryFileTypes();
   std::unique_ptr<uint32_t[]> folderOffsets;
   uint16_t folderStride = 0;
@@ -541,7 +673,24 @@ void LibraryActivity::applyFilter() {
     }
     // Only matching books need their completion state read from the SD card.
     if (!needle.empty() && !library::matchesQuery(folded, needle)) continue;
-    if (SETTINGS.libraryHideFinishedBooks) {
+    if (scope.kind == LibraryScope::Kind::Author) {
+      if (!index.readAuthor(record, author)) {
+        LOG_ERR("LIB", "Cannot read Library author");
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (library::fold(author) != scopeFold) continue;
+    } else if (scope.kind == LibraryScope::Kind::Series) {
+      if (!index.readSeries(record, series)) {
+        LOG_ERR("LIB", "Cannot read Library series");
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (series != scope.value) continue;
+    }
+    if (SETTINGS.libraryHideFinishedBooks || scope.needsReadingState()) {
       const uint8_t type = library::fileTypeFor(name);
       cachePath.clear();
       if (type == library::FileEpub) {
@@ -571,7 +720,16 @@ void LibraryActivity::applyFilter() {
         }
         cachePath = Xtc(path, "/.crosspoint").getCachePath();
       }
-      if (!cachePath.empty() && BookReadingStats::load(cachePath).isCompleted) continue;
+      // Skerb Reader shelves: "started" means the reader saved a position.
+      // TXT/Markdown books have no cache path here and count as unread.
+      const bool finished = !cachePath.empty() && BookReadingStats::peekCompleted(cachePath);
+      if (SETTINGS.libraryHideFinishedBooks && finished) continue;
+      if (scope.needsReadingState()) {
+        const bool started = !cachePath.empty() && Storage.exists((cachePath + "/progress.bin").c_str());
+        if (scope.kind == LibraryScope::Kind::Finished && !finished) continue;
+        if (scope.kind == LibraryScope::Kind::Reading && (finished || !started)) continue;
+        if (scope.kind == LibraryScope::Kind::Unread && (finished || started)) continue;
+      }
     }
     filterBits[row / 8] |= static_cast<uint8_t>(1u << (row % 8));
     filteredCount++;
@@ -635,6 +793,7 @@ void LibraryActivity::openBook(const int row) {
   app.clearTapFlash();
   recentBadgeWork.reset();
   index.close();
+  activityManager.setReturnToLibraryOnBack(true);
   onSelectBook(book.path);
 }
 
@@ -656,9 +815,17 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
       sort = static_cast<Sort>(method);
       if (!buttonOnly) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
     }
-    SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
-    SETTINGS.librarySortDescending = descending;
-    if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    if (scope.active()) {
+      // A shelf's sort is temporary; keep the plain Library's saved choice.
+      if (sort == Sort::RecentlyRead) {
+        sort = Sort::DateAdded;
+        descending = true;
+      }
+    } else {
+      SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
+      SETTINGS.librarySortDescending = descending;
+      if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    }
     refreshIndexIfNeeded(true);
     resetViewport();
     if (buttonOnly && selected == 0) openSortPicker(0);
@@ -680,12 +847,35 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
 }
 
 void LibraryActivity::openMenu() {
-  static constexpr StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN};
-  actionPopup.show(StrId::STR_MENU, choices, 3, 0, [this](const int selected) {
+  const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  const StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
+                           covers ? StrId::STR_LIBRARY_SHOW_LIST : StrId::STR_LIBRARY_SHOW_COVERS,
+                           StrId::STR_LIBRARY_JUMP_TO_LETTER};
+  actionPopup.show(StrId::STR_MENU, choices, letterGrouped() ? 5 : 4, 0, [this](const int selected) {
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
+    if (selected == 3) toggleCoverView();
+    if (selected == 4) openLetterJump();
   });
+  requestUpdate();
+}
+
+void LibraryActivity::toggleCoverView() {
+  SETTINGS.recentBooksView = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID
+                                 ? CrossPointSettings::RECENT_BOOKS_LIST
+                                 : CrossPointSettings::RECENT_BOOKS_GRID;
+  if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library view");
+  // Keep the same book in view across the switch.
+  const int row = std::max(0, selection - CONTROL_COUNT);
+  topIndex = row;
+  listNav.reset(row);
+  gridPageStart = (row / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+  loadedGridPageStart = -1;
+  nextGridCoverRow = -1;
+  gridProgressRow = -1;
+  uiReady = false;
+  loadGridProgress();
   requestUpdate();
 }
 
@@ -699,6 +889,42 @@ void LibraryActivity::openSearch() {
         applyFilter();
         resetViewport();
       });
+}
+
+void LibraryActivity::openLetterJump() {
+  letterChoice = UINT32_MAX;
+  openDialog(makeUniqueNoThrow<LetterJumpActivity>(renderer, mappedInput, &letterChoice),
+             [this](const ActivityResult&) {
+               if (letterChoice != UINT32_MAX) jumpToLetter(letterChoice);
+             });
+}
+
+void LibraryActivity::jumpToLetter(const uint32_t letter) {
+  const int count = rowCount();
+  if (count <= 0 || !letterGrouped()) return;
+  // Rows are ordered by their group initial ('#' as 0, then letters), so the first row at or past the letter is
+  // found by binary search: a handful of record reads even for a large library.
+  int lo = 0;
+  int hi = count;
+  while (lo < hi) {
+    const int mid = lo + (hi - lo) / 2;
+    const uint32_t group = groupForRow(mid);
+    const bool before = descending ? group > letter : group < letter;
+    if (before) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const int row = std::min(lo, count - 1);
+  selection = CONTROL_COUNT + row;
+  topIndex = row;
+  gridPageStart = (row / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+  loadedGridPageStart = -1;
+  nextGridCoverRow = -1;
+  gridProgressRow = -1;
+  loadGridProgress();
+  requestUpdate();
 }
 
 void LibraryActivity::refreshLibrary() {
@@ -722,7 +948,13 @@ void LibraryActivity::openSettings() {
 
 void LibraryActivity::activateControl(const int control) {
   app.clearTapFlash();
-  if (control == 0) refreshLibrary();
+  if (control == 0) {
+    if (letterGrouped()) {
+      openLetterJump();
+    } else {
+      refreshLibrary();
+    }
+  }
   if (control == 1) openSearch();
   if (control == 2) openSettings();
   if (control == 3) openSortPicker();
@@ -754,7 +986,7 @@ void LibraryActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
   self->selection = event.value + CONTROL_COUNT;
   self->showSelection = false;
   if (event.longPress)
-    self->showBookActionMenu(event.value);
+    self->showShelfMenu(event.value);
   else
     self->openBook(event.value);
 }
@@ -903,10 +1135,15 @@ void LibraryActivity::loop() {
     return;
   }
   // Prepare at most one cover between input checks, then repaint the completed page.
-  if (gridEnabled())
-    loadGridPageCovers();
-  else
+  if (gridEnabled()) {
+    if (gridFrameOwed) return;
+    if (gridPageStart != loadedGridPageStart)
+      loadGridPageCovers();
+    else if (isSkerbTheme())
+      prefetchNextGridPage();
+  } else {
     resolveRecentBadgeWhileIdle();
+  }
 }
 
 void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
@@ -948,6 +1185,29 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       pendingInput.clear();
       return;
     }
+    if (input.type == Type::TouchRelease && input.x >= 0 && input.y >= 0 && gridEnabled() && isSkerbTheme() &&
+        rowCount() > 0) {
+      // A tap that missed every cover and control (the gaps, margins or empty slots) flips a page of covers: the
+      // left half goes back, the right half forward. A tap on a cover always opens that cover.
+      const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
+      if (input.y >= header.y + header.height) {
+        const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+        const bool forward = input.x >= renderer.getScreenWidth() / 2;
+        const int target = std::clamp(gridPageStart + (forward ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
+        pendingInput.clear();
+        app.clearTapFlash();
+        if (target != gridPageStart) {
+          gridPageStart = target;
+          selection = CONTROL_COUNT + target;
+          loadedGridPageStart = -1;
+          nextGridCoverRow = -1;
+          gridProgressRow = -1;
+          loadGridProgress();
+          requestUpdate();
+        }
+        return;
+      }
+    }
   }
   if (input.type == Type::ConfirmRelease) {
     pendingInput.clear();
@@ -964,7 +1224,9 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       applyFilter();
       resetViewport();
       requestUpdate();
-    } else
+    } else if (scope.active())
+      finish();
+    else
       onGoHome();
     return;
   }
@@ -1044,7 +1306,25 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
     }
     requestUpdate();
   };
-  if (mappedInput.hasTouchHardware()) {
+  if (mappedInput.hasTouchHardware() && gridEnabled() && isSkerbTheme()) {
+    // Covers are picked by tapping, so the buttons flip whole pages of covers instead of moving one book.
+    const bool forward = input.type == Type::Next || input.type == Type::NextPage;
+    const bool back = input.type == Type::Previous || input.type == Type::PreviousPage;
+    if ((forward || back) && rowCount() > 0) {
+      const int lastPage = ((rowCount() - 1) / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+      const int target = std::clamp(gridPageStart + (forward ? GRID_PAGE_SIZE : -GRID_PAGE_SIZE), 0, lastPage);
+      if (target != gridPageStart) {
+        swipeDelete.close();
+        gridPageStart = target;
+        selection = CONTROL_COUNT + target;
+        loadedGridPageStart = -1;
+        nextGridCoverRow = -1;
+        gridProgressRow = -1;
+        loadGridProgress();
+        requestUpdate();
+      }
+    }
+  } else if (mappedInput.hasTouchHardware()) {
     if (input.type == Type::Next) move(ButtonNavigator::nextIndex(selection, count));
     if (input.type == Type::Previous) move(ButtonNavigator::previousIndex(selection, count));
     const int page = gridEnabled() ? GRID_PAGE_SIZE : listNav.pageRowsFor(rowCount());
@@ -1316,12 +1596,22 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.inputMask = fui::InputTouch;
     action.styles = fui::plainStyles();
     action.styles.selected = screen.theme().button.selected;
-    action.icon = fui::bitmapFromIcon(icon_refresh_cw_32);
+    // The letter sorts swap Refresh (still in the menu) for the A to Z jump.
+    if (letterGrouped()) {
+      action.label = "A-Z";
+      action.text = screen.theme().smallText;
+      action.text.bold = true;
+    } else {
+      action.icon = fui::bitmapFromIcon(icon_refresh_cw_32);
+    }
     action.value = 0;
     action.state = showSelection && selection == 0 ? fui::StateSelected : fui::StateNormal;
-    screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP),
-                            static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
+    // "A-Z" needs more room than an icon; the extra width grows leftwards into the empty header.
+    const int16_t jumpExtra = letterGrouped() ? 20 : 0;
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra),
+                                    static_cast<int16_t>(header.y + header.height - controlSize),
+                                    static_cast<int16_t>(controlSize + jumpExtra), controlSize});
+    action.label = nullptr;
     action.icon = fui::bitmapFromIcon(icon_search_32);
     action.value = 1;
     action.state = showSelection && selection == 1 ? fui::StateSelected : fui::StateNormal;
@@ -1439,7 +1729,8 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     nextGridCoverRow = -1;
   }
 
-  const int selectedRow = selection - CONTROL_COUNT;
+  // Skerb covers are opened by tapping, so a touch device shows no selected cover and no title line above them.
+  const int selectedRow = isSkerbTheme() && mappedInput.hasTouchHardware() ? -1 : selection - CONTROL_COUNT;
   if (selectedRow >= gridPageStart && selectedRow < gridPageStart + GRID_PAGE_SIZE && selectedRow < count &&
       readBook(selectedRow, rowScratch)) {
     const bool hasProgress = gridProgressRow == selectedRow && RecentBookProgress::hasPercent(gridProgress);
@@ -1469,6 +1760,23 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
   }
 
   const int visible = std::min(GRID_PAGE_SIZE, count - gridPageStart);
+  // The page's covers are identified by their book paths, the cover size and the screen mode.
+  uint64_t pageKey = 14695981039346656037ULL;
+  for (int slot = 0; slot < visible; ++slot) {
+    if (readBook(gridPageStart + slot, rowScratch))
+      pageKey = fnvMix(pageKey, rowScratch.path.data(), rowScratch.path.size());
+    pageKey = fnvMix(pageKey, &slot, sizeof(slot));
+  }
+  const int16_t pageDims[] = {coverWidth, coverHeight, cellWidth, cellHeight, area.x, area.y};
+  pageKey = fnvMix(pageKey, pageDims, sizeof(pageDims));
+  const uint8_t pageMode[] = {static_cast<uint8_t>(renderer.getOrientation()), SETTINGS.screenInverted};
+  pageKey = fnvMix(pageKey, pageMode, sizeof(pageMode));
+  const int gridRows = (visible + GRID_COLUMNS - 1) / GRID_COLUMNS;
+  const int regionHeight = std::max(0, gridRows * cellHeight + (gridRows - 1) * GRID_GAP);
+  const bool restored = visible > 0 && restoreGridPage(renderer, pageKey, area.x, area.y, area.width, regionHeight);
+  if (restored) LOG_DBG("LIB", "Grid page %d restored from cache", gridPageStart / GRID_PAGE_SIZE);
+
+  bool coversPending = false;  // A cover that is still to be made keeps this page out of the cache.
   for (int slot = 0; slot < visible; ++slot) {
     const int row = gridPageStart + slot;
     const int col = slot % GRID_COLUMNS;
@@ -1477,18 +1785,26 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
                          static_cast<int16_t>(area.y + line * (cellHeight + GRID_GAP)), cellWidth, cellHeight};
     const int16_t x = static_cast<int16_t>(cell.x + (cell.width - coverWidth) / 2);
     const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight) / 2);
-    bool drawn = false;
-    const bool available = readBook(row, rowScratch);
-    if (available) {
-      const RecentBook* recent = recentBookForPath(rowScratch.path);
-      if (recent && !recent->coverBmpPath.empty()) {
-        const std::string path = UITheme::getCoverThumbPath(recent->coverBmpPath, coverWidth, coverHeight);
-        if (!path.empty() && Storage.exists(path.c_str())) {
+    bool drawn = restored;
+    if (!restored && readBook(row, rowScratch)) {
+      const std::string coverTemplate = gridCoverTemplate(rowScratch.path);
+      if (!coverTemplate.empty()) {
+        const std::string path = gridThumbPath(coverTemplate, coverWidth, coverHeight);
+        if (path.empty() || !Storage.exists(path.c_str())) {
+          coversPending = coversPending || FsHelpers::hasEpubExtension(rowScratch.path) ||
+                          FsHelpers::hasXtcExtension(rowScratch.path);
+        } else {
           FsFile file;
           if (Storage.openFileForRead("LIB", path, file)) {
             Bitmap bitmap(file);
-            if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0)
-              drawn = renderer.drawBitmap(bitmap, x, y, coverWidth, coverHeight);
+            if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+              const float scale = std::min({1.0f, static_cast<float>(coverWidth) / bitmap.getWidth(),
+                                            static_cast<float>(coverHeight) / bitmap.getHeight()});
+              const int imageWidth = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
+              const int imageHeight = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
+              drawn = renderer.drawBitmap(bitmap, x + (coverWidth - imageWidth) / 2,
+                                          y + (coverHeight - imageHeight) / 2, imageWidth, imageHeight);
+            }
             file.close();
           }
         }
@@ -1499,8 +1815,24 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
       if (coverWidth >= 36 && coverHeight >= 36)
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
     }
-    renderer.maskRoundedRectOutsideCorners(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-    renderer.drawRoundedRect(x, y, coverWidth, coverHeight, 2, GRID_COVER_CORNER_RADIUS, true);
+    if (!restored) {
+      renderer.maskRoundedRectOutsideCorners(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
+      renderer.drawRoundedRect(x, y, coverWidth, coverHeight, 2, GRID_COVER_CORNER_RADIUS, true);
+    }
+  }
+  // Keep the finished page (every cover that will ever load is in) before selection frames are drawn over it.
+  if (!restored && visible > 0 && !coversPending)
+    storeGridPage(renderer, pageKey, area.x, area.y, area.width, regionHeight);
+
+  for (int slot = 0; slot < visible; ++slot) {
+    const int row = gridPageStart + slot;
+    const int col = slot % GRID_COLUMNS;
+    const int line = slot / GRID_COLUMNS;
+    const fui::Rect cell{static_cast<int16_t>(area.x + col * (cellWidth + GRID_GAP)),
+                         static_cast<int16_t>(area.y + line * (cellHeight + GRID_GAP)), cellWidth, cellHeight};
+    const int16_t x = static_cast<int16_t>(cell.x + (cell.width - coverWidth) / 2);
+    const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight) / 2);
+    const bool available = row < count;
     if (row == selectedRow) {
       renderer.drawRoundedRect(x - GRID_SELECTION_PADDING, y - GRID_SELECTION_PADDING,
                                coverWidth + 2 * GRID_SELECTION_PADDING, coverHeight + 2 * GRID_SELECTION_PADDING, 3,
@@ -1535,11 +1867,35 @@ void LibraryActivity::loadGridPageCovers() {
     nextGridCoverRow = gridPageStart;
     gridCoverAdded = false;
   }
-  if (nextGridCoverRow < pageEnd && loadGridCover(nextGridCoverRow++)) gridCoverAdded = true;
+  if (nextGridCoverRow < pageEnd && loadGridCover(nextGridCoverRow++)) {
+    gridCoverAdded = true;
+    // Skerb Reader shows each cover as soon as it is ready instead of waiting for the whole page. Hold the next
+    // cover until that frame is drawn: this loop holds the render lock while it decodes, so back-to-back covers
+    // kept the screen from updating until the whole page was done.
+    if (isSkerbTheme()) {
+      gridFrameOwed = true;
+      requestUpdate();
+    }
+  }
   if (nextGridCoverRow >= pageEnd) {
     loadedGridPageStart = gridPageStart;
     nextGridCoverRow = -1;
-    if (gridCoverAdded) requestUpdate();
+    if (gridCoverAdded && !isSkerbTheme()) requestUpdate();
+  }
+}
+
+void LibraryActivity::prefetchNextGridPage() {
+  // While the current page sits on screen, quietly make the next page's covers so a swipe finds them ready.
+  const int nextStart = gridPageStart + GRID_PAGE_SIZE;
+  if (nextStart >= rowCount()) return;
+  if (prefetchPageStart != nextStart) {
+    prefetchPageStart = nextStart;
+    prefetchRow = nextStart;
+  }
+  const int nextEnd = std::min(nextStart + GRID_PAGE_SIZE, rowCount());
+  // Existing thumbnails are a cheap exists() check, so skip past them in one pass and decode at most one cover.
+  while (prefetchRow < nextEnd) {
+    if (loadGridCover(prefetchRow++)) return;
   }
 }
 
@@ -1547,23 +1903,37 @@ bool LibraryActivity::loadGridCover(const int row) {
   RecentBook book;
   if (!readBook(row, book)) return false;
   const RecentBook* recent = recentBookForPath(book.path);
-  if (!recent || recent->coverState == RecentBook::CoverState::Missing) return false;
+  if (recent && recent->coverState == RecentBook::CoverState::Missing) return false;
   if (!FsHelpers::hasEpubExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) return false;
-  const std::string thumbPath = UITheme::getCoverThumbPath(recent->coverBmpPath, gridCoverWidth, gridCoverHeight);
-  if (hasValidGridThumb(thumbPath, gridCoverWidth, gridCoverHeight)) return false;
+  const int sharedHeight = sharedHomeThumbHeight();
+  const std::string thumbPath = gridThumbPath(gridCoverTemplate(book.path), gridCoverWidth, gridCoverHeight);
+  if (sharedHeight > 0 ? Storage.exists(thumbPath.c_str())
+                       : hasValidGridThumb(thumbPath, gridCoverWidth, gridCoverHeight))
+    return false;
   if (FsHelpers::hasEpubExtension(book.path)) {
     Epub epub(book.path, "/.crosspoint");
+    if (!recent && !Epub::hasCache(book.path, "/.crosspoint")) {
+      // A book that was never opened has no book cache. Building one parses the whole spine and table of
+      // contents, which took seconds per cover. Reading only the package file is enough to find the cover.
+      return sharedHeight > 0 ? epub.generateThumbBmpFromSource(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
+                              : epub.generateThumbBmpFromSource(gridCoverWidth, gridCoverHeight, &renderer,
+                                                                SETTINGS.getReaderFontId());
+    }
     if (!epub.load(true, true, Epub::XLocationLoadMode::Skip)) {
       LOG_ERR("LIB", "Cannot load EPUB cover for %s", book.path.c_str());
       return false;
     }
-    if (epub.generateThumbBmp(gridCoverWidth, gridCoverHeight, &renderer, SETTINGS.getReaderFontId())) {
-      if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, epub.getThumbBmpPath(),
-                                   recent->coverState))
+    const bool generated =
+        sharedHeight > 0
+            ? epub.generateThumbBmp(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
+            : epub.generateThumbBmp(gridCoverWidth, gridCoverHeight, &renderer, SETTINGS.getReaderFontId());
+    if (generated) {
+      if (recent && !RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, epub.getThumbBmpPath(),
+                                             recent->coverState))
         LOG_ERR("LIB", "Cannot update EPUB cover path for %s", book.path.c_str());
       return true;
     }
-    if (!epub.hasCoverImage()) {
+    if (recent && !epub.hasCoverImage()) {
       if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, "", RecentBook::CoverState::Missing))
         LOG_ERR("LIB", "Cannot mark missing EPUB cover for %s", book.path.c_str());
     }
@@ -1574,27 +1944,31 @@ bool LibraryActivity::loadGridCover(const int row) {
     LOG_ERR("LIB", "Cannot load XTC cover for %s", book.path.c_str());
     return false;
   }
-  if (!xtc.generateThumbBmp(gridCoverWidth, gridCoverHeight)) return false;
-  if (!RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, xtc.getThumbBmpPath(), recent->coverState))
+  if (!(sharedHeight > 0 ? xtc.generateThumbBmp(sharedHeight) : xtc.generateThumbBmp(gridCoverWidth, gridCoverHeight)))
+    return false;
+  if (recent &&
+      !RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, xtc.getThumbBmpPath(), recent->coverState))
     LOG_ERR("LIB", "Cannot update XTC cover path for %s", book.path.c_str());
   return true;
 }
 
 void LibraryActivity::render(RenderLock&&) {
+  gridFrameOwed = false;
   uiReady = false;
   recentBadgeWork.reset();
   if (initialScanPending) {
     drawScanScreen(tr(STR_LIBRARY_SCANNING));
     return;
   }
+  const char* headerTitle = scope.active() && !scope.title.empty() ? scope.title.c_str() : tr(STR_LIBRARY);
   for (int pass = 0; pass < 8; ++pass) {
     renderer.clearScreen();
     const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
     if (mappedInput.hasTouchHardware())
-      TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_LIBRARY), false,
+      TouchHeaderBackButton::draw(renderer, uiTarget, header, headerTitle, false,
                                   3 * HEADER_CONTROL_SIZE + 2 * HEADER_CONTROL_GAP + headerControlRightInset() + 10);
     else
-      GUI.drawHeader(renderer, header, tr(STR_LIBRARY));
+      GUI.drawHeader(renderer, header, headerTitle);
     // Only the finally drawn viewport can schedule checks.
     recentBadgeWork.reset();
     renderUiApp(app, uiTarget);
@@ -1607,8 +1981,8 @@ void LibraryActivity::render(RenderLock&&) {
                              : selection < CONTROL_COUNT                        ? tr(STR_SELECT)
                                                                                 : tr(STR_OPEN);
   const auto labels =
-      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() ? tr(STR_HOME) : tr(STR_BACK)), confirmLabel,
-                            mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
+      mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() && !scope.active() ? tr(STR_HOME) : tr(STR_BACK)),
+                            confirmLabel, mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_DOWN) : tr(STR_MENU));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   char footer[32];
@@ -1673,6 +2047,52 @@ void LibraryActivity::promptRemoveBook(const std::string& path, const std::strin
              std::move(handler));
 }
 
+void LibraryActivity::showShelfMenu(const size_t bookIndex) {
+  RecentBook book;
+  if (!readBook(static_cast<int>(bookIndex), book)) return;
+  openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title,
+                                                          BookActions::buildShelfMenuItems(book.path)),
+             [this, book, bookIndex](const ActivityResult& result) {
+               confirmLongPressCaptured = false;
+               const auto* action = std::get_if<FileBrowserActionResult>(&result.data);
+               if (result.isCancelled || !action) return;
+               const auto chosen = static_cast<FileBrowserAction>(action->action);
+               if (chosen == FileBrowserAction::ResetProgress) {
+                 promptResetProgress(bookIndex, false);
+                 return;
+               }
+               if (const char* message = BookActions::applyShelfAction(chosen, book)) {
+                 BookActions::drawToast(renderer, message);
+                 delay(800);
+               }
+             });
+}
+
+void LibraryActivity::promptResetProgress(const size_t bookIndex, const bool markUnread) {
+  RecentBook book;
+  if (!readBook(static_cast<int>(bookIndex), book)) return;
+  openDialog(makeUniqueNoThrow<ConfirmationActivity>(
+                 renderer, mappedInput,
+                 BookActions::confirmationHeading(markUnread ? StrId::STR_MARK_UNREAD : StrId::STR_RESET_PROGRESS),
+                 book.title),
+             [this, book, markUnread](const ActivityResult& confirmation) {
+               confirmLongPressCaptured = false;
+               if (!confirmation.isCancelled) {
+                 if (!BookActions::resetBookProgress(book.path, markUnread)) {
+                   LOG_ERR("LIB", "Failed to reset progress for: %s", book.path.c_str());
+                 } else {
+                   if (markUnread) {
+                     RECENT_BOOKS.removeByPath(book.path);
+                     RECENT_BOOKS.saveToFile();
+                   }
+                   BookActions::drawToast(renderer, markUnread ? tr(STR_MARKED_UNREAD) : tr(STR_PROGRESS_RESET));
+                   delay(1000);
+                 }
+               }
+               reloadAfterBookAction();
+             });
+}
+
 void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool ignoreInitialConfirmRelease) {
   RecentBook book;
   if (!readBook(static_cast<int>(bookIndex), book)) return;
@@ -1680,153 +2100,220 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
   const bool isRecent = std::any_of(recents.begin(), recents.end(),
                                     [&book](const RecentBook& recent) { return recent.path == book.path; });
   std::vector<FileBrowserActionActivity::MenuItem> items =
-      BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent);
+      BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent,
+                                        /*includeProgressReset=*/true);
+  if (FsHelpers::hasEpubExtension(book.path)) {
+    items.insert(items.begin(), {FileBrowserAction::ViewCover, StrId::STR_SKERB_VIEW_COVER});
+  }
   if (BookActions::canSendNearby(book.path)) {
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
   }
 
-  openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
-                                                          ignoreInitialConfirmRelease),
-             [this, book](const ActivityResult& result) {
-               confirmLongPressCaptured = false;
+  openDialog(
+      makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
+                                                   ignoreInitialConfirmRelease),
+      [this, book, bookIndex](const ActivityResult& result) {
+        confirmLongPressCaptured = false;
+        if (result.isCancelled) {
+          return;
+        }
+
+        const auto* actionResult = std::get_if<FileBrowserActionResult>(&result.data);
+        if (!actionResult) {
+          LOG_ERR("LIB", "Book action result missing");
+          return;
+        }
+
+        switch (static_cast<FileBrowserAction>(actionResult->action)) {
+          case FileBrowserAction::ViewCover:
+            openDialog(makeUniqueNoThrow<BookCoverActivity>(renderer, mappedInput, book), [](const ActivityResult&) {});
+            return;
+          case FileBrowserAction::ToggleBookStatsTracking: {
+            bool enabled = false;
+            if (!BookActions::toggleBookStatsTracking(book.path, enabled)) {
+              const std::string error = std::string(tr(STR_TRACK_READING_STATS)) + " " + tr(STR_FAILED_LOWER);
+              BookActions::drawToast(renderer, error.c_str());
+            } else {
+              BookActions::drawToast(renderer, tr(STR_TRACK_READING_STATS),
+                                     enabled ? tr(STR_ENABLED) : tr(STR_DISABLED));
+            }
+            delay(1000);
+            reloadAfterBookAction();
+            return;
+          }
+          case FileBrowserAction::SyncProgress: {
+            PendingOverlayResume resume;
+            resume.origin = PendingOverlayOrigin::Library;
+            resume.tab = static_cast<uint8_t>(sort);
+            resume.pane = descending;
+            resume.selectedIndex = selection;
+            resume.scrollPosition = topIndex;
+            resume.libraryQuery = query;
+            BookActions::syncProgress(renderer, mappedInput, book.path, std::move(resume));
+            requestUpdate();
+            return;
+          }
+          case FileBrowserAction::ReadingStats:
+            openDialog(BookActions::createReadingStatsActivity(renderer, mappedInput, book.path, book.title),
+                       [this](const ActivityResult&) { requestUpdate(); });
+            return;
+          case FileBrowserAction::Delete:
+            promptDeleteBook(book);
+            return;
+          case FileBrowserAction::DeleteCache:
+            openDialog(
+                makeUniqueNoThrow<ConfirmationActivity>(
+                    renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_CACHE), book.title),
+                [this, book](const ActivityResult& confirmation) {
+                  if (!confirmation.isCancelled) {
+                    if (!BookActions::clearBookCache(book.path)) {
+                      LOG_ERR("LIB", "Failed to clear book cache for: %s", book.path.c_str());
+                    } else {
+                      pendingCacheDeletedFeedback = true;
+                      cacheDeletedFeedbackShowTime = millis();
+                    }
+                  }
+                  reloadAfterBookAction();
+                });
+            return;
+          case FileBrowserAction::DeleteStats:
+            openDialog(
+                makeUniqueNoThrow<ConfirmationActivity>(
+                    renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_BOOK_STATS), book.title),
+                [this, book](const ActivityResult& confirmation) {
+                  if (!confirmation.isCancelled) {
+                    if (!BookActions::deleteBookStats(book.path)) {
+                      LOG_ERR("LIB", "Failed to delete book stats for: %s", book.path.c_str());
+                    } else {
+                      BookActions::drawToast(renderer, tr(STR_BOOK_STATS_DELETED));
+                      delay(1000);
+                    }
+                  }
+                  reloadAfterBookAction();
+                });
+            return;
+          case FileBrowserAction::ResetReaderSettings:
+            openDialog(makeUniqueNoThrow<ConfirmationActivity>(
+                           renderer, mappedInput,
+                           BookActions::confirmationHeading(StrId::STR_RESET_BOOK_READER_SETTINGS), book.title),
+                       [this, book](const ActivityResult& confirmation) {
+                         if (!confirmation.isCancelled) {
+                           if (!BookActions::resetBookReaderSettings(book.path)) {
+                             LOG_ERR("LIB", "Failed to reset reader settings for: %s", book.path.c_str());
+                           } else {
+                             BookActions::drawToast(renderer, tr(STR_BOOK_READER_SETTINGS_RESET));
+                             delay(1000);
+                           }
+                         }
+                         reloadAfterBookAction();
+                       });
+            return;
+          case FileBrowserAction::EditDetails:
+            editBookDetails(bookIndex);
+            return;
+          case FileBrowserAction::ResetProgress:
+          case FileBrowserAction::MarkUnread:
+            promptResetProgress(bookIndex,
+                                static_cast<FileBrowserAction>(actionResult->action) == FileBrowserAction::MarkUnread);
+            return;
+          case FileBrowserAction::ToggleCompleted: {
+            bool completed = false;
+            if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
+              BookActions::drawToast(renderer, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
+              delay(1000);
+            }
+            reloadAfterBookAction();
+            return;
+          }
+          case FileBrowserAction::EpubRenderMode: {
+            const uint8_t currentIndex =
+                BookActions::epubRenderModeDisplayIndex(EpubReaderActivity::loadBookRenderMode(book.path));
+            openDialog(makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "LibraryEpubRenderModeSelect",
+                                                                  StrId::STR_EPUB_RENDER_MODE,
+                                                                  BookActions::epubRenderModeOptions(), currentIndex),
+                       [this, book](const ActivityResult& selectionResult) {
+                         if (!selectionResult.isCancelled) {
+                           const auto* selection = std::get_if<OptionSelectionResult>(&selectionResult.data);
+                           if (selection != nullptr &&
+                               !EpubReaderActivity::saveBookRenderMode(
+                                   book.path, BookActions::epubRenderModeForDisplayIndex(selection->index))) {
+                             LOG_ERR("LIB", "Failed to save render mode for: %s", book.path.c_str());
+                           }
+                         }
+                         reloadAfterBookAction();
+                       });
+            return;
+          }
+          case FileBrowserAction::RemoveFromRecents:
+            promptRemoveBook(book.path, book.title);
+            return;
+          case FileBrowserAction::SendNearby:
+            activityManager.goToNearbyBookSend(book.path, false);
+            return;
+          case FileBrowserAction::PinFavorite:
+          case FileBrowserAction::UnpinFavorite:
+          case FileBrowserAction::PinBootFavorite:
+          case FileBrowserAction::UnpinBootFavorite:
+          case FileBrowserAction::UploadFolderProgress:
+          case FileBrowserAction::SetSleepFolder:
+          case FileBrowserAction::ClearSleepFolder:
+          case FileBrowserAction::ViewBookmarks:
+          case FileBrowserAction::ViewClippings:
+          case FileBrowserAction::DeleteBookmarks:
+          case FileBrowserAction::DeleteClippings:
+          case FileBrowserAction::Rename:
+            return;
+        }
+      });
+}
+
+// Skerb Reader: four keyboard prompts in a row, pre-filled from the index.
+// Cancelling any prompt abandons the edit without saving.
+void LibraryActivity::editBookDetails(const size_t bookIndex) {
+  library::ClixRecord record{};
+  const uint16_t ordinal = ordinalForRow(static_cast<int>(bookIndex));
+  auto edit = std::make_shared<library::BookDetailOverride>();
+  std::string path;
+  uint32_t position = library::CLIX_UNKNOWN_SERIES_POSITION;
+  if (ordinal == UINT16_MAX || !index.readRecord(ordinal, record) || !index.readPath(record, path) ||
+      !index.readDisplayText(record, edit->title, edit->author) || !index.readSeries(record, edit->series)) {
+    LOG_ERR("LIB", "Cannot read details for row %u", static_cast<unsigned>(bookIndex));
+    return;
+  }
+  if (index.header().formatVersion >= 6) index.readSeriesPosition(record, position);
+  edit->seriesNumber = library::seriesPositionText(position);
+  edit->pathHash = library::clixPathHash(path.data(), path.size());
+  promptDetailField(0, std::move(edit));
+}
+
+void LibraryActivity::promptDetailField(const int field, std::shared_ptr<library::BookDetailOverride> edit) {
+  if (field > 3) {
+    library::BookDetailOverrides overrides;
+    if (!overrides.load()) LOG_ERR("LIB", "Book details file unreadable; starting fresh");
+    overrides.set(*edit);
+    if (overrides.save()) {
+      library::invalidateLibraryIndex();
+      BookActions::drawToast(renderer, tr(STR_DETAILS_SAVED));
+      delay(800);
+    }
+    reloadAfterBookAction();
+    return;
+  }
+  static constexpr StrId titles[] = {StrId::STR_BOOK_TITLE, StrId::STR_BOOK_AUTHOR, StrId::STR_BOOK_SERIES,
+                                     StrId::STR_BOOK_SERIES_NUMBER};
+  std::string* values[] = {&edit->title, &edit->author, &edit->series, &edit->seriesNumber};
+  openDialog(makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, I18N.get(titles[field]), *values[field],
+                                                      library::BookDetailOverrides::MAX_FIELD_BYTES),
+             [this, field, edit](const ActivityResult& result) {
                if (result.isCancelled) {
+                 reloadAfterBookAction();
                  return;
                }
-
-               const auto* actionResult = std::get_if<FileBrowserActionResult>(&result.data);
-               if (!actionResult) {
-                 LOG_ERR("LIB", "Book action result missing");
-                 return;
+               const auto* keyboard = std::get_if<KeyboardResult>(&result.data);
+               if (keyboard) {
+                 std::string* targets[] = {&edit->title, &edit->author, &edit->series, &edit->seriesNumber};
+                 *targets[field] = keyboard->text;
                }
-
-               switch (static_cast<FileBrowserAction>(actionResult->action)) {
-                 case FileBrowserAction::ToggleBookStatsTracking: {
-                   bool enabled = false;
-                   if (!BookActions::toggleBookStatsTracking(book.path, enabled)) {
-                     const std::string error = std::string(tr(STR_TRACK_READING_STATS)) + " " + tr(STR_FAILED_LOWER);
-                     BookActions::drawToast(renderer, error.c_str());
-                   } else {
-                     BookActions::drawToast(renderer, tr(STR_TRACK_READING_STATS),
-                                            enabled ? tr(STR_ENABLED) : tr(STR_DISABLED));
-                   }
-                   delay(1000);
-                   reloadAfterBookAction();
-                   return;
-                 }
-                 case FileBrowserAction::SyncProgress: {
-                   PendingOverlayResume resume;
-                   resume.origin = PendingOverlayOrigin::Library;
-                   resume.tab = static_cast<uint8_t>(sort);
-                   resume.pane = descending;
-                   resume.selectedIndex = selection;
-                   resume.scrollPosition = topIndex;
-                   resume.libraryQuery = query;
-                   BookActions::syncProgress(renderer, mappedInput, book.path, std::move(resume));
-                   requestUpdate();
-                   return;
-                 }
-                 case FileBrowserAction::ReadingStats:
-                   openDialog(BookActions::createReadingStatsActivity(renderer, mappedInput, book.path, book.title),
-                              [this](const ActivityResult&) { requestUpdate(); });
-                   return;
-                 case FileBrowserAction::Delete:
-                   promptDeleteBook(book);
-                   return;
-                 case FileBrowserAction::DeleteCache:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_CACHE),
-                                  book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::clearBookCache(book.path)) {
-                                    LOG_ERR("LIB", "Failed to clear book cache for: %s", book.path.c_str());
-                                  } else {
-                                    pendingCacheDeletedFeedback = true;
-                                    cacheDeletedFeedbackShowTime = millis();
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::DeleteStats:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput, BookActions::confirmationHeading(StrId::STR_DELETE_BOOK_STATS),
-                                  book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::deleteBookStats(book.path)) {
-                                    LOG_ERR("LIB", "Failed to delete book stats for: %s", book.path.c_str());
-                                  } else {
-                                    BookActions::drawToast(renderer, tr(STR_BOOK_STATS_DELETED));
-                                    delay(1000);
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::ResetReaderSettings:
-                   openDialog(makeUniqueNoThrow<ConfirmationActivity>(
-                                  renderer, mappedInput,
-                                  BookActions::confirmationHeading(StrId::STR_RESET_BOOK_READER_SETTINGS), book.title),
-                              [this, book](const ActivityResult& confirmation) {
-                                if (!confirmation.isCancelled) {
-                                  if (!BookActions::resetBookReaderSettings(book.path)) {
-                                    LOG_ERR("LIB", "Failed to reset reader settings for: %s", book.path.c_str());
-                                  } else {
-                                    BookActions::drawToast(renderer, tr(STR_BOOK_READER_SETTINGS_RESET));
-                                    delay(1000);
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 case FileBrowserAction::ToggleCompleted: {
-                   bool completed = false;
-                   if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
-                     BookActions::drawToast(renderer, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
-                     delay(1000);
-                   }
-                   reloadAfterBookAction();
-                   return;
-                 }
-                 case FileBrowserAction::EpubRenderMode: {
-                   const uint8_t currentIndex =
-                       BookActions::epubRenderModeDisplayIndex(EpubReaderActivity::loadBookRenderMode(book.path));
-                   openDialog(makeUniqueNoThrow<OptionSelectionActivity>(
-                                  renderer, mappedInput, "LibraryEpubRenderModeSelect", StrId::STR_EPUB_RENDER_MODE,
-                                  BookActions::epubRenderModeOptions(), currentIndex),
-                              [this, book](const ActivityResult& selectionResult) {
-                                if (!selectionResult.isCancelled) {
-                                  const auto* selection = std::get_if<OptionSelectionResult>(&selectionResult.data);
-                                  if (selection != nullptr &&
-                                      !EpubReaderActivity::saveBookRenderMode(
-                                          book.path, BookActions::epubRenderModeForDisplayIndex(selection->index))) {
-                                    LOG_ERR("LIB", "Failed to save render mode for: %s", book.path.c_str());
-                                  }
-                                }
-                                reloadAfterBookAction();
-                              });
-                   return;
-                 }
-                 case FileBrowserAction::RemoveFromRecents:
-                   promptRemoveBook(book.path, book.title);
-                   return;
-                 case FileBrowserAction::SendNearby:
-                   activityManager.goToNearbyBookSend(book.path, false);
-                   return;
-                 case FileBrowserAction::PinFavorite:
-                 case FileBrowserAction::UnpinFavorite:
-                 case FileBrowserAction::PinBootFavorite:
-                 case FileBrowserAction::UnpinBootFavorite:
-                 case FileBrowserAction::UploadFolderProgress:
-                 case FileBrowserAction::SetSleepFolder:
-                 case FileBrowserAction::ClearSleepFolder:
-                 case FileBrowserAction::ViewBookmarks:
-                 case FileBrowserAction::ViewClippings:
-                 case FileBrowserAction::DeleteBookmarks:
-                 case FileBrowserAction::DeleteClippings:
-                 case FileBrowserAction::Rename:
-                   return;
-               }
+               promptDetailField(field + 1, edit);
              });
 }

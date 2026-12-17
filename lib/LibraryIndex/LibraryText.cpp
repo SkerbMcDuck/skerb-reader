@@ -222,6 +222,21 @@ void foldInto(const std::string_view text, std::string& out) {
   }
 }
 
+std::string titleSortFold(const std::string_view title) {
+  std::string folded = fold(title);
+  // fold() lowercases and turns punctuation into single spaces, so a leading article is a plain prefix.
+  for (const char* article : {"the ", "an ", "a "}) {
+    const size_t len = std::char_traits<char>::length(article);
+    if (folded.size() > len && folded.compare(0, len, article) == 0) {
+      size_t start = len;
+      while (start < folded.size() && folded[start] == ' ') ++start;
+      if (start < folded.size()) folded.erase(0, start);
+      break;
+    }
+  }
+  return folded;
+}
+
 uint32_t foldedGroupInitial(const std::string_view folded) {
   if (folded.empty()) return 0;
   const auto* cursor = reinterpret_cast<const unsigned char*>(folded.data());

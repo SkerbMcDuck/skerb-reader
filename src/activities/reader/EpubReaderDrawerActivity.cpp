@@ -31,6 +31,7 @@
 #include "StablePageSelectionModel.h"
 #include "activities/reader/ControlsOptionsActivity.h"
 #include "activities/settings/StatusBarSettingsActivity.h"
+#include "util/DictionaryEraPick.h"
 #include "util/ImageDisplayMode.h"
 #if CROSSINK_SCALABLE_FONTS
 #include "BookFontSystem.h"
@@ -675,7 +676,9 @@ void EpubReaderDrawerActivity::discoverDictionaries() {
     dictionaryLabels.push_back(entry.name);
     dictionaryPaths.push_back(entry.basePath);
   }
-  bookDictionaryPath = epub ? Dictionary::readDictPath(epub->getCachePath().c_str()) : std::string{};
+  bookDictionaryPath = epub && DictionaryEraPick::isManual(epub->getCachePath())
+                           ? Dictionary::readDictPath(epub->getCachePath().c_str())
+                           : std::string{};
 }
 
 void EpubReaderDrawerActivity::commitSettings() {
@@ -1737,7 +1740,7 @@ void EpubReaderDrawerActivity::activateListIndex(const int index) {
   if (state.pane == ReaderDrawerPane::Dictionary) {
     if (index < 0 || index >= static_cast<int>(dictionaryPaths.size())) return;
     if (saveBookDictionary(dictionaryPaths[static_cast<size_t>(index)])) {
-      bookDictionaryPath = dictionaryPaths[static_cast<size_t>(index)];
+      bookDictionaryPath = index == 0 ? std::string{} : dictionaryPaths[static_cast<size_t>(index)];
       state.tab = ReaderDrawerTab::Settings;
       state.pane = ReaderDrawerPane::Root;
       state.selectedIndex = 1;
@@ -2621,17 +2624,9 @@ void EpubReaderDrawerActivity::scrollBy(const int delta) {
 
 bool EpubReaderDrawerActivity::saveBookDictionary(const std::string& path) {
   if (!epub) return false;
-  HalFile file;
-  const std::string target = epub->getCachePath() + "/dictionary.bin";
-  if (!Storage.openFileForWrite("ERDM", target, file)) {
-    LOG_ERR("ERDM", "Could not save per-book dictionary");
-    return false;
-  }
-  const bool ok =
-      path.empty() || file.write(reinterpret_cast<const uint8_t*>(path.c_str()), path.size()) == path.size();
-  file.close();
-  if (!ok) LOG_ERR("ERDM", "Short write saving per-book dictionary");
-  return ok;
+  // An empty path is "Use default"; anything else is the reader's own pick and sticks.
+  DictionaryEraPick::setBookChoice(epub->getCachePath(), path);
+  return true;
 }
 
 void EpubReaderDrawerActivity::renderPreviewContents(const ReaderSettingsDraft& previewSettings,

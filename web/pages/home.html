@@ -1,23 +1,40 @@
 <div class="card">
-      <h2>Device Status</h2>
-      <div class="info-row">
-        <span class="label">Serial #</span>
-        <span class="value" id="serial"></span>
-      </div>
-      <div class="info-row">
-        <span class="label">Version</span>
-        <span class="value" id="version"></span>
-      </div>
-      <div class="info-row">
-        <span class="label">WiFi Status</span>
-        <span class="status">Connected</span>
-      </div>
-      <div class="info-row">
-        <span class="label">IP Address</span>
-        <span class="value" id="ip-address"></span>
-      </div>
-      <div class="info-row">
-        <span class="label">Free Memory</span>
-        <span class="value" id="free-heap"></span>
-      </div>
-    </div>
+  <h2>Send books</h2>
+  <ol class="steps">
+    <li>Choose your .epub books.</li>
+    <li>Tap <strong>Send to reader</strong> and keep this page open.</li>
+    <li>When it says done, exit transfer on the reader.</li>
+  </ol>
+  <form id="books">
+    <p><input style="max-width:100%" type="file" accept=".epub" multiple id="bookFiles"></p>
+    <button type="submit" id="sendBooks">Send to reader</button>
+    <progress hidden id="bookProgress" max="100" style="width:100%"></progress>
+    <p role="status" id="bookStatus"></p>
+  </form>
+  <p class="hint">Books go into the Books folder. A book that is already there is skipped. More options in <a href="/files">Files</a>.</p>
+</div>
+<div class="card">
+  <div class="info-row">
+    <span class="label">Version</span>
+    <span class="value" id="version"></span>
+  </div>
+  <div class="info-row">
+    <span class="label">Free on SD card</span>
+    <span class="value" id="capacity"></span>
+  </div>
+</div>
+<details class="card">
+  <summary><h2>Firmware update</h2></summary>
+  <ol class="steps">
+    <li>Choose the Reader and/or Tools .bin file, then tap <strong>Save to SD card</strong>.</li>
+    <li>Exit transfer on the reader.</li>
+    <li>Reader: Settings &gt; System &gt; SD Card Firmware Update &gt; skerb-reader-update.bin. Tools only: restart the Reader and keep it charging.</li>
+  </ol>
+  <form id="stage">
+    <p><label>Reader<br><input style="max-width:100%" type="file" accept=".bin" id="readerBin"></label></p>
+    <p><label>Tools<br><input style="max-width:100%" type="file" accept=".bin" id="toolsBin"></label></p>
+    <button type="submit" id="sendBins">Save to SD card</button>
+    <progress hidden id="binProgress" max="100" style="width:100%"></progress>
+    <p role="status" id="binStatus"></p>
+  </form>
+</details>

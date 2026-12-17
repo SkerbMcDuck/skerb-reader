@@ -337,35 +337,39 @@ struct SleepImageSelection {
 };
 
 // FAT timestamps can stay unchanged on no-RTC devices, including same-sized
-// replacements. Read sequentially into a bounded stack chunk so cache identity
-// reflects the actual content without retaining another image in RAM.
+// replacements, so cache identity needs some content. Hashing every byte made
+// each sleep read the whole image (over 1 MB for a 24-bit BMP) in small chunks.
+// Instead hash the size, the timestamp and 17 evenly spaced 256-byte samples
+// (the header, then through to the last bytes): any real replacement changes
+// them, and sleep reads about 4 KB instead of the whole file.
 bool sleepImageFingerprint(FsFile& file, uint64_t& hash) {
-  if (!file.seek(0)) {
-    LOG_ERR("SLP", "Failed to rewind sleep image for fingerprint");
-    return false;
-  }
+  constexpr size_t kSamples = 16;
+  constexpr size_t kChunk = 256;
   hash = 14695981039346656037ULL;
-  uint8_t chunk[256];
-  size_t remaining = file.size();
-  size_t sinceYield = 0;
-  while (remaining > 0) {
-    const size_t count = std::min(remaining, sizeof(chunk));
-    if (file.read(chunk, count) != static_cast<int>(count)) {
+  const auto mix = [&hash](const void* data, const size_t length) {
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    for (size_t i = 0; i < length; ++i) {
+      hash ^= bytes[i];
+      hash *= 1099511628211ULL;
+    }
+  };
+  const size_t size = file.size();
+  const uint32_t modified = file.modificationTime();
+  mix(&size, sizeof(size));
+  mix(&modified, sizeof(modified));
+  uint8_t chunk[kChunk];
+  for (size_t i = 0; i <= kSamples; ++i) {
+    const size_t span = size > kChunk ? size - kChunk : 0;
+    const size_t offset = span * i / kSamples;
+    const size_t count = std::min(kChunk, size - std::min(size, offset));
+    if (count == 0) break;
+    if (!file.seek(offset) || file.read(chunk, count) != static_cast<int>(count)) {
       LOG_ERR("SLP", "Failed to read sleep image for fingerprint");
       return false;
     }
-    for (size_t i = 0; i < count; ++i) {
-      hash ^= chunk[i];
-      hash *= 1099511628211ULL;
-    }
-    remaining -= count;
-    sinceYield += count;
-    if (sinceYield >= 65536) {
-      vTaskDelay(1);
-      sinceYield = 0;
-    }
+    mix(chunk, count);
   }
-  // The converter parses from the start; do not leave callers at EOF.
+  // The converter parses from the start; do not leave callers mid-file.
   if (file.seek(0)) return true;
   LOG_ERR("SLP", "Failed to rewind fingerprinted sleep image");
   return false;
@@ -631,6 +635,16 @@ void SleepActivity::onEnter() {
 }
 
 void SleepActivity::showSleepPopup() {
+  // Skerb Reader: a plain sleep image or blank screen appears right away on PSRAM boards, so an "Entering sleep"
+  // popup first only costs an extra e-ink refresh.
+  const auto mode = static_cast<CrossPointSettings::SLEEP_SCREEN_MODE>(SETTINGS.sleepScreen);
+  const bool fastScreen =
+      mode == CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM || mode == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ||
+      mode == CrossPointSettings::SLEEP_SCREEN_MODE::DARK || mode == CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT;
+  if (fastScreen && psramHeapAvailable() && !SETTINGS.usesQuickResumeSleep(fromTimeout)) {
+    sleepPopupShown = true;
+    return;
+  }
   const auto orientation = renderer.getOrientation();
   if (APP_STATE.lastSleepFromReader) renderer.setOrientation(sleepPopupOrientation);
   // Leave only the panel showing the popup when the final screen needs these pixels.

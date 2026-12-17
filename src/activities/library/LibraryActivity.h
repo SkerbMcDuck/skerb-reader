@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BookDetailOverrides.h>
 #include <FreeInkApp.h>
 #include <FreeInkUIGfxRenderer.h>
 #include <LibraryBuilder.h>
@@ -9,6 +10,7 @@
 #include <string>
 
 #include "LibraryInputBuffer.h"
+#include "LibraryScope.h"
 #include "RecentBadgeWork.h"
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
@@ -19,7 +21,14 @@
 
 class LibraryActivity final : public Activity {
  public:
-  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, LibraryScope scope = {});
+  bool isSkerbLibrary() const override { return true; }
+  void libraryShortcut(bool search) override {
+    if (search)
+      openSearch();
+    else
+      openSortPicker();
+  }
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -62,6 +71,8 @@ class LibraryActivity final : public Activity {
   ButtonNavigator buttonNavigator;
   freeink::ui::ListNav listNav;
   OptionPopup actionPopup;
+  // Skerb Reader shelf filter; inactive for the plain Library.
+  LibraryScope scope;
   library::LibraryIndexFile index{true};  // Reuse one decoded display row across its labels, icon and group.
   Sort sort = Sort::RecentlyRead;
   bool descending = true;
@@ -72,6 +83,10 @@ class LibraryActivity final : public Activity {
   int loadedGridPageStart = -1;
   int nextGridCoverRow = -1;
   bool gridCoverAdded = false;
+  // Set when a new cover asks for a repaint; cleared by render() so covers appear one by one.
+  volatile bool gridFrameOwed = false;
+  int prefetchPageStart = -1;
+  int prefetchRow = -1;
   int16_t gridCoverWidth = 0;
   int16_t gridCoverHeight = 0;
   int gridProgressRow = -1;
@@ -142,6 +157,7 @@ class LibraryActivity final : public Activity {
   void buildListScreen(UiApp::ScreenType& screen);
   void buildGrid(UiApp::ScreenType& screen);
   void loadGridPageCovers();
+  void prefetchNextGridPage();
   bool loadGridCover(int row);
   void loadGridProgress();
   bool gridEnabled() const;
@@ -156,6 +172,7 @@ class LibraryActivity final : public Activity {
   uint16_t dateGroupForRow(int row);
   bool metadataGroupForRow(int row, std::string& out);
   bool hasActiveFilter() const;
+  void applyScopeSort();
   void latchInput();
   void queueInput(LibraryInputBuffer::Type type, int x = -1, int y = -1);
   void handleInput(const LibraryInputBuffer::Event& input);
@@ -175,6 +192,16 @@ class LibraryActivity final : public Activity {
   void openMenu();
   void refreshLibrary();
   void openSearch();
+  // Skerb Reader: A to Z jump for the letter-grouped sorts.
+  bool letterGrouped() const { return sort == Sort::Title || sort == Sort::AuthorLast || sort == Sort::AuthorFirst; }
+  void openLetterJump();
+  void jumpToLetter(uint32_t letter);
+  void toggleCoverView();
+  // Long press on a book: straight to the reset-progress confirmation.
+  void promptResetProgress(size_t bookIndex, bool markUnread);
+  // Long press on a book: Reset Progress, Pin to Home or Unpin, Remove from Home.
+  void showShelfMenu(size_t bookIndex);
+  uint32_t letterChoice = UINT32_MAX;
   void openSettings();
   void activateControl(int control);
   // Owns the allocation-failure check and render lock for every child result.
@@ -182,4 +209,7 @@ class LibraryActivity final : public Activity {
   void promptDeleteBook(const RecentBook& book);
   void promptRemoveBook(const std::string& path, const std::string& title);
   void showBookActionMenu(size_t bookIndex, bool ignoreInitialConfirmRelease = false);
+  // Skerb Reader: edit title, author, series and number with the keyboard.
+  void editBookDetails(size_t bookIndex);
+  void promptDetailField(int field, std::shared_ptr<library::BookDetailOverride> edit);
 };

@@ -16,6 +16,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "util/DictionaryEraPick.h"
 #include "util/DictionaryRegistry.h"
 
 namespace fui = freeink::ui;
@@ -81,7 +82,8 @@ void DictionarySelectActivity::onEnter() {
       f.close();
     }
 
-    selectedIndex = 0;  // default: Use Global
+    if (!DictionaryEraPick::isManual(bookCachePath)) currentBookDictPath.clear();
+    selectedIndex = 0;  // default: Use default
     if (!currentBookDictPath.empty()) {
       for (int i = 0; i < static_cast<int>(dictFolders.size()); i++) {
         if (folderForIndex(i + 1) == currentBookDictPath) {
@@ -91,24 +93,7 @@ void DictionarySelectActivity::onEnter() {
       }
     }
 
-    // Build augmented "Use Global" label showing the active global dictionary name.
-    // Path format: <dictRoot>/<folder>/<stem> — extract <folder>.
-    const std::string globalPath = Dictionary::readConfiguredDictPath();
-    std::string globalFolderName;
-    if (globalPath.empty()) {
-      globalFolderName = tr(STR_NONE_OPT);
-    } else {
-      const size_t lastSlash = globalPath.rfind('/');
-      if (lastSlash != std::string::npos && lastSlash > 0) {
-        const size_t prevSlash = globalPath.rfind('/', lastSlash - 1);
-        globalFolderName = (prevSlash != std::string::npos)
-                               ? globalPath.substr(prevSlash + 1, lastSlash - prevSlash - 1)
-                               : globalPath.substr(0, lastSlash);
-      } else {
-        globalFolderName = globalPath;
-      }
-    }
-    useGlobalLabel = std::string(tr(STR_DICT_USE_GLOBAL)) + " (" + globalFolderName + ")";
+    useGlobalLabel = tr(STR_DICT_USE_GLOBAL);
     if (currentEffectiveDictPath.empty()) currentEffectiveDictPath = Dictionary::readDictPath(bookCachePath.c_str());
   }
 
@@ -210,13 +195,7 @@ bool DictionarySelectActivity::applySelection() {
   } else {
     // Per-book mode: save to book cache.
     if (currentBookDictPath == folder) return false;
-    HalFile f;
-    if (Storage.openFileForWrite("DSEL", bookCachePath + "/dictionary.bin", f)) {
-      f.write(reinterpret_cast<const uint8_t*>(folder.c_str()), folder.size());
-      f.close();
-    } else {
-      LOG_ERR("DSEL", "Could not save per-book dictionary");
-    }
+    DictionaryEraPick::setBookChoice(bookCachePath, folder);
     currentBookDictPath = folder;
   }
   return true;

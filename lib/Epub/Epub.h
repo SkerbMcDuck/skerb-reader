@@ -155,6 +155,8 @@ class Epub {
   // afford a full load() per book.
   bool loadMetadata(std::string& title, std::string& author, bool allowCachedMetadata = true,
                     std::string* series = nullptr, std::string* genre = nullptr, std::string* seriesIndex = nullptr);
+  // Year from the OPF's first dc:date (Calibre's Published field), or 0 when missing. Parses only the OPF metadata.
+  int loadPublishYear();
   // Loads optional stable-page and source-spine metadata after a Skip-mode open.
   // Failure leaves normal size-based progress available.
   bool loadXLocations();

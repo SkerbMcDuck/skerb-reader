@@ -63,6 +63,8 @@ enum class SettingAction {
   DownloadFonts,
   TtfRendering,
   ClockSync,
+  UsbDrive,
+  SwitchToTools,
 };
 
 struct SettingInfo {

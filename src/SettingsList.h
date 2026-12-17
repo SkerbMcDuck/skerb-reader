@@ -1,4 +1,7 @@
 #pragma once
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+#include <esp_wifi.h>
+#endif
 
 #include <CrossInkHalFrontlight.h>
 #include <HalClock.h>
@@ -1079,7 +1082,7 @@ inline std::vector<SettingInfo> buildGroupedDisplaySettingsList(const std::vecto
   displaySettings.push_back(SettingInfo::Action(StrId::STR_SCREEN_CALIBRATION, SettingAction::ScreenCalibration));
   addDisplaySetting(StrId::STR_REFRESH_FREQ);
   addDisplaySetting(StrId::STR_READER_DARK_MODE);
-  addDisplaySetting(StrId::STR_UI_THEME);
+  // Skerb Reader has one look, so there is no theme choice.
   if (SETTINGS.supportsLibraryFileBrowserSwap()) {
     addDisplaySetting(StrId::STR_SWAP_LIBRARY_FILE_BROWSER);
   }
@@ -1134,15 +1137,16 @@ inline std::vector<SettingInfo> buildSystemSettingsParentList(const std::vector<
   systemSettings.reserve(12);
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_DEVICE, SettingAction::SystemDevice));
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_FILES_CACHE, SettingAction::SystemFilesCache));
-  systemSettings.push_back(SettingInfo::Submenu(StrId::STR_READING_STATS, SettingAction::SystemReadingStats));
+  // Skerb Reader: no reading stats, sync server, OPDS or plugins rows. USB Drive and the Tools app live here.
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_ADVANCED, SettingAction::SystemAdvanced));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_WIFI_NETWORKS, SettingAction::Network));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_SYNC_SERVER, SettingAction::KOReaderSync));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_PLUGINS, SettingAction::Plugins));
+#if CROSSINK_APP_CAP_USB_DRIVE
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_USB_DRIVE, SettingAction::UsbDrive));
+#endif
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_SWITCH_TO_TOOLS, SettingAction::SwitchToTools));
 #if !FREEINK_DEVICE_PICCO
   // Picco retains the vendor recovery slot and has no spare application slot.
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
+  // Skerb Reader: no online update check. It would install upstream CrossInk over this fork.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
 #endif
   systemSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
@@ -1154,6 +1158,18 @@ inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vecto
   std::vector<SettingInfo> settings;
   settings.reserve(1);
   addSettingByKey(settings, allSettings, "wifiTransmitPower");
+  if (!settings.empty()) {
+    std::string label = "Default (radio limit)";
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+    int8_t limit = 0;
+    if (SETTINGS.wifiTransmitPower == 0 && esp_wifi_get_max_tx_power(&limit) == ESP_OK && limit > 0) {
+      char caption[40];
+      snprintf(caption, sizeof(caption), "Default (%g dBm)", limit * 0.25);
+      label = caption;
+    }
+#endif
+    settings.back().enumStringValues = {label, "15 dBm", "8.5 dBm", "5 dBm", "2 dBm"};
+  }
   return settings;
 }
 
