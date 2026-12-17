@@ -1358,53 +1358,6 @@ void enterDeepSleep(bool fromTimeout) {
   powerManager.startDeepSleep(gpio);
 }
 
-#if FREEINK_DEVICE_X4PRO && !defined(SIMULATOR)
-static bool prepareToolsSleepHandoff() {
-  nvs_handle_t handle;
-  if (nvs_open("skerb-sleep", NVS_READWRITE, &handle) != ESP_OK) return false;
-  const auto* reader = esp_app_get_description();
-  uint8_t registeredHash[sizeof(reader->app_elf_sha256)]{};
-  size_t size = sizeof(registeredHash);
-  if (nvs_get_blob(handle, "reader", registeredHash, &size) != ESP_OK ||
-      size != sizeof(registeredHash) || memcmp(registeredHash, reader->app_elf_sha256, size) != 0) {
-    nvs_set_blob(handle, "reader", reader->app_elf_sha256, sizeof(reader->app_elf_sha256));
-  }
-
-  uint32_t sourceAddress = 0;
-  const bool requested = nvs_get_u32(handle, "from-tools", &sourceAddress) == ESP_OK;
-  const bool cleared = !requested || nvs_erase_key(handle, "from-tools") == ESP_OK;
-  const bool committed = nvs_commit(handle) == ESP_OK;
-  nvs_close(handle);
-  if (!requested || !cleared || !committed || esp_reset_reason() != ESP_RST_SW) return false;
-
-  const auto* tools = esp_ota_get_next_update_partition(nullptr);
-  return tools && tools->address == sourceAddress && esp_ota_set_boot_partition(tools) == ESP_OK;
-}
-
-static void sleepFromTools() {
-  gpio.stopButtonCapture();
-  HalPowerManager::Lock powerLock;
-  const auto savedMode = SETTINGS.sleepScreen;
-  const bool wasReading = APP_STATE.lastSleepFromReader;
-  // There is no open Reader page to keep visible in page-based modes.
-  if (SETTINGS.usesQuickResumeSleep(false) || savedMode == CrossPointSettings::OVERLAY) {
-    SETTINGS.sleepScreen = CrossPointSettings::CUSTOM;
-  }
-  APP_STATE.lastSleepFromReader = false;
-  {
-    RenderLock lock;
-    SleepActivity sleep(renderer, mappedInputManager, false);
-    sleep.onEnter();
-  }
-  SETTINGS.sleepScreen = savedMode;
-  APP_STATE.lastSleepFromReader = wasReading;
-  if (!Storage.shutdown()) LOG_ERR("SLP", "Could not stop storage after Tools sleep screen");
-  putTiltSensorToSleepForDeepSleep();
-  display.deepSleep();
-  mirrorWakeShortPressToNvs();
-  powerManager.startDeepSleep(gpio);
-}
-#endif
 
 void setupDisplayAndFonts(const bool seamless, const bool loadReaderResources, const bool useReaderRenderStack) {
 #ifdef SIMULATOR
@@ -1797,13 +1750,6 @@ void setup() {
                        resume != BootResume::Network, useReaderRenderStack);
   logBootHeap("display and font resolver ready");
 
-#if FREEINK_DEVICE_X4PRO && !defined(SIMULATOR)
-  if (prepareToolsSleepHandoff()) {
-    sleepFromTools();
-    return;
-  }
-#endif
-
   switch (resume) {
     case BootResume::Silent:
       // Splash skipped: the routing block below picks the target activity; the
@@ -1866,9 +1812,7 @@ void setup() {
   }
 
   if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
-  // Skerb Reader: holding the side Down button while waking goes straight to the Tools app when it is installed
-  // (Tools comes back with its own "Switch to Reader"). Without Tools it stays the SD firmware recovery picker.
-  if (recoveryFirmwareMode && tools_slot::otherSlotHasTools()) tools_slot::switchToTools();
+  // Holding Down while waking opens the SD firmware recovery picker (no hidden jump to Tools; switch from the menu).
 
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.

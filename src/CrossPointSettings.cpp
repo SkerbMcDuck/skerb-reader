@@ -1052,6 +1052,12 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
   // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
   skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < 5) {
+    // Rotate is gone from Skerb Reader. An older build's quick Rotate could leave the global orientation sideways,
+    // which broke Home. Reset it once to portrait. Per-book orientation lives in each book's own settings.
+    orientation = PORTRAIT;
+    twoFingerRotationEnabled = 0;
+  }
   if (skerbDefaultsVersion < 4) {
     // A double tap on the Home key goes Home too. It used to toggle the light, so a quick double touch on the key
     // looked like the key did nothing.

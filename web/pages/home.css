@@ -32,3 +32,33 @@ h2 {
         font-size: 0.85em;
         font-weight: 600;
       }
+.steps {
+        margin: 0 0 12px;
+        padding-left: 1.4em;
+        line-height: 1.5;
+      }
+.hint {
+        color: var(--label-color);
+        font-size: 0.9em;
+        margin-bottom: 0;
+      }
+details.card > summary {
+        cursor: pointer;
+        list-style: none;
+      }
+details.card > summary::-webkit-details-marker {
+        display: none;
+      }
+details.card > summary h2 {
+        display: inline;
+      }
+details.card > summary::after {
+        content: " +";
+        color: var(--label-color);
+      }
+details.card[open] > summary::after {
+        content: " -";
+      }
+details.card[open] > summary {
+        margin-bottom: 12px;
+      }

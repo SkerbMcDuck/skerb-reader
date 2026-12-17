@@ -230,7 +230,7 @@ select:not([multiple]):not([size])  {
 body{font-family:system-ui,sans-serif;filter:grayscale(1)}
 h1,.wordmark{font-weight:900;letter-spacing:-.04em}
 .card,.nav-links a,button,input,select{border:2px solid var(--border-color);border-radius:0;box-shadow:none}
-button,.nav-links a,#sendBins{min-height:44px;font-weight:700;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
-.nav-links a.active,#sendBins{background:var(--font-color);color:var(--bg)}
-#stage input{box-sizing:border-box;width:100%;padding:9px;background:var(--bg);color:var(--font-color)}
-#sendBins{width:100%}
+button,.nav-links a,#sendBins,#sendBooks{min-height:44px;font-weight:700;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
+.nav-links a.active,#sendBins,#sendBooks{background:var(--font-color);color:var(--bg)}
+#stage input,#books input{box-sizing:border-box;width:100%;padding:9px;background:var(--bg);color:var(--font-color)}
+#sendBins,#sendBooks{width:100%}

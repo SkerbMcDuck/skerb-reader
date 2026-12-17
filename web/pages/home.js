@@ -1,23 +1,6 @@
-async function fetchStatus() {
-      try {
-        const response = await fetch('/api/status');
-        if (!response.ok) {
-          throw new Error('Failed to fetch status: ' + response.status + ' ' + response.statusText);
-        }
-        const data = await response.json();
-        document.getElementById('version').textContent = data.version || 'N/A';
-        document.getElementById('serial').textContent = data.serial || 'N/A';
-        document.getElementById('ip-address').textContent = data.ip || 'N/A';
-        document.getElementById('free-heap').textContent = Number.isFinite(data.freeHeap)
-          ? data.freeHeap.toLocaleString() + ' bytes'
-          : 'N/A';
-      } catch (error) {
-        console.error('Error fetching status:', error);
-      }
-    }
-
-    // Fetch status on page load
-    fetchStatus();
+fetch('/api/status').then(r => r.json()).then(data => {
+  document.getElementById('version').textContent = data.version || 'N/A';
+}).catch(() => {});
 
 (() => {
   const el = id => document.getElementById(id);
@@ -25,7 +8,7 @@ async function fetchStatus() {
   fetch('/api/status?capacity=1').then(r => r.json()).then(data => {
     if (Number.isFinite(data.sdFree)) {
       free = data.sdFree;
-      el('capacity').textContent = (free / 1048576).toFixed(1) + ' MiB free on SD';
+      el('capacity').textContent = free >= 1073741824 ? (free / 1073741824).toFixed(1) + ' GB' : (free / 1048576).toFixed(0) + ' MB';
     }
   }).catch(() => {});
   function send(role, file) {
@@ -45,6 +28,50 @@ async function fetchStatus() {
       req.send(data);
     });
   }
+  // Books: one at a time into /Books (made if missing). The reader skips a name that is already there.
+  function sendBook(file) {
+    return new Promise((resolve, reject) => {
+      const req = new XMLHttpRequest();
+      req.open('POST', '/upload?path=' + encodeURIComponent('/Books'));
+      req.upload.onprogress = event => {
+        if (event.lengthComputable) el('bookProgress').value = 100 * event.loaded / event.total;
+      };
+      req.onload = () => req.status === 200 ? resolve('sent') :
+        /exist/i.test(req.responseText) ? resolve('skipped') : reject(new Error(req.responseText || 'Upload failed'));
+      req.onerror = req.onabort = () => reject(new Error('Connection lost.'));
+      const data = new FormData();
+      data.append('file', file, file.name);
+      req.send(data);
+    });
+  }
+  el('books').onsubmit = async event => {
+    event.preventDefault();
+    const files = Array.from(el('bookFiles').files);
+    const status = el('bookStatus');
+    if (!files.length) { status.textContent = 'Choose one or more .epub books first.'; return; }
+    el('sendBooks').disabled = true;
+    el('bookProgress').hidden = false;
+    let sent = 0, skipped = 0;
+    try {
+      const folder = new FormData();
+      folder.append('name', 'Books');
+      folder.append('path', '/');
+      await fetch('/mkdir', {method: 'POST', body: folder}).catch(() => {});
+      for (const [i, file] of files.entries()) {
+        status.textContent = 'Sending ' + (i + 1) + ' of ' + files.length + ': ' + file.name;
+        el('bookProgress').value = 0;
+        (await sendBook(file)) === 'sent' ? sent++ : skipped++;
+      }
+      el('bookFiles').value = '';
+      status.textContent = 'Done. Sent ' + sent + (skipped ? ', skipped ' + skipped + ' already on the reader' : '') + '.';
+    } catch (err) {
+      status.textContent = 'Sent ' + sent + '. Stopped: ' + err.message;
+    } finally {
+      el('sendBooks').disabled = false;
+      el('bookProgress').hidden = true;
+    }
+  };
+
   el('stage').onsubmit = async event => {
     event.preventDefault();
     const jobs = ['tools', 'reader'].map(role => [role, el(role + 'Bin').files[0]]).filter(pair => pair[1]);
@@ -67,7 +94,7 @@ async function fetchStatus() {
         saved.push(role);
         el(role + 'Bin').value = '';
       }
-      status.textContent = 'Checked and saved ' + saved.join(' and ') + '. Follow the steps below.';
+      status.textContent = 'Checked and saved ' + saved.join(' and ') + '. Now do steps 2 and 3.';
     } catch (err) {
       status.textContent = (saved.length ? 'Already saved ' + saved.join(', ') + '. ' : '') + err.message;
     } finally {

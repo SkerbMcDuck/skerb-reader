@@ -12,6 +12,11 @@ Usage (Windows, SD card in drive E:):
 Run it after copying new books to the card. Books that already have their
 pictures are skipped, so later runs are quick. Needs Pillow (pip install pillow).
 
+Covers are never cut: the whole cover is scaled to fit inside the frame (it used
+to fill a 2:3 frame and crop the rest, which cut the top and bottom off Skerb's
+480x800 covers). Pictures made by older versions are remade once, and only the
+two cover files are touched: reading progress and the rest of .crosspoint stay.
+
 What it writes, per book, into <card>/.crosspoint/epub_<id>/:
     thumb_132x198_v2.bmp   Home and Library covers
     thumb_533x800_v2.bmp   the full-screen cover page
@@ -33,7 +38,8 @@ except ImportError:
     sys.exit("Pillow is missing. Install it with:  py -m pip install pillow")
 from urllib.parse import unquote
 
-SIZES = [(132, 198), (533, 800)]  # (width, height); must match the firmware's thumbnail names
+SIZES = [(132, 198), (533, 800)]  # (width, height) of the frame; must match the firmware's thumbnail names
+FIT_MARKER = "pc_cover_fit_v1"  # in each book's cache folder once its covers are made whole (not cropped)
 CONTRAST = 1.15  # lib/GfxRenderer/BitmapHelpers.cpp CONTRAST_FACTOR
 SKIP_DIRS = {".crosspoint", "sleep", "screenshots", "System Volume Information"}
 
@@ -144,7 +150,9 @@ def make_thumbs(card_root: str, epub_path: str) -> str:
     device_path = "/" + rel
     cache_dir = os.path.join(card_root, ".crosspoint", "epub_%d" % fnv1a64(device_path))
     targets = [(w, h, os.path.join(cache_dir, "thumb_%dx%d_v2.bmp" % (w, h))) for w, h in SIZES]
-    if all(os.path.exists(t[2]) for t in targets):
+    marker = os.path.join(cache_dir, FIT_MARKER)
+    redo = not os.path.exists(marker)  # made by an older, cropping version (or by the reader itself)
+    if not redo and all(os.path.exists(t[2]) for t in targets):
         return "skip"
     data = find_cover_bytes(epub_path)
     if not data:
@@ -152,18 +160,24 @@ def make_thumbs(card_root: str, epub_path: str) -> str:
     img = Image.open(io.BytesIO(data))
     img = ImageOps.exif_transpose(img).convert("L")
     os.makedirs(cache_dir, exist_ok=True)
+    any_existing = any(os.path.exists(t[2]) for t in targets)
     for w, h, target in targets:
-        if os.path.exists(target):
+        if os.path.exists(target) and not redo:
             continue
-        # Fill the frame and crop the overflow evenly, like the firmware's crop mode.
-        fitted = ImageOps.fit(img, (w, h), method=Image.LANCZOS, centering=(0.5, 0.5))
-        write_bmp_1bit(target, atkinson_1bit(fitted), w, h)
-    return "made"
+        # Fit the whole cover inside the frame, never crop. The picture keeps its own shape, so it can be
+        # narrower than the frame (a 480x800 cover becomes 480x800 in the 533x800 slot): the reader reads the
+        # real size from the file and centres it, so nothing is cut and no white bars are stored.
+        fitted = ImageOps.contain(img, (w, h), method=Image.LANCZOS)
+        fw, fh = fitted.size
+        write_bmp_1bit(target, atkinson_1bit(fitted), fw, fh)
+    with open(marker, "w") as f:
+        f.write("covers fitted whole by make_reader_covers.py\n")
+    return "remade" if redo and any_existing else "made"
 
 
 def make_all(root: str) -> dict:
     """Make cover pictures for every EPUB on the card at root; returns counts."""
-    counts = {"made": 0, "skip": 0, "nocover": 0, "error": 0}
+    counts = {"made": 0, "remade": 0, "skip": 0, "nocover": 0, "error": 0}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
         for name in sorted(filenames):
@@ -176,11 +190,11 @@ def make_all(root: str) -> dict:
                 result = "error"
                 print("  could not read %s: %s" % (name, exc))
             counts[result] += 1
-            if result == "made":
-                print("  covers made: %s" % name)
+            if result in ("made", "remade"):
+                print("  covers %s: %s" % (result, name))
     print(
-        "Done. Made %d, already there %d, no cover image %d, errors %d."
-        % (counts["made"], counts["skip"], counts["nocover"], counts["error"])
+        "Done. Made %d, fixed (no longer cropped) %d, already there %d, no cover image %d, errors %d."
+        % (counts["made"], counts["remade"], counts["skip"], counts["nocover"], counts["error"])
     )
     return counts
 

@@ -20,6 +20,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
+#include "components/icons/displayPanelIcons.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
@@ -190,7 +191,7 @@ void ReaderCockpitActivity::loop() {
     case kBook: close(SkerbPanelAction::BookSettings); return;
     case kTools: if (!tools_slot::switchToTools()) activityManager.goToSettings(); return;
     case kWarmToggle:
-      setWarmth(Frontlight.warmth() == 100 ? 0 : 100);
+      setWarmth(Frontlight.warmth() >= 50 ? 0 : 100);
 
       return;
     case kFrontlight:
@@ -239,9 +240,9 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   lightBar = {};
   warmBar = {};
   panelBottom = statusH + 20 + kButtonH;
-  if (info.displayOnly) panelBottom += (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
+  if (info.displayOnly) panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
   else if (info.inBook) panelBottom += progressH + kButtonH + kGap;
-  if (info.displayOnly || info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
+  if (info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
   panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);
   panelBottom += panelTop;
@@ -319,10 +320,28 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += kButtonH + kGap;
   };
   if (info.displayOnly) {
-    drawRow("Light", kFrontlight, Frontlight.warmth() == 100 ? "Cool" : "Warm", kWarmToggle, Frontlight.isOn(), false);
-    const Rect dark{kSide, y, innerW, kButtonH};
-    drawButton(renderer, dark, "Dark mode", SETTINGS.screenInverted);
-    buttons.push_back({dark, kDarkMode});
+    // Three symbol toggles, no words: bulb = light on/off, flame = warm/cool, sun/moon = dark mode.
+    // A filled button means "on" (light on, warm light, dark mode).
+    const int count = warmthSupported ? 3 : 2;
+    const int iconW = (innerW - (count - 1) * kGap) / count;
+    int x = kSide;
+    const auto drawIconButton = [&](const freeink::Icon& icon, const bool on, const Id id) {
+      const Rect r{x, y, iconW, kButtonH};
+      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, on);
+      const int ix = r.x + (r.width - icon.w) / 2;
+      const int iy = r.y + (r.height - icon.h) / 2;
+      if (on) {
+        renderer.drawIconInverted(icon.bits, ix, iy, icon.w, icon.h);
+      } else {
+        renderer.drawIcon(icon.bits, ix, iy, icon.w, icon.h);
+      }
+      buttons.push_back({r, id});
+      x += iconW + kGap;
+    };
+    drawIconButton(Frontlight.isOn() ? icon_lightbulb_36 : icon_lightbulb_off_36, Frontlight.isOn(), kFrontlight);
+    if (warmthSupported) drawIconButton(icon_flame_36, Frontlight.warmth() >= 50, kWarmToggle);
+    drawIconButton(SETTINGS.screenInverted ? icon_moon_36 : icon_sun_36, SETTINGS.screenInverted, kDarkMode);
+    y += kButtonH + kGap;
   } else if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {

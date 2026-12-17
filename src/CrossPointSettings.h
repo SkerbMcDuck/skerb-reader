@@ -669,7 +669,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 4;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 5;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;

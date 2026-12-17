@@ -2,6 +2,12 @@
 
 ### Changed
 
+- The light panel (swipe down) shows symbols instead of words: a bulb turns the light on and off, a flame switches warm and cool light, and a sun or moon switches dark mode. A filled button means on.
+- Rotate is gone. A sideways screen saved by an older build is reset to portrait once, and the two-finger rotate gesture is off. Each book's own settings are kept.
+- No hidden key-at-wake shortcut to Tools any more: holding side Down while waking opens the SD firmware picker. Switch apps from the menu.
+- The Wi-Fi transfer page puts Send books first (three short steps, into the Books folder), shows only the version and free SD space, and folds the firmware update into its own section.
+- The PC cover tool (scripts/skerb/make_reader_covers.py) fits the whole cover instead of cropping it, and remakes older cropped covers once without touching reading progress.
+
 - On X4 Pro, turn pages with horizontal swipes or the physical page buttons. Tap an EPUB word to look it up.
 - Hold Home or swipe down in an EPUB to open the reading panel. Clips is beside Jump, and both light sliders have fine adjustment buttons.
 - The reading panel shows active radio icons. Use Settings > System to switch to Tools and the physical sleep shortcut to sleep.
@@ -13,7 +19,7 @@
 
 - Jump: the book's chapters (tap one to go there) and a bar to scrub to any point, then Go.
 - Swipe up in a book opens a small sheet with the cover and Home, Library, Notes and Settings.
-- Switch to Tools (Settings > System) restarts into the X4 Pro Tools app when it is installed in the second slot. Holding side Down while pressing Power also starts Tools when it is installed, otherwise the SD firmware picker.
+- Switch to Tools (Settings > System) restarts into the X4 Pro Tools app when it is installed in the second slot.
 - After an SD firmware update, the reader puts Tools back from /firmware/tools.bin (or /tools.bin) on the card.
 - Get books on the Home menu opens Calibre Wireless. USB Drive is in Settings.
 - Your place in a book is kept when the file is renamed, moved or deleted and put back: books are recognized by their contents. Deleting a book on the reader keeps its place too; Reset Progress is the way to clear it.
