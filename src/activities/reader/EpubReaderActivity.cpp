@@ -3860,7 +3860,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (!endOfBookMenuOpen && touch.tapped && mappedInput.hasHomeKey() &&
+  if (!endOfBookMenuOpen && touch.tapped && !touch.prev && !touch.next && mappedInput.hasHomeKey() &&
       touch.heldMs < TOUCH_DICTIONARY_LOOKUP_HOLD_MS && !RenderLock::peek() && !activeFootnotePreview && epub) {
     openWordSelect(true, touch.x, touch.y, true, true);
     return;

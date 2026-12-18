@@ -270,7 +270,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
   else if (info.inBook)
     panelBottom += progressH + kButtonH + kGap;
-  if (info.inBook || info.atHome || info.library) panelBottom += kButtonH + kGap;
+  if (!info.displayOnly && (info.inBook || info.atHome || info.library)) panelBottom += kButtonH + kGap;
   panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);
   panelBottom += panelTop;

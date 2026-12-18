@@ -2,6 +2,10 @@
 
 ### Changed
 
+- On X4 Pro, a quick tap on the left or right third of a book page turns the page again. A tap in the middle still looks up the word, and holding a word for half a second still defines it without turning the page.
+- The swipe-down light panel no longer leaves an empty row on Home and in the Library.
+- The Wi-Fi page refreshes free SD space after book uploads and before staging firmware.
+
 - Settings > System > Release Notes is now Changelog: a short per-build log with a "Test these first" list on top. It pops up once after an update that changes it.
 
 - The light panel (swipe down) shows symbols instead of words: a bulb turns the light on and off, a flame switches warm and cool light, and a sun or moon switches dark mode. The icons now stand upright with no button outline, and each one changes look with its state: filled bulb or struck-out bulb, flame or snowflake, moon or sun.

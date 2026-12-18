@@ -5,12 +5,14 @@ fetch('/api/status').then(r => r.json()).then(data => {
 (() => {
   const el = id => document.getElementById(id);
   let free;
-  fetch('/api/status?capacity=1').then(r => r.json()).then(data => {
+  // Re-read free space after book uploads and before staging firmware, so the space check is never stale.
+  const refreshCapacity = () => fetch('/api/status?capacity=1').then(r => r.json()).then(data => {
     if (Number.isFinite(data.sdFree)) {
       free = data.sdFree;
       el('capacity').textContent = free >= 1073741824 ? (free / 1073741824).toFixed(1) + ' GB' : (free / 1048576).toFixed(0) + ' MB';
     }
   }).catch(() => {});
+  refreshCapacity();
   function send(role, file) {
     return new Promise((resolve, reject) => {
       const req = new XMLHttpRequest();
@@ -69,6 +71,7 @@ fetch('/api/status').then(r => r.json()).then(data => {
     } finally {
       el('sendBooks').disabled = false;
       el('bookProgress').hidden = true;
+      refreshCapacity();
     }
   };
 
@@ -80,6 +83,7 @@ fetch('/api/status').then(r => r.json()).then(data => {
     if (jobs.some(([,f]) => !/\.bin$/i.test(f.name) || f.size < 65536 || f.size > 6553600)) {
       status.textContent = 'Choose an X4 Pro .bin file up to 6.25 MiB.'; return;
     }
+    await refreshCapacity();
     if (jobs.reduce((sum, [,f]) => sum + f.size, 0) > free) {
       status.textContent = 'Not enough SD space for staging.'; return;
     }

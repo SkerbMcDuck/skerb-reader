@@ -142,6 +142,9 @@ struct TouchPageTurn {
   unsigned long heldMs;
 };
 
+// A screen tap shorter than this may turn a page; longer holds belong to word lookup (500 ms).
+constexpr unsigned long TAP_PAGE_TURN_MAX_MS = 450;
+
 inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const MappedInputManager& input,
                                          const bool rtlBook = false, const bool swipeOnly = false) {
 #if !CROSSINK_APP_CAP_TOUCH
@@ -190,7 +193,17 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.x = x;
   result.y = y;
   result.heldMs = input.getHeldTime();
-  if (swipeOnly) return result;
+  if (swipeOnly) {
+    // Skerb (Home-key devices): a quick tap in the left or right third turns the page on release, so it stays
+    // instant. The middle third keeps tap-to-look-up, and a hold of TAP_PAGE_TURN_MAX_MS or more anywhere is
+    // left to the dictionary, so a hold on a side word never also turns the page.
+    if (SETTINGS.disablePageTurnGestures || result.heldMs >= TAP_PAGE_TURN_MAX_MS) return result;
+    const bool leftThird = x < width / 3;
+    const bool rightThird = x >= (width * 2) / 3;
+    result.prev = rtlBook ? rightThird : leftThird;
+    result.next = rtlBook ? leftThird : rightThird;
+    return result;
+  }
   // wasScreenTapped() already rejects swipe motion. Stationary edge taps stay
   // available for page turns; readers reserve only enabled status-bar targets.
 
