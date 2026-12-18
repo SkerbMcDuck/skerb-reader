@@ -973,9 +973,9 @@ bool CrossPointWebServer::scanFiles(const char* path, const FileVisitor visitor,
 
       // Skip hidden items (starting with ".")
       const bool atRoot = path[0] == '/' && path[1] == '\0';
-      bool shouldHide = (!SETTINGS.showHiddenFiles && fileName.startsWith(".") &&
-                         !(atRoot && isRootSleepFolderName(fileName))) ||
-                        protectedpaths::isSensitivePath((String(path) + "/" + fileName).c_str());
+      bool shouldHide =
+          (!SETTINGS.showHiddenFiles && fileName.startsWith(".") && !(atRoot && isRootSleepFolderName(fileName))) ||
+          protectedpaths::isSensitivePath((String(path) + "/" + fileName).c_str());
 
       // Treat OS/device metadata like other hidden items: keep it out of the
       // default view, but let users manage it when Show Hidden Files is enabled.
