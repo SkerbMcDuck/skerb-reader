@@ -2509,6 +2509,18 @@ bool HomeActivity::handleSkerbPageButtons() {
 }
 
 bool HomeActivity::handleSkerbCoverTouch() {
+  // The Library and Settings icons work with or without a book on Home.
+  int icon = -1;
+  if (mappedInput.wasItemTapped(icon)) {
+    if (icon == SkerbTheme::kHomeIconLibrary) {
+      onLibraryOpen();
+      return true;
+    }
+    if (icon == SkerbTheme::kHomeIconSettings) {
+      onSettingsOpen();
+      return true;
+    }
+  }
   if (recentBooks.empty()) return false;
   int touchedBookIndex = -1;
   int longPressX = 0;
@@ -2521,17 +2533,6 @@ bool HomeActivity::handleSkerbCoverTouch() {
     const int bookIndex = skerbShelfPage * kSkerbShelfPageSize + touchedBookIndex;
     if (bookIndex >= 0 && bookIndex < static_cast<int>(recentBooks.size())) showShelfMenu(recentBooks[bookIndex]);
     return true;
-  }
-  int icon = -1;
-  if (mappedInput.wasItemTapped(icon)) {
-    if (icon == SkerbTheme::kHomeIconLibrary) {
-      onLibraryOpen();
-      return true;
-    }
-    if (icon == SkerbTheme::kHomeIconSettings) {
-      onSettingsOpen();
-      return true;
-    }
   }
   int tapX = 0;
   int tapY = 0;

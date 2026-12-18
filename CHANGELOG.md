@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Home with no current book: the Library and Settings icons now open.
+
 - The reader now makes its own covers the same way as the PC tool: Library tiles fill their slot and Home and the cover page show the whole cover, so books sent over Wi-Fi or Calibre look right without a PC step. Old cropped big covers and uneven Library tiles from the first PC tool are remade once automatically.
 
 - File Transfer's Change network list now scans for nearby networks instead of showing only Add hidden network: the reader stops the current connection attempt first and retries the scan if the radio is still busy.
