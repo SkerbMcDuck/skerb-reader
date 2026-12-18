@@ -368,15 +368,30 @@ void WifiSelectionActivity::startWifiScan(const bool autoScan) {
     showWifiScanFailure();
     return;
   }
-  WiFi.disconnect();
-  delay(100);
+  // Skerb: a scan started while the radio is still joining (auto-connect, or the link the transfer page just
+  // dropped) fails and left only the hidden-network row. Disconnect and forget the driver's AP target so its
+  // auto-reconnect stops competing for the radio, then retry the scan a few times before giving up. Saved
+  // passwords live in WIFI_STORE, not in the driver config, so nothing the user saved is lost.
+  WiFi.disconnect(false, true);
+  delay(150);
+  scanRetriesLeft = kScanRetries;
+  if (!requestScan()) showWifiScanFailure();
+}
 
-  // Start async scan
-  const int scanStartResult = WiFi.scanNetworks(true);  // true = async scan
-  LOG_INF("WIFI", "WiFi scan requested (result=%d)", scanStartResult);
-  if (scanStartResult != WIFI_SCAN_RUNNING) {
-    LOG_ERR("WIFI", "WiFi scan did not start (result=%d)", scanStartResult);
-    showWifiScanFailure();
+bool WifiSelectionActivity::requestScan() {
+  while (true) {
+    WiFi.scanDelete();
+    const int scanStartResult = WiFi.scanNetworks(true);  // true = async scan
+    LOG_INF("WIFI", "WiFi scan requested (result=%d, retries left=%u)", scanStartResult,
+            static_cast<unsigned>(scanRetriesLeft));
+    if (scanStartResult == WIFI_SCAN_RUNNING) return true;
+    if (scanRetriesLeft == 0) {
+      LOG_ERR("WIFI", "WiFi scan did not start (result=%d)", scanStartResult);
+      return false;
+    }
+    --scanRetriesLeft;
+    WiFi.disconnect(false, true);
+    delay(300);
   }
 }
 
@@ -389,7 +404,13 @@ void WifiSelectionActivity::processWifiScanResults() {
   }
 
   if (scanResult == WIFI_SCAN_FAILED) {
-    LOG_INF("WIFI", "WiFi scan failed");
+    LOG_INF("WIFI", "WiFi scan failed (retries left=%u)", static_cast<unsigned>(scanRetriesLeft));
+    if (scanRetriesLeft > 0) {
+      --scanRetriesLeft;
+      WiFi.disconnect(false, true);
+      delay(300);
+      if (requestScan()) return;
+    }
     showWifiScanFailure();
     return;
   }

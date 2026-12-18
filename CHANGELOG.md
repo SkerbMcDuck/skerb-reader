@@ -18,6 +18,10 @@
 - Hold Home or swipe down in an EPUB to open the reading panel. Clips is beside Jump, and both light sliders have fine adjustment buttons.
 - The reading panel shows active radio icons. Use Settings > System to switch to Tools and the physical sleep shortcut to sleep.
 
+### Fixed
+
+- File Transfer's Change network list now scans for nearby networks instead of showing only Add hidden network: the reader stops the current connection attempt first and retries the scan if the radio is still busy.
+
 ### Added
 
 - File Transfer: a Change network button while the reader auto-connects to the last Wi-Fi and on the connected screen, so you can pick another network without leaving.
