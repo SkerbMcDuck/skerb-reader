@@ -52,16 +52,19 @@ std::string ensureBigCoverThumb(const GfxRenderer& renderer, const std::string& 
   return path;
 }
 
-bool dropOldPcLibraryThumb(const std::string& bookPath, const std::string& thumbPath) {
+bool dropOldLibraryThumb(const std::string& bookPath, const std::string& thumbPath) {
   if (!FsHelpers::hasEpubExtension(bookPath) || thumbPath.empty()) return false;
   const Epub epub(bookPath, "/.crosspoint");
-  const std::string& cacheDir = epub.getCachePath();
-  // PC tool v1 shrank the small Library picture to fit, leaving uneven tiles. v2 (and the reader) fill the tile.
-  if (!hasMarker(cacheDir, "pc_cover_fit_v1") || hasMarker(cacheDir, "pc_cover_fit_v2")) return false;
-  const std::string redone = cacheDir + "/library_fill_v1";
+  // Library tiles made by older builds and tools were cut, shrunk or dithered differently from book to book. Remake
+  // every book's tile once with today's fill-the-tile picture; the marker stops it happening again.
+  const std::string redone = epub.getCachePath() + "/library_fill_v2";
   if (Storage.exists(redone.c_str())) return false;
-  Storage.remove(thumbPath.c_str());
+  if (Storage.exists(thumbPath.c_str())) Storage.remove(thumbPath.c_str());
   FsFile marker;
-  if (Storage.openFileForWrite("COVER", redone, marker)) marker.close();
+  if (Storage.openFileForWrite("COVER", redone, marker)) {
+    marker.close();
+  } else {
+    LOG_ERR("COVER", "Cannot write library-fill marker for %s", bookPath.c_str());
+  }
   return true;
 }

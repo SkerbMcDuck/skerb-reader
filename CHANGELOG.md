@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Old Library tiles are now remade once so every tile fills its slot evenly (the earlier fix touched a picture the Library does not show).
+
 - Home with no current book: the Library and Settings icons now open.
 
 - The reader now makes its own covers the same way as the PC tool: Library tiles fill their slot and Home and the cover page show the whole cover, so books sent over Wi-Fi or Calibre look right without a PC step. Old cropped big covers and uneven Library tiles from the first PC tool are remade once automatically.

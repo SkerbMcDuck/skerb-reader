@@ -7,6 +7,7 @@
 // Skerb build log: newest build first, "Test these first" always on top. Replace the test list each build.
 const ReleaseNoteItem RELEASE_NOTES[] = {
     {StrId::STR_SKERB_NOTES_TEST_TITLE, StrId::STR_SKERB_NOTES_TEST_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18G_TITLE, StrId::STR_SKERB_NOTES_DEC18G_BODY, nullptr, 0, nullptr},
     {StrId::STR_SKERB_NOTES_DEC18F_TITLE, StrId::STR_SKERB_NOTES_DEC18F_BODY, nullptr, 0, nullptr},
     {StrId::STR_SKERB_NOTES_DEC18E_TITLE, StrId::STR_SKERB_NOTES_DEC18E_BODY, nullptr, 0, nullptr},
     {StrId::STR_SKERB_NOTES_DEC18D_TITLE, StrId::STR_SKERB_NOTES_DEC18D_BODY, nullptr, 0, nullptr},

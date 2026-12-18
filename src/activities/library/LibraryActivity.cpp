@@ -1792,6 +1792,8 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
       const std::string coverTemplate = gridCoverTemplate(rowScratch.path);
       if (!coverTemplate.empty()) {
         const std::string path = gridThumbPath(coverTemplate, coverWidth, coverHeight);
+        // Drop an old-style tile before drawing it, so the old picture is never shown or kept in the page cache.
+        dropOldLibraryThumb(rowScratch.path, path);
         if (path.empty() || !Storage.exists(path.c_str())) {
           coversPending = coversPending || FsHelpers::hasEpubExtension(rowScratch.path) ||
                           FsHelpers::hasXtcExtension(rowScratch.path);
@@ -1909,7 +1911,7 @@ bool LibraryActivity::loadGridCover(const int row) {
   if (!FsHelpers::hasEpubExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) return false;
   const int sharedHeight = sharedHomeThumbHeight();
   const std::string thumbPath = gridThumbPath(gridCoverTemplate(book.path), gridCoverWidth, gridCoverHeight);
-  dropOldPcLibraryThumb(book.path, thumbPath);
+  dropOldLibraryThumb(book.path, thumbPath);
   if (sharedHeight > 0 ? Storage.exists(thumbPath.c_str())
                        : hasValidGridThumb(thumbPath, gridCoverWidth, gridCoverHeight))
     return false;
