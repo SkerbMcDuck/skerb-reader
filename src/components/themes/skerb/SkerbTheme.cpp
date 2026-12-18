@@ -78,13 +78,6 @@ void drawWardHome(const GfxRenderer& renderer, const Rect rect) {
   SkerbStyle::drawIcon(renderer, skerb_style::WardHome, x, y);
 }
 
-// Draws `text` once, cut short with an ellipsis when wider than maxWidth.
-void drawFittedText(const GfxRenderer& renderer, const int fontId, const int x, const int y, const char* text,
-                    const int maxWidth, const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
-  if (!text || !*text) return;
-  const std::string fitted = renderer.truncatedText(fontId, text, maxWidth, style);
-  renderer.drawText(fontId, x, y, fitted.c_str(), true, style);
-}
 }  // namespace
 
 void SkerbTheme::setHomeCoverThumb(std::string path) { homeCoverThumb = std::move(path); }
@@ -119,16 +112,16 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
     return;
   }
 
-  // One book: the whole cover, scaled to fit, with four riveted corners. Under it the title, author, chapter and a
-  // diamond progress line. The cover opens the book.
+  // One book: the whole cover, scaled to fit, with four riveted corners, and only the diamond progress line under
+  // it (Skerb: no title, author or chapter on Home). The cover opens the book.
   const RecentBook& book = recentBooks[0];
-  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-  constexpr int kInfoGap = 14;
-  const int infoH = kInfoGap + 3 * lineH + 8 + SkerbStyle::kProgressHeight + 14;
+  constexpr int kCornerRoom = 6;  // SkerbStyle::drawCoverCorners reaches 5 px outside the cover
+  const int labelH = renderer.getLineHeight(UI_10_FONT_ID);
+  const int progressH = std::max(SkerbStyle::kProgressHeight, labelH);
   const int boxX = rect.x + kCoverSide;
   const int boxW = rect.width - 2 * kCoverSide;
-  const int boxY = rect.y + 14;
-  const int boxH = renderer.getScreenHeight() - kIconRowHeight - kMarksGap - infoH - boxY;
+  const int boxY = rect.y + kCornerRoom + 8;
+  const int boxH = renderer.getScreenHeight() - kIconRowHeight - kMarksGap - progressH - kCornerRoom - 8 - boxY;
 
   // The cover is the slow part (an SD read and a bitmap decode): draw it once and let Home restore the snapshot.
   if (!coverRendered) {
@@ -161,24 +154,13 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       drawCoverBox(renderer, book, boxX + (boxW - w) / 2, boxY, w, h);
       SkerbStyle::drawCoverCorners(renderer, boxX + (boxW - w) / 2, boxY, w, h);
     }
-    (void)coverBottom;
+    const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
+                                                                  : RecentBookProgress::loadPercent(book);
+    if (RecentBookProgress::hasPercent(progress))
+      drawProgressLine(renderer, coverBottom + kCornerRoom + kMarksGap, progress);
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
-
-  // Text under the cover sits at fixed lines so it never jumps between books.
-  const int textX = rect.x + kCoverSide;
-  const int textW = rect.width - 2 * kCoverSide;
-  int textY = boxY + boxH + kMarksGap + kInfoGap;
-  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, book.title.c_str(), textW, EpdFontFamily::BOLD);
-  textY += lineH;
-  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, book.author.c_str(), textW);
-  textY += lineH;
-  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, currentChapterTitle, textW);
-  textY += lineH + 8;
-  const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
-                                                                : RecentBookProgress::loadPercent(book);
-  drawProgressLine(renderer, textY, progress, textX, textW);
 
   TouchRegistry::getInstance().add(Rect{boxX, boxY, boxW, boxH}, 0, TouchRegistry::Cover);
   drawIconRow(renderer);
