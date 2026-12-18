@@ -4,6 +4,8 @@
 #include <Bitmap.h>
 #include <DateFormatting.h>
 #include <Epub.h>
+
+#include "activities/home/BigCoverThumb.h"
 #if defined(BOARD_HAS_PSRAM) || defined(SIMULATOR)
 #include <esp_heap_caps.h>
 #endif
@@ -1907,6 +1909,7 @@ bool LibraryActivity::loadGridCover(const int row) {
   if (!FsHelpers::hasEpubExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) return false;
   const int sharedHeight = sharedHomeThumbHeight();
   const std::string thumbPath = gridThumbPath(gridCoverTemplate(book.path), gridCoverWidth, gridCoverHeight);
+  dropOldPcLibraryThumb(book.path, thumbPath);
   if (sharedHeight > 0 ? Storage.exists(thumbPath.c_str())
                        : hasValidGridThumb(thumbPath, gridCoverWidth, gridCoverHeight))
     return false;
