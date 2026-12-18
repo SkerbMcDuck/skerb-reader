@@ -3849,7 +3849,9 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (!endOfBookMenuOpen && mappedInput.wasReaderMenuHold() && openSkerbCockpit()) {
+  // A quick middle tap opens the same reading panel as holding Home.
+  if (!endOfBookMenuOpen && (mappedInput.wasReaderMenuHold() || (touch.menu && mappedInput.hasHomeKey())) &&
+      openSkerbCockpit()) {
     return;
   }
 
@@ -3857,12 +3859,6 @@ void EpubReaderActivity::loop() {
   if (!endOfBookMenuOpen &&
       (confirmReleased || touch.menu || (!mappedInput.hasHomeKey() && ReaderUtils::isTouchMenuGesture(mappedInput)))) {
     openReaderMenu();
-    return;
-  }
-
-  if (!endOfBookMenuOpen && touch.tapped && !touch.prev && !touch.next && mappedInput.hasHomeKey() &&
-      touch.heldMs < TOUCH_DICTIONARY_LOOKUP_HOLD_MS && !RenderLock::peek() && !activeFootnotePreview && epub) {
-    openWordSelect(true, touch.x, touch.y, true, true);
     return;
   }
 
