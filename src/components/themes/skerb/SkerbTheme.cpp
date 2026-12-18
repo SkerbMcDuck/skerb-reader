@@ -14,6 +14,7 @@
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 
 namespace {
@@ -47,24 +48,42 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
     renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
     if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
   }
-  renderer.drawRect(x, y, w, h, 2, true);
+  renderer.drawRect(x, y, w, h, 1, true);
 }
 
-// The icon row along the bottom of Home: Library, Settings, Reading Stats. No words; swipe up still opens the menu.
+// The icon row along the bottom of Home: Library and Settings in Skerb's pixel icons. No words; swipe up still opens
+// the menu.
 void drawIconRow(const GfxRenderer& renderer) {
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kIconRowHeight;
   renderer.fillRect(0, top, w, kIconRowHeight, false);
   // Home is between books: just the Library and Settings. Reading tools live inside the book.
-  const freeink::Icon* icons[] = {&icon_lyra_library_32, &icon_cog_32};
+  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Settings};
   constexpr int kIcons = 2;
   auto& touch = TouchRegistry::getInstance();
   for (int i = 0; i < kIcons; ++i) {
     const int cellX = w * i / kIcons;
     const int cellW = w / kIcons;
-    drawLucideIcon(renderer, *icons[i], cellX + (cellW - 32) / 2, top + (kIconRowHeight - 32) / 2);
+    SkerbStyle::drawIcon(renderer, *icons[i], cellX + (cellW - icons[i]->w) / 2,
+                         top + (kIconRowHeight - icons[i]->h) / 2);
     touch.add(Rect{cellX, top, cellW, kIconRowHeight}, SkerbTheme::kHomeIconLibrary + i, TouchRegistry::Item);
   }
+}
+
+// Home with no book: the Ward floats in the free space. No banner, message or progress.
+void drawWardHome(const GfxRenderer& renderer, const Rect rect) {
+  const int areaBottom = renderer.getScreenHeight() - kIconRowHeight;
+  const int x = (renderer.getScreenWidth() - skerb_style::WardHome.w) / 2;
+  const int y = rect.y + std::max(0, (areaBottom - rect.y - skerb_style::WardHome.h) / 2);
+  SkerbStyle::drawIcon(renderer, skerb_style::WardHome, x, y);
+}
+
+// Draws `text` once, cut short with an ellipsis when wider than maxWidth.
+void drawFittedText(const GfxRenderer& renderer, const int fontId, const int x, const int y, const char* text,
+                    const int maxWidth, const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
+  if (!text || !*text) return;
+  const std::string fitted = renderer.truncatedText(fontId, text, maxWidth, style);
+  renderer.drawText(fontId, x, y, fitted.c_str(), true, style);
 }
 }  // namespace
 
@@ -75,39 +94,41 @@ void SkerbTheme::drawProgressLine(const GfxRenderer& renderer, const int y, cons
     x = kCoverSide;
     width = renderer.getScreenWidth() - 2 * kCoverSide;
   }
-  // How far in, at a glance: a thin bar filled to the percentage, with the number beside it.
+  // How far in, at a glance: the Skerb diamond progress line, with the number beside it.
   const int value =
       RecentBookProgress::hasPercent(percent) ? static_cast<int>(std::clamp(percent, 0.0f, 100.0f) + 0.5f) : 0;
   char label[8];
   snprintf(label, sizeof(label), "%d%%", value);
-  constexpr int kLabelGap = 8;
-  const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label);
+  constexpr int kLabelGap = 10;
+  const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label, EpdFontFamily::BOLD);
   const int barW = std::max(1, width - labelW - kLabelGap);
-  renderer.drawRect(x, y, barW, kMarksHeight, true);
-  renderer.fillRect(x, y, barW * value / 100, kMarksHeight, true);
+  SkerbStyle::drawProgress(renderer, x, y, barW, value);
   const int textH = renderer.getTextHeight(UI_10_FONT_ID);
-  renderer.drawText(UI_10_FONT_ID, x + barW + kLabelGap, y + kMarksHeight / 2 - textH / 2, label);
+  renderer.drawText(UI_10_FONT_ID, x + barW + kLabelGap, y + SkerbStyle::kProgressHeight / 2 - textH / 2, label, true,
+                    EpdFontFamily::BOLD);
 }
 
 void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                                      int /*selectorIndex*/, bool& coverRendered, bool& coverBufferStored,
                                      bool& /*bufferRestored*/, const std::function<bool()>& storeCoverBuffer,
                                      const BookReadingStats* /*stats*/, float /*progressPercent*/,
-                                     const GlobalReadingStats* /*globalStats*/,
-                                     const char* /*currentChapterTitle*/) const {
+                                     const GlobalReadingStats* /*globalStats*/, const char* currentChapterTitle) const {
   if (recentBooks.empty()) {
-    drawEmptyRecents(renderer, rect);
+    drawWardHome(renderer, rect);
     drawIconRow(renderer);
     return;
   }
 
-  // One book, big: Home passes the book on screen (the one being read first). The cover fills the space between
-  // the battery line and the icon row, with quarter marks for how far in you are just under it.
+  // One book: the whole cover, scaled to fit, with four riveted corners. Under it the title, author, chapter and a
+  // diamond progress line. The cover opens the book.
   const RecentBook& book = recentBooks[0];
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  constexpr int kInfoGap = 14;
+  const int infoH = kInfoGap + 3 * lineH + 8 + SkerbStyle::kProgressHeight;
   const int boxX = rect.x + kCoverSide;
   const int boxW = rect.width - 2 * kCoverSide;
-  const int boxY = rect.y;
-  const int boxH = renderer.getScreenHeight() - kIconRowHeight - kMarksGap - kMarksHeight - 8 - boxY;
+  const int boxY = rect.y + 14;
+  const int boxH = renderer.getScreenHeight() - kIconRowHeight - kMarksGap - infoH - boxY;
 
   // The cover is the slow part (an SD read and a bitmap decode): draw it once and let Home restore the snapshot.
   if (!coverRendered) {
@@ -126,7 +147,8 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
           const int y = boxY + (boxH - h) / 2;
           drawn = renderer.drawBitmap(bitmap, x, y, w, h);
           if (drawn) {
-            renderer.drawRect(x, y, w, h, 2, true);
+            renderer.drawRect(x, y, w, h, 1, true);
+            SkerbStyle::drawCoverCorners(renderer, x, y, w, h);
             coverBottom = y + h;
           }
         }
@@ -137,13 +159,26 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       const int h = boxH;
       const int w = std::min(boxW, h * 2 / 3);
       drawCoverBox(renderer, book, boxX + (boxW - w) / 2, boxY, w, h);
+      SkerbStyle::drawCoverCorners(renderer, boxX + (boxW - w) / 2, boxY, w, h);
     }
-    const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
-                                                                  : RecentBookProgress::loadPercent(book);
-    if (RecentBookProgress::hasPercent(progress)) drawProgressLine(renderer, coverBottom + kMarksGap, progress);
+    (void)coverBottom;
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
+
+  // Text under the cover sits at fixed lines so it never jumps between books.
+  const int textX = rect.x + kCoverSide;
+  const int textW = rect.width - 2 * kCoverSide;
+  int textY = boxY + boxH + kMarksGap + kInfoGap;
+  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, book.title.c_str(), textW, EpdFontFamily::BOLD);
+  textY += lineH;
+  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, book.author.c_str(), textW);
+  textY += lineH;
+  drawFittedText(renderer, UI_10_FONT_ID, textX, textY, currentChapterTitle, textW);
+  textY += lineH + 8;
+  const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
+                                                                : RecentBookProgress::loadPercent(book);
+  drawProgressLine(renderer, textY, progress, textX, textW);
 
   TouchRegistry::getInstance().add(Rect{boxX, boxY, boxW, boxH}, 0, TouchRegistry::Cover);
   drawIconRow(renderer);
@@ -195,4 +230,28 @@ void SkerbTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const in
     if (!label) label = "";
     renderer.drawText(UI_12_FONT_ID, tile.x + 20, tile.y + (tile.height - lineHeight) / 2, label, true);
   }
+}
+
+void SkerbTheme::drawTabBar(const GfxRenderer& renderer, const Rect rect, const std::vector<TabInfo>& tabs,
+                            const bool selected) const {
+  // Must match LyraTheme::drawTabBar / tabIndexFromPoint spacing (8 px padding each side of a label).
+  constexpr int kPad = 8;
+  int currentX = rect.x + SkerbMetrics::values.contentSidePadding;
+  const int textY = rect.y + (rect.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    const auto& tab = tabs[i];
+    const int textWidth = renderer.getTextWidth(UI_10_FONT_ID, tab.label, EpdFontFamily::REGULAR);
+    TouchRegistry::getInstance().add(
+        Rect{currentX, rect.y, textWidth + SkerbMetrics::values.tabSpacing + 2 * kPad, rect.height},
+        static_cast<int>(i), TouchRegistry::Tab);
+    const auto style = tab.selected ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int drawnWidth = renderer.getTextWidth(UI_10_FONT_ID, tab.label, style);
+    renderer.drawText(UI_10_FONT_ID, currentX + kPad, textY, tab.label, true, style);
+    if (tab.selected) {
+      // Thicker when the tab row itself has button focus, so it still reads as selected.
+      renderer.fillRect(currentX + kPad, rect.y + rect.height - 5, drawnWidth, selected ? 3 : 2, true);
+    }
+    currentX += textWidth + SkerbMetrics::values.tabSpacing + 2 * kPad;
+  }
+  SkerbStyle::drawDivider(renderer, rect.x, rect.y + rect.height - 1, rect.width);
 }

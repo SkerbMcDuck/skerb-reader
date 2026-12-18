@@ -21,8 +21,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
-#include "components/icons/skerbLightFilledIcons.h"
-#include "components/icons/skerbLightIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
@@ -32,20 +31,7 @@ using SkerbPanels::Button;
 constexpr int kSide = 16;
 constexpr int kButtonH = 52;
 
-// freeink::Icon rows are stored top-to-bottom (MSB first, 0 = ink). GfxRenderer::drawIcon expects the
-// older column-packed legacy format, which drew these sideways, so blit through drawPixel instead
-// (drawPixel applies the current orientation).
-void drawUprightIcon(const GfxRenderer& renderer, const freeink::Icon& icon, const int x, const int y) {
-  const int stride = (icon.w + 7) / 8;
-  for (int row = 0; row < icon.h; ++row) {
-    const uint8_t* line = icon.bits + row * stride;
-    for (int col = 0; col < icon.w; ++col) {
-      if ((line[col / 8] & (0x80 >> (col % 8))) == 0) renderer.drawPixel(x + col, y + row, true);
-    }
-  }
-}
 constexpr int kGap = 10;
-constexpr int kBorder = 3;
 constexpr int kLightStep = 1;
 
 bool contains(const Rect& r, const int x, const int y) {
@@ -280,20 +266,12 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   drawSmallCentered(renderer, panelTop + 12, battery);
   int radioX = kSide;
   if (WiFi.getMode() != WIFI_MODE_NULL) {
-    renderer.drawLine(radioX, panelTop + 16, radioX + 8, panelTop + 12, true);
-    renderer.drawLine(radioX + 8, panelTop + 12, radioX + 16, panelTop + 16, true);
-    renderer.drawLine(radioX + 4, panelTop + 20, radioX + 8, panelTop + 18, true);
-    renderer.drawLine(radioX + 8, panelTop + 18, radioX + 12, panelTop + 20, true);
-    renderer.fillRect(radioX + 7, panelTop + 23, 3, 3, true);
-    radioX += 28;
+    SkerbStyle::drawIcon(renderer, skerb_style::Wifi, radioX, panelTop + 8);
+    radioX += 30;
   }
 #if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
   if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
-    renderer.drawLine(radioX + 6, panelTop + 9, radioX + 6, panelTop + 29, true);
-    renderer.drawLine(radioX + 6, panelTop + 9, radioX + 12, panelTop + 14, true);
-    renderer.drawLine(radioX + 12, panelTop + 14, radioX, panelTop + 24, true);
-    renderer.drawLine(radioX, panelTop + 14, radioX + 12, panelTop + 24, true);
-    renderer.drawLine(radioX + 12, panelTop + 24, radioX + 6, panelTop + 29, true);
+    SkerbStyle::drawIcon(renderer, skerb_style::Bluetooth, radioX, panelTop + 8);
   }
 #else
   (void)radioX;
@@ -313,17 +291,18 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     bar = Rect{down.x + stepW + kGap, y + 24, innerW - 2 * (stepW + kGap), controlH};
     const auto drawStep = [&](const Rect& bounds, const bool plus) {
       SkerbTheme::drawPixelButton(renderer, bounds.x, bounds.y, bounds.width, bounds.height, false);
-      const int centerX = bounds.x + bounds.width / 2;
-      const int centerY = bounds.y + bounds.height / 2;
-      renderer.fillRect(centerX - 8, centerY - 2, 16, 4, true);
-      if (plus) renderer.fillRect(centerX - 2, centerY - 8, 4, 16, true);
+      const skerb_style::Icon& icon = plus ? skerb_style::Plus : skerb_style::Minus;
+      SkerbStyle::drawIcon(renderer, icon, bounds.x + (bounds.width - icon.w) / 2,
+                           bounds.y + (bounds.height - icon.h) / 2);
     };
     drawStep(down, false);
     drawStep(up, true);
     buttons.push_back({down, downId});
     buttons.push_back({up, upId});
-    renderer.drawRect(bar.x, bar.y, bar.width, bar.height, 2, true);
-    renderer.fillRect(bar.x + 4, bar.y + 4, (bar.width - 8) * value / 100, bar.height - 8, true);
+    // Skerb Style slider: a fine track, filled to the value, with a diamond thumb. The touch zone stays the full
+    // 44 px bar.
+    SkerbStyle::drawProgress(renderer, bar.x + 4, bar.y + (bar.height - SkerbStyle::kProgressHeight) / 2, bar.width - 8,
+                             value);
     y += lightRowH;
   };
   // cppcheck-suppress knownConditionTrueFalse
@@ -349,23 +328,24 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += kButtonH + kGap;
   };
   if (info.displayOnly) {
-    // Three symbol toggles, no words and no button outline. Each icon shows its own state, like the
-    // sun/moon pair: filled bulb = light on, struck-out bulb = off; flame = warm, snowflake = cool;
-    // filled moon = dark mode, sun = light mode. The whole cell stays tappable.
+    // Three symbol toggles, no words: backlight, warmth and dark mode in Skerb's pixel icons. A control that is on
+    // shows white on a black pixel-corner tile; off is the plain icon. The whole cell stays tappable.
     const int count = warmthSupported ? 3 : 2;
     const int iconW = (innerW - (count - 1) * kGap) / count;
     int x = kSide;
-    const auto drawIconButton = [&](const freeink::Icon& icon, const Id id) {
+    const auto drawIconButton = [&](const skerb_style::Icon& icon, const bool on, const Id id) {
       const Rect r{x, y, iconW, kButtonH};
-      drawUprightIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2);
+      constexpr int kTile = 44;
+      const int tileX = r.x + (r.width - kTile) / 2;
+      const int tileY = r.y + (r.height - kTile) / 2;
+      if (on) SkerbTheme::drawPixelButton(renderer, tileX, tileY, kTile, kTile, true);
+      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2, on);
       buttons.push_back({r, id});
       x += iconW + kGap;
     };
-    drawIconButton(Frontlight.isOn() ? icon_light_bulb_on_36 : icon_light_bulb_off_36, kFrontlight);
-    if (warmthSupported) {
-      drawIconButton(Frontlight.warmth() >= 50 ? icon_light_warm_36 : icon_light_cool_36, kWarmToggle);
-    }
-    drawIconButton(SETTINGS.screenInverted ? icon_light_moon_36 : icon_light_sun_36, kDarkMode);
+    drawIconButton(skerb_style::Backlight, Frontlight.isOn(), kFrontlight);
+    if (warmthSupported) drawIconButton(skerb_style::Warmth, Frontlight.warmth() >= 50, kWarmToggle);
+    drawIconButton(skerb_style::DarkMode, SETTINGS.screenInverted, kDarkMode);
     y += kButtonH + kGap;
   } else if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
@@ -388,7 +368,8 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_HOME), kHome);
   }
 
-  renderer.fillRect(0, info.displayOnly ? panelBottom - kBorder : panelTop, w, kBorder, true);
+  // Skerb Style: a thin divider between the panel and the page.
+  SkerbStyle::drawDivider(renderer, 0, info.displayOnly ? panelBottom - 1 : panelTop, w);
   if (info.displayOnly) renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

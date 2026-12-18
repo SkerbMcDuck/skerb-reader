@@ -255,6 +255,15 @@ python fontconvert.py bungee_12_regular 12 \
   --additional-intervals 0xA0,0x17F \
   --additional-intervals 0x2010,0x2026 > ../builtinFonts/bungee_12_regular.h
 
+# Skerb Style v1 UI font - Skerb Rune v0.1 (pixel font, 50 design units per pixel, so render at exact pixel sizes).
+# Inter fills in characters Rune does not have (accents and other scripts).
+for rune in "skerbrune_22_regular 22 Regular" "skerbrune_22_bold 22 Bold"; do
+  set -- $rune
+  python fontconvert.py "$1" 10 ../builtinFonts/source/SkerbRune/SkerbRune-"$3".ttf \
+    ../builtinFonts/source/Inter/Inter-"$3".ttf --pixel-size "$2" \
+    --font-include-intervals 1:0xA0,0x24FF > ../builtinFonts/"$1".h
+done
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

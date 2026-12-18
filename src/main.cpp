@@ -251,15 +251,16 @@ EpdFontFamily smallFontFamily(&smallFont);
 
 const EpdFont uiSymbols10Font(&ui_symbols_10);
 
-EpdFont ui10RegularFont(&inter_10_regular);
-EpdFont ui10BoldFont(&inter_10_bold);
+// Skerb Style v1: Skerb Rune Regular for labels and values, Bold for headings and short emphasis.
+EpdFont ui10RegularFont(&skerbrune_22_regular);
+EpdFont ui10BoldFont(&skerbrune_22_bold);
 EpdFontFamily ui10FontFamily(&ui10RegularFont, &ui10BoldFont, nullptr, nullptr, &uiSymbols10Font);
 
-EpdFont ui12RegularFont(&inter_12_regular);
-EpdFont ui12BoldFont(&inter_12_bold);
+EpdFont ui12RegularFont(&skerbrune_22_regular);
+EpdFont ui12BoldFont(&skerbrune_22_bold);
 EpdFontFamily ui12FontFamily(&ui12RegularFont, &ui12BoldFont, nullptr, nullptr, &uiSymbols10Font);
-// Skerb theme headings. Bungee has one weight, so the bold slot (titles are drawn bold) reuses it.
-EpdFont skerbTitleFont(&bungee_12_regular);
+// Skerb theme headings: Skerb Rune Bold (titles are drawn bold, so both slots use it).
+EpdFont skerbTitleFont(&skerbrune_22_bold);
 EpdFontFamily skerbTitleFontFamily(&skerbTitleFont, &skerbTitleFont, nullptr, nullptr, &uiSymbols10Font);
 
 const char* resetReasonName(const esp_reset_reason_t reason) {

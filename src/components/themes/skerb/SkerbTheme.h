@@ -14,6 +14,7 @@ constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
   // Home cover wall: covers sized to fill the screen width, 3 across. Home and the Library share this thumbnail.
   v.homeCoverHeight = 216;
+  v.tabBarAppearance = ThemeTabBarAppearance::Underline;
   v.homeTopPadding = 30;
   v.homeCoverTileHeight = 680;
   v.homeMenuTopOffset = 10;
@@ -46,6 +47,10 @@ class SkerbTheme : public LyraTheme {
                            const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,
                            float progressPercent = -1.0f, const GlobalReadingStats* globalStats = nullptr,
                            const char* currentChapterTitle = nullptr) const override;
+  // Settings tabs, Skerb Style: plain labels, the active one bold with a fine underline. Same geometry and touch
+  // targets as Lyra so tab hit-testing is unchanged.
+  void drawTabBar(const GfxRenderer& renderer, Rect rect, const std::vector<TabInfo>& tabs,
+                  bool selected) const override;
   // Menus (the Home menu and other button lists) in the Skerb look: pixel-corner rows, plain text, no icons.
   void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
                       const std::function<const char*(int index)>& buttonLabel,

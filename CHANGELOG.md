@@ -2,6 +2,8 @@
 
 ### Changed
 
+- Skerb Style v1 (test): Skerb Rune interface font, Skerb pixel icons and Ward, diamond markers and progress, riveted cover corners on Home, title/author/chapter under the Home cover, underlined Settings tabs, thin dividers. Reading area unchanged.
+
 - On X4 Pro, a quick tap on the left or right third of a book page turns the page again, and a quick tap in the middle opens the reading panel. Word lookup is hold-only everywhere: hold a word for half a second to define it; a hold never turns the page.
 - The swipe-down light panel no longer leaves an empty row on Home and in the Library.
 - The Wi-Fi page refreshes free SD space after book uploads and before staging firmware.

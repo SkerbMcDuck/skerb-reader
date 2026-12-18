@@ -6,6 +6,7 @@
 #include <Epub.h>
 
 #include "activities/home/BigCoverThumb.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #if defined(BOARD_HAS_PSRAM) || defined(SIMULATOR)
 #include <esp_heap_caps.h>
 #endif
@@ -1862,17 +1863,9 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
   }
 
   if (pageCount > 1) {
-    constexpr int dotSize = 6;
-    constexpr int dotGap = 8;
-    const int dotsWidth = pageCount * dotSize + (pageCount - 1) * dotGap;
-    const int startX = pageIndicator.x + (pageIndicator.width - dotsWidth) / 2;
-    for (int page = 0; page < pageCount; ++page) {
-      const int x = startX + page * (dotSize + dotGap);
-      if (page == gridPageStart / GRID_PAGE_SIZE)
-        renderer.fillRect(x, pageIndicator.y + 4, dotSize, dotSize, true);
-      else
-        renderer.drawRect(x, pageIndicator.y + 4, dotSize, dotSize, true);
-    }
+    // Skerb Style: subtle diamonds, filled for the page on screen.
+    SkerbStyle::drawDiamondRow(renderer, pageIndicator.x + pageIndicator.width / 2, pageIndicator.y + 3, pageCount,
+                               gridPageStart / GRID_PAGE_SIZE);
   }
 }
 

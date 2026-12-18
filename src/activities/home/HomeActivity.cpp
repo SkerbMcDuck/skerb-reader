@@ -45,6 +45,7 @@
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 
@@ -2271,20 +2272,10 @@ void HomeActivity::render(RenderLock&&) {
                             (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
                             currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
     if (isSkerbTheme() && skerbShelfPageCount() > 1) {
-      // Page dots along the top of the icon row, filled for the book on screen.
-      constexpr int dotSize = 6;
-      constexpr int dotGap = 8;
-      const int pages = skerbShelfPageCount();
-      const int dotsWidth = pages * dotSize + (pages - 1) * dotGap;
-      const int dotY = renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight + 4;
-      for (int page = 0; page < pages; ++page) {
-        const int x = (renderer.getScreenWidth() - dotsWidth) / 2 + page * (dotSize + dotGap);
-        if (page == skerbShelfPage) {
-          renderer.fillRect(x, dotY, dotSize, dotSize, true);
-        } else {
-          renderer.drawRect(x, dotY, dotSize, dotSize, true);
-        }
-      }
+      // Diamonds along the top of the icon row, one per recent book, filled for the book on screen.
+      SkerbStyle::drawDiamondRow(renderer, renderer.getScreenWidth() / 2,
+                                 renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight + 2, skerbShelfPageCount(),
+                                 skerbShelfPage);
     }
 
     const int homeNavCount = minimalHomeNavCount(!recentBooks.empty());

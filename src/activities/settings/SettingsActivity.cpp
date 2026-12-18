@@ -1940,7 +1940,8 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   // down in the list, the band is plain and the active tab keeps a gray box
   // with an underline. The 1px rule under the band is always there.
   const bool tabsFocused = selectedSettingIndex == 0;
-  const bool borderedTabs = metrics.tabBarAppearance == ThemeTabBarAppearance::BorderedText;
+  const bool borderedTabs = metrics.tabBarAppearance == ThemeTabBarAppearance::BorderedText ||
+                            metrics.tabBarAppearance == ThemeTabBarAppearance::Underline;
   const bool roundedRaffTabs = SETTINGS.uiTheme == CrossPointSettings::UI_THEME::ROUNDEDRAFF;
   tabProps.divider = true;
   fui::StyleSet tabStyles;
