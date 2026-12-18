@@ -1788,6 +1788,12 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     const int16_t x = static_cast<int16_t>(cell.x + (cell.width - coverWidth) / 2);
     const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight) / 2);
     bool drawn = restored;
+    // The frame hugs the picture: Skerb tiles show the whole cover, so a cover that is not exactly 2:3 gets a
+    // slightly narrower or shorter frame instead of a cut-off picture or white bars.
+    int frameX = x;
+    int frameY = y;
+    int frameW = coverWidth;
+    int frameH = coverHeight;
     if (!restored && readBook(row, rowScratch)) {
       const std::string coverTemplate = gridCoverTemplate(rowScratch.path);
       if (!coverTemplate.empty()) {
@@ -1808,6 +1814,12 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
               const int imageHeight = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
               drawn = renderer.drawBitmap(bitmap, x + (coverWidth - imageWidth) / 2,
                                           y + (coverHeight - imageHeight) / 2, imageWidth, imageHeight);
+              if (drawn && isSkerbTheme()) {
+                frameX = x + (coverWidth - imageWidth) / 2;
+                frameY = y + (coverHeight - imageHeight) / 2;
+                frameW = imageWidth;
+                frameH = imageHeight;
+              }
             }
             file.close();
           }
@@ -1820,8 +1832,8 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
     }
     if (!restored) {
-      renderer.maskRoundedRectOutsideCorners(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-      renderer.drawRoundedRect(x, y, coverWidth, coverHeight, 2, GRID_COVER_CORNER_RADIUS, true);
+      renderer.maskRoundedRectOutsideCorners(frameX, frameY, frameW, frameH, GRID_COVER_CORNER_RADIUS, Color::White);
+      renderer.drawRoundedRect(frameX, frameY, frameW, frameH, 2, GRID_COVER_CORNER_RADIUS, true);
     }
   }
   // Keep the finished page (every cover that will ever load is in) before selection frames are drawn over it.
@@ -1920,9 +1932,10 @@ bool LibraryActivity::loadGridCover(const int row) {
     if (!recent && !Epub::hasCache(book.path, "/.crosspoint")) {
       // A book that was never opened has no book cache. Building one parses the whole spine and table of
       // contents, which took seconds per cover. Reading only the package file is enough to find the cover.
-      return sharedHeight > 0 ? epub.generateThumbBmpFromSource(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
-                              : epub.generateThumbBmpFromSource(gridCoverWidth, gridCoverHeight, &renderer,
-                                                                SETTINGS.getReaderFontId());
+      return sharedHeight > 0
+                 ? epub.generateWholeThumbBmpFromSource(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
+                 : epub.generateThumbBmpFromSource(gridCoverWidth, gridCoverHeight, &renderer,
+                                                   SETTINGS.getReaderFontId());
     }
     if (!epub.load(true, true, Epub::XLocationLoadMode::Skip)) {
       LOG_ERR("LIB", "Cannot load EPUB cover for %s", book.path.c_str());
@@ -1930,7 +1943,7 @@ bool LibraryActivity::loadGridCover(const int row) {
     }
     const bool generated =
         sharedHeight > 0
-            ? epub.generateThumbBmp(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
+            ? epub.generateWholeThumbBmp(0, sharedHeight, &renderer, SETTINGS.getReaderFontId())
             : epub.generateThumbBmp(gridCoverWidth, gridCoverHeight, &renderer, SETTINGS.getReaderFontId());
     if (generated) {
       if (recent && !RECENT_BOOKS.updateBook(book.path, recent->title, recent->author, epub.getThumbBmpPath(),

@@ -55,16 +55,16 @@ std::string ensureBigCoverThumb(const GfxRenderer& renderer, const std::string& 
 bool dropOldLibraryThumb(const std::string& bookPath, const std::string& thumbPath) {
   if (!FsHelpers::hasEpubExtension(bookPath) || thumbPath.empty()) return false;
   const Epub epub(bookPath, "/.crosspoint");
-  // Library tiles made by older builds and tools were cut, shrunk or dithered differently from book to book. Remake
-  // every book's tile once with today's fill-the-tile picture; the marker stops it happening again.
-  const std::string redone = epub.getCachePath() + "/library_fill_v2";
+  // Library tiles made by older builds and tools were cut off or shrunk differently from book to book. Remake every
+  // book's tile once as the whole cover; the marker stops it happening again.
+  const std::string redone = epub.getCachePath() + "/library_whole_v1";
   if (Storage.exists(redone.c_str())) return false;
   if (Storage.exists(thumbPath.c_str())) Storage.remove(thumbPath.c_str());
   FsFile marker;
   if (Storage.openFileForWrite("COVER", redone, marker)) {
     marker.close();
   } else {
-    LOG_ERR("COVER", "Cannot write library-fill marker for %s", bookPath.c_str());
+    LOG_ERR("COVER", "Cannot write library-whole marker for %s", bookPath.c_str());
   }
   return true;
 }

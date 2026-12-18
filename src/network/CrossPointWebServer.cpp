@@ -36,6 +36,7 @@
 #include <WiFi.h>
 #include <esp_efuse.h>
 #include <esp_efuse_table.h>
+#include <strings.h>
 
 #include <algorithm>
 #include <cctype>
@@ -370,7 +371,7 @@ String normalizeWebPath(const String& inputPath) {
 
 // Skerb: the reader's default sleep folder is the dot-folder /.sleep, so the file manager must show it even though
 // other dot-items stay hidden.
-bool isRootSleepFolderName(const String& name) { return name.equalsIgnoreCase(".sleep"); }
+bool isRootSleepFolderName(const String& name) { return strcasecmp(name.c_str(), ".sleep") == 0; }
 
 // The folder the sleep screen reads pictures from: the saved preference, else /.sleep, else /sleep (which may not
 // exist yet; uploads create it). Mirrors resolvePreferredSleepDirectory() in SleepActivity.cpp.

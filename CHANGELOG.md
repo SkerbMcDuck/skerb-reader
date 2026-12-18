@@ -20,6 +20,8 @@
 
 ### Fixed
 
+- Library tiles show the whole cover instead of cutting off the top and bottom; the frame fits each cover.
+
 - Old Library tiles are now remade once so every tile fills its slot evenly (the earlier fix touched a picture the Library does not show).
 
 - Home with no current book: the Library and Settings icons now open.
