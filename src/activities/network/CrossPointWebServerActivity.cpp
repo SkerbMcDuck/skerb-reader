@@ -309,7 +309,7 @@ void CrossPointWebServerActivity::startWifiSelection(const bool autoConnect) {
 namespace {
 // Skerb: "Change network" button at the bottom of the joined-network transfer screen (touch devices).
 TouchActionButtons::Layout changeNetworkButton(const GfxRenderer& renderer) {
-  const auto& theme = UITheme::getInstance();
+  auto& theme = UITheme::getInstance();
   const auto& metrics = theme.getMetrics();
   const Rect safe = theme.getScreenSafeArea(renderer, true, false);
   const int top = safe.y + safe.height - metrics.verticalSpacing * 4 - TouchActionButtons::kDefaultHeight;

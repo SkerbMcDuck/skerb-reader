@@ -1380,7 +1380,7 @@ bool WifiSelectionActivity::changeNetworkTapped() const {
   int tx = 0;
   int ty = 0;
   if (!mappedInput.wasScreenTapped(tx, ty)) return false;
-  const auto& theme = UITheme::getInstance();
+  auto& theme = UITheme::getInstance();
   const Rect screen = theme.getScreenSafeArea(renderer, true, false);
   return TouchActionButtons::indexAt(changeNetworkLayout(screen, theme.getMetrics()), tx, ty) == 0;
 }
