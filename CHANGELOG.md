@@ -12,7 +12,7 @@
 - Rotate is gone. A sideways screen saved by an older build is reset to portrait once, and the two-finger rotate gesture is off. Each book's own settings are kept.
 - No hidden key-at-wake shortcut to Tools any more: holding side Down while waking opens the SD firmware picker. Switch apps from the menu.
 - The Wi-Fi transfer page puts Send books first (three short steps, into the Books folder), shows only the version and free SD space, and folds the firmware update into its own section.
-- The PC cover tool (scripts/skerb/make_reader_covers.py) fits the whole cover instead of cropping it, and remakes older cropped covers once without touching reading progress.
+- The PC cover tool (scripts/skerb/make_reader_covers.py) fits the whole cover on the cover page instead of cropping it, while small Library tiles fill their slot so the grid stays even. Older pictures are remade once without touching reading progress.
 
 - On X4 Pro, turn pages with horizontal swipes or the physical page buttons. Tap an EPUB word to look it up.
 - Hold Home or swipe down in an EPUB to open the reading panel. Clips is beside Jump, and both light sliders have fine adjustment buttons.

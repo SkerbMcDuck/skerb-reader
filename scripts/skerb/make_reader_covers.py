@@ -12,14 +12,15 @@ Usage (Windows, SD card in drive E:):
 Run it after copying new books to the card. Books that already have their
 pictures are skipped, so later runs are quick. Needs Pillow (pip install pillow).
 
-Covers are never cut: the whole cover is scaled to fit inside the frame (it used
-to fill a 2:3 frame and crop the rest, which cut the top and bottom off Skerb's
-480x800 covers). Pictures made by older versions are remade once, and only the
-two cover files are touched: reading progress and the rest of .crosspoint stay.
+The big cover-page picture is never cut: the whole cover is scaled to fit inside
+the frame. The small Library picture fills its 2:3 slot edge to edge (trimming a
+sliver off a cover with a different shape) so the Library grid stays even.
+Pictures made by older versions are remade once, and only the two cover files
+are touched: reading progress and the rest of .crosspoint stay.
 
 What it writes, per book, into <card>/.crosspoint/epub_<id>/:
-    thumb_132x198_v2.bmp   Home and Library covers
-    thumb_533x800_v2.bmp   the full-screen cover page
+    thumb_132x198_v2.bmp   Library grid covers (filled)
+    thumb_533x800_v2.bmp   Home and the full-screen cover page (whole)
 <id> is the FNV-1a 64-bit hash of the book's path on the card ("/Books/x.epub"),
 the same name the firmware uses (Epub::cachePathForFilePath).
 """
@@ -38,8 +39,11 @@ except ImportError:
     sys.exit("Pillow is missing. Install it with:  py -m pip install pillow")
 from urllib.parse import unquote
 
-SIZES = [(132, 198), (533, 800)]  # (width, height) of the frame; must match the firmware's thumbnail names
-FIT_MARKER = "pc_cover_fit_v1"  # in each book's cache folder once its covers are made whole (not cropped)
+# (width, height, mode) of each frame; sizes must match the firmware's thumbnail names.
+# "fill" covers the whole slot (crop the overflow), "fit" keeps the whole cover (may be narrower than the slot).
+SIZES = [(132, 198, "fill"), (533, 800, "fit")]
+OLD_FIT_MARKER = "pc_cover_fit_v1"  # v1 made both pictures "fit": its big picture is right, its small one is not
+FIT_MARKER = "pc_cover_fit_v2"  # in each book's cache folder once both pictures are made by this version
 CONTRAST = 1.15  # lib/GfxRenderer/BitmapHelpers.cpp CONTRAST_FACTOR
 SKIP_DIRS = {".crosspoint", "sleep", "screenshots", "System Volume Information"}
 
@@ -149,10 +153,11 @@ def make_thumbs(card_root: str, epub_path: str) -> str:
     rel = os.path.relpath(epub_path, card_root).replace(os.sep, "/")
     device_path = "/" + rel
     cache_dir = os.path.join(card_root, ".crosspoint", "epub_%d" % fnv1a64(device_path))
-    targets = [(w, h, os.path.join(cache_dir, "thumb_%dx%d_v2.bmp" % (w, h))) for w, h in SIZES]
+    targets = [(w, h, mode, os.path.join(cache_dir, "thumb_%dx%d_v2.bmp" % (w, h))) for w, h, mode in SIZES]
     marker = os.path.join(cache_dir, FIT_MARKER)
-    redo = not os.path.exists(marker)  # made by an older, cropping version (or by the reader itself)
-    if not redo and all(os.path.exists(t[2]) for t in targets):
+    redo = not os.path.exists(marker)  # made by an older version (or by the reader itself)
+    big_ok = os.path.exists(os.path.join(cache_dir, OLD_FIT_MARKER))  # v1 already made the big picture whole
+    if not redo and all(os.path.exists(t[3]) for t in targets):
         return "skip"
     data = find_cover_bytes(epub_path)
     if not data:
@@ -160,18 +165,23 @@ def make_thumbs(card_root: str, epub_path: str) -> str:
     img = Image.open(io.BytesIO(data))
     img = ImageOps.exif_transpose(img).convert("L")
     os.makedirs(cache_dir, exist_ok=True)
-    any_existing = any(os.path.exists(t[2]) for t in targets)
-    for w, h, target in targets:
-        if os.path.exists(target) and not redo:
+    any_existing = any(os.path.exists(t[3]) for t in targets)
+    for w, h, mode, target in targets:
+        if os.path.exists(target) and (not redo or (mode == "fit" and big_ok)):
             continue
-        # Fit the whole cover inside the frame, never crop. The picture keeps its own shape, so it can be
-        # narrower than the frame (a 480x800 cover becomes 480x800 in the 533x800 slot): the reader reads the
-        # real size from the file and centres it, so nothing is cut and no white bars are stored.
-        fitted = ImageOps.contain(img, (w, h), method=Image.LANCZOS)
+        if mode == "fill":
+            # Library grid: fill the slot so every tile is the same size; a slightly different shape loses a
+            # sliver at the edges, which is invisible at this size.
+            fitted = ImageOps.fit(img, (w, h), method=Image.LANCZOS, centering=(0.5, 0.5))
+        else:
+            # Cover page: fit the whole cover inside the frame, never crop. The picture keeps its own shape, so
+            # it can be narrower than the frame (a 480x800 cover stays 480x800 in the 533x800 slot): the reader
+            # reads the real size from the file and centres it.
+            fitted = ImageOps.contain(img, (w, h), method=Image.LANCZOS)
         fw, fh = fitted.size
         write_bmp_1bit(target, atkinson_1bit(fitted), fw, fh)
     with open(marker, "w") as f:
-        f.write("covers fitted whole by make_reader_covers.py\n")
+        f.write("library cover filled, cover page fitted whole by make_reader_covers.py\n")
     return "remade" if redo and any_existing else "made"
 
 
@@ -193,7 +203,7 @@ def make_all(root: str) -> dict:
             if result in ("made", "remade"):
                 print("  covers %s: %s" % (result, name))
     print(
-        "Done. Made %d, fixed (no longer cropped) %d, already there %d, no cover image %d, errors %d."
+        "Done. Made %d, fixed %d, already there %d, no cover image %d, errors %d."
         % (counts["made"], counts["remade"], counts["skip"], counts["nocover"], counts["error"])
     )
     return counts
