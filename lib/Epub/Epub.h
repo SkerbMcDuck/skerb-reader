@@ -231,6 +231,10 @@ class Epub {
   bool isNavigationDocumentSpine(int spineIndex, bool* scanSucceeded = nullptr) const;
   size_t getCumulativeSpineItemSize(int spineIndex) const;
   int getSpineIndexForTextReference() const;
+  // Skerb: true when the spine document only shows the book's cover image (no text).
+  bool isCoverOnlySpine(int spineIndex) const;
+  // Skerb: first spine index at or after startSpineIndex that is not a cover-only page.
+  int firstSpineIndexPastCoverPages(int startSpineIndex) const;
 
   size_t getBookSize() const;
   bool hasXLocations() const { return xLocationsLoaded; }

@@ -1085,7 +1085,10 @@ bool ParsedText::layoutAndExtractLines(
   ArenaVector<uint8_t> gapSlots(layoutArena);
   ArenaVector<size_t> lineBreakIndices(layoutArena);
   bool breaksOk = false;
-  if (hyphenationEnabled || maxLines != SIZE_MAX) {
+  if (hyphenationEnabled && maxLines == SIZE_MAX) {
+    breaksOk = computeBalancedHyphenatedLineBreaks(layoutArena, renderer, fontId, pageWidth, wordWidths, wordContinues,
+                                                   wordNoSpaceBefore, naturalGaps, gapSlots, lineBreakIndices);
+  } else if (maxLines != SIZE_MAX) {
     // Bounded layout leaves words beyond the emitted lines unsplit for a later width.
     breaksOk = computeHyphenatedLineBreaks(renderer, fontId, pageWidth, wordWidths, wordContinues, wordNoSpaceBefore,
                                            lineBreakIndices, maxLines);
@@ -1354,7 +1357,8 @@ bool ParsedText::computeLineBreaks(Arena& scratchArena, const GfxRenderer& rende
                                    const int pageWidth, ArenaVector<uint16_t>& wordWidths,
                                    std::vector<bool>& continuesVec, std::vector<bool>& noSpaceBeforeVec,
                                    ArenaVector<int16_t>& naturalGaps, ArenaVector<uint8_t>& gapSlots,
-                                   ArenaVector<size_t>& lineBreakIndices) {
+                                   ArenaVector<size_t>& lineBreakIndices, ArenaVector<int>* dpScratch,
+                                   ArenaVector<size_t>* ansScratch) {
   if (words.empty()) {
     return false;
   }
@@ -1385,9 +1389,12 @@ bool ParsedText::computeLineBreaks(Arena& scratchArena, const GfxRenderer& rende
   const size_t totalWordCount = words.size();
 
   // DP table to store the minimum badness (cost) of lines starting at index i
-  ArenaVector<int> dp(scratchArena);
+  ArenaVector<int> localDp(scratchArena);
   // 'ans[i]' stores the index 'j' of the *last word* in the optimal line starting at 'i'
-  ArenaVector<size_t> ans(scratchArena);
+  ArenaVector<size_t> localAns(scratchArena);
+  // Repeated solves (balanced hyphenation) pass reserved scratch so the arena does not grow per solve.
+  ArenaVector<int>& dp = dpScratch ? *dpScratch : localDp;
+  ArenaVector<size_t>& ans = ansScratch ? *ansScratch : localAns;
   if (!dp.resize(totalWordCount) || !ans.resize(totalWordCount)) {
     LOG_ERR("PTX", "OOM allocating line-break scratch (%u words)", static_cast<unsigned>(totalWordCount));
     return false;
@@ -1405,6 +1412,10 @@ bool ParsedText::computeLineBreaks(Arena& scratchArena, const GfxRenderer& rende
     const int effectivePageWidth = i == 0 ? pageWidth - firstLineIndent : pageWidth;
 
     for (size_t j = i; j < totalWordCount; ++j) {
+      // A hyphenated prefix ("beau-") must end its line; never join it to its remainder mid-line.
+      if (j > static_cast<size_t>(i) && (wordBackgroundBlack[j - 1] & TextBlock::WORD_FLAG_INSERTED_HYPHEN) != 0) {
+        break;
+      }
       // Add space before word j, unless it's the first word on the line or a continuation
       int gap = 0;
       if (j > static_cast<size_t>(i)) {
@@ -1484,6 +1495,73 @@ bool ParsedText::computeLineBreaks(Arena& scratchArena, const GfxRenderer& rende
     currentWordIndex = nextBreakIndex;
   }
 
+  return !lineBreakIndices.empty();
+}
+
+// Skerb: whole-paragraph (DP) line breaks that also hyphenate. The DP picks evenly filled lines; then any
+// line left with a wide gap pulls in the hyphenated start of the next word, and the paragraph is re-solved.
+// At most two hyphenated lines in a row, and a bounded number of splits per paragraph.
+bool ParsedText::computeBalancedHyphenatedLineBreaks(Arena& scratchArena, const GfxRenderer& renderer, const int fontId,
+                                                     const int pageWidth, ArenaVector<uint16_t>& wordWidths,
+                                                     std::vector<bool>& continuesVec,
+                                                     std::vector<bool>& noSpaceBeforeVec,
+                                                     ArenaVector<int16_t>& naturalGaps, ArenaVector<uint8_t>& gapSlots,
+                                                     ArenaVector<size_t>& lineBreakIndices) {
+  constexpr size_t kMaxSplitsPerParagraph = 24;
+  constexpr int kMaxHyphenatedLinesInRow = 2;
+  // Reserve once for the words a split can add, so repeated solves reuse the same arena blocks.
+  const size_t capacity = words.size() + kMaxSplitsPerParagraph + 8;
+  ArenaVector<int> dp(scratchArena);
+  ArenaVector<size_t> ans(scratchArena);
+  if (!dp.reserve(capacity) || !ans.reserve(capacity) || !naturalGaps.reserve(capacity) ||
+      !gapSlots.reserve(capacity) || !lineBreakIndices.reserve(capacity) || !wordWidths.reserve(capacity)) {
+    LOG_ERR("PTX", "OOM reserving balanced line-break scratch (%u words)", static_cast<unsigned>(words.size()));
+    return false;
+  }
+  if (!computeLineBreaks(scratchArena, renderer, fontId, pageWidth, wordWidths, continuesVec, noSpaceBeforeVec,
+                         naturalGaps, gapSlots, lineBreakIndices, &dp, &ans)) {
+    return false;
+  }
+
+  // A line is worth hyphenating when its leftover space is about two ordinary word gaps.
+  const int spaceWidth = std::max(1, renderer.getSpaceWidth(fontId, EpdFontFamily::REGULAR));
+  const int slackThreshold = spaceWidth * 2;
+  const int firstLineIndent = resolveFirstLineIndent(true, renderer, fontId);
+
+  size_t scanFromLine = 0;
+  for (size_t splits = 0; splits < kMaxSplitsPerParagraph; ++splits) {
+    bool didSplit = false;
+    size_t lineStart = 0;
+    int hyphenRun = 0;
+    for (size_t k = 0; k < lineBreakIndices.size(); ++k) {
+      const size_t end = lineBreakIndices[k];
+      if (end >= words.size()) break;  // last line stays ragged
+      const bool endsHyphenated = end > 0 && (wordBackgroundBlack[end - 1] & TextBlock::WORD_FLAG_INSERTED_HYPHEN) != 0;
+      if (k >= scanFromLine && !endsHyphenated && hyphenRun < kMaxHyphenatedLinesInRow && end > lineStart &&
+          TokenBoundary::allowsBreak(continuesVec[end], noSpaceBeforeVec[end])) {
+        int lineWidth = calculateRubyExtraStartOffset(lineStart, words.size(), renderer, fontId);
+        for (size_t w = lineStart; w < end; ++w) lineWidth += wordWidths[w] + (w > lineStart ? naturalGaps[w] : 0);
+        const int effectiveWidth = k == 0 ? pageWidth - firstLineIndent : pageWidth;
+        const int slack = effectiveWidth - lineWidth;
+        const int available = slack - naturalGaps[end];
+        if (slack > slackThreshold && available > spaceWidth &&
+            hyphenateWordAtIndex(end, available, renderer, wordFontId(renderer, fontId, end), wordWidths,
+                                 /*allowFallbackBreaks=*/false)) {
+          didSplit = true;
+          scanFromLine = k;
+          break;
+        }
+      }
+      hyphenRun = endsHyphenated ? hyphenRun + 1 : 0;
+      lineStart = end;
+    }
+    if (!didSplit) break;
+    lineBreakIndices.clear();
+    if (!computeLineBreaks(scratchArena, renderer, fontId, pageWidth, wordWidths, continuesVec, noSpaceBeforeVec,
+                           naturalGaps, gapSlots, lineBreakIndices, &dp, &ans)) {
+      return false;
+    }
+  }
   return !lineBreakIndices.empty();
 }
 

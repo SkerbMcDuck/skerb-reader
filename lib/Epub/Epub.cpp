@@ -317,6 +317,78 @@ class CoverImageRefScanner final : public Print {
   }
 };
 
+// Skerb: classifies a spine document as a "cover only" page: no visible body text and a single image
+// reference. Streams the document once with a fixed state machine (no buffering of the whole file).
+class CoverOnlyPageProbe final : public Print {
+ public:
+  size_t write(uint8_t data) override { return write(&data, 1); }
+  size_t write(const uint8_t* buffer, size_t size) override {
+    for (size_t i = 0; i < size; ++i) consume(static_cast<char>(buffer[i]));
+    return size;
+  }
+  bool looksCoverOnly() const { return inBody && visibleChars <= kMaxVisibleChars && imageCount == 1; }
+  const std::string& imageRef() const { return refScanner.imageRef; }
+
+ private:
+  static constexpr uint16_t kMaxVisibleChars = 2;
+  static constexpr const char* kBodyTag = "<body";
+  CoverImageRefScanner refScanner;
+  size_t bodyMatched = 0;
+  bool inBody = false;
+  bool inTag = false;
+  bool inEntity = false;
+  uint16_t visibleChars = 0;
+  uint8_t imageCount = 0;
+  // Tag-name sniffing: counts <img and <image starts inside the body.
+  char tagName[7] = {};
+  uint8_t tagNameLen = 0;
+
+  void consume(const char c) {
+    if (!inBody) {
+      const char lower = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+      bodyMatched = (lower == kBodyTag[bodyMatched]) ? bodyMatched + 1 : (lower == '<' ? 1 : 0);
+      if (kBodyTag[bodyMatched] == '\0') {
+        inBody = true;
+        inTag = true;  // still inside the <body ...> tag
+        tagNameLen = 0;
+      }
+      return;
+    }
+    refScanner.write(static_cast<uint8_t>(c));
+    if (inTag) {
+      if (c == '>') {
+        inTag = false;
+        return;
+      }
+      if (tagNameLen < sizeof(tagName) - 1 && c != ' ' && c != '/' && c != '\t' && c != '\n' && c != '\r') {
+        tagName[tagNameLen++] = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        tagName[tagNameLen] = '\0';
+        if (tagNameLen == 3 && strcmp(tagName, "img") == 0) imageCount = imageCount < 255 ? imageCount + 1 : 255;
+        if (tagNameLen == 5 && strcmp(tagName, "image") == 0) imageCount = imageCount < 255 ? imageCount + 1 : 255;
+      } else {
+        tagNameLen = sizeof(tagName);  // name finished; ignore attributes
+      }
+      return;
+    }
+    if (c == '<') {
+      inTag = true;
+      tagNameLen = 0;
+      tagName[0] = '\0';
+      return;
+    }
+    if (inEntity) {
+      if (c == ';') inEntity = false;
+      return;
+    }
+    if (c == '&') {
+      // Entities such as &nbsp; are layout filler on cover pages; count only real characters.
+      inEntity = true;
+      return;
+    }
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && visibleChars < 0xFFFF) ++visibleChars;
+  }
+};
+
 class ContentsDocumentScanner final : public Print {
  public:
   bool isContentsDocument() const { return contentsDocument; }
@@ -2499,6 +2571,51 @@ int Epub::getSpineIndexForTextReference() const {
   // This should not happen, as we checked for empty textReferenceHref earlier
   LOG_DBG("EBP", "Section not found for text reference");
   return 0;
+}
+
+bool Epub::isCoverOnlySpine(const int spineIndex) const {
+  if (!bookMetadataCache || !bookMetadataCache->isLoaded()) return false;
+  if (spineIndex < 0 || spineIndex >= getSpineItemsCount()) return false;
+  const std::string& coverHref = bookMetadataCache->coreMetadata.coverItemHref;
+  if (coverHref.empty()) return false;
+
+  const std::string& href = getSpineItem(spineIndex).href;
+  size_t docSize = 0;
+  // Cover wrappers are tiny; a large document is real content and is never skipped.
+  constexpr size_t kMaxCoverDocBytes = 8 * 1024;
+  if (!getItemSize(href, &docSize) || docSize > kMaxCoverDocBytes) return false;
+
+  CoverOnlyPageProbe probe;
+  if (!readItemContentsToStream(href, probe, 512)) {
+    LOG_DBG("EBP", "Cover probe could not read spine %d", spineIndex);
+    return false;
+  }
+  if (!probe.looksCoverOnly() || probe.imageRef().empty()) return false;
+
+  std::string base;
+  const auto lastSlash = href.rfind('/');
+  if (lastSlash != std::string::npos) base = href.substr(0, lastSlash + 1);
+  const std::string imageHref = FsHelpers::normalisePath(FsHelpers::decodeUriEscapes(base + probe.imageRef()));
+  if (imageHref == coverHref) return true;
+
+  // Kindle conversions often carry a second byte-identical copy of the cover under another name.
+  size_t imageSize = 0;
+  size_t coverSize = 0;
+  return getItemSize(imageHref, &imageSize) && getItemSize(coverHref, &coverSize) && imageSize == coverSize &&
+         imageSize > 0;
+}
+
+int Epub::firstSpineIndexPastCoverPages(const int startSpineIndex) const {
+  // Skerb shows its own cover page before the book opens, so a first open skips the book's
+  // cover-only pages. Only the opening few documents are probed, and only while they keep matching.
+  constexpr int kMaxCoverPagesToSkip = 3;
+  int index = startSpineIndex;
+  const int count = getSpineItemsCount();
+  while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip && isCoverOnlySpine(index)) {
+    LOG_INF("EBP", "Skipping cover-only page at spine %d on first open", index);
+    ++index;
+  }
+  return index;
 }
 
 float Epub::calculateSizeProgress(const int currentSpineIndex, const float currentSpineRead) const {

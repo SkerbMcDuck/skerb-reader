@@ -2,6 +2,11 @@
 
 ### Changed
 
+- Starting a book you have never opened skips the book's own cover-only pages, since the Skerb cover page already showed the cover.
+- Unsized pictures that already fill a large part of the page (charts, maps, plates) grow to fit the page instead of staying at their small native size.
+- With hyphenation on, paragraphs use balanced whole-paragraph line breaks and only hyphenate a word when a line would otherwise be left loose (at most two hyphenated lines in a row). Books lay out again once.
+- Each closed book appends its page-render and open times to /skerb-timing.txt on the SD card.
+
 - Skerb Style v1 (test): Skerb Rune interface font, Skerb pixel icons and Ward, diamond markers and progress, riveted cover corners on Home, Home shows only the cover and its progress line (test b: title, author and chapter removed), underlined Settings tabs, thin dividers. Reading area unchanged.
 
 - On X4 Pro, a quick tap on the left or right third of a book page turns the page again, and a quick tap in the middle opens the reading panel. Word lookup is hold-only everywhere: hold a word for half a second to define it; a hold never turns the page.
@@ -21,6 +26,8 @@
 - The reading panel shows active radio icons. Use Settings > System to switch to Tools and the physical sleep shortcut to sleep.
 
 ### Fixed
+
+- Skerb Rune lowercase a no longer looks like a filled blob.
 
 - Library tiles show the whole cover instead of cutting off the top and bottom; the frame fits each cover.
 

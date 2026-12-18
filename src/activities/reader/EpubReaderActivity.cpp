@@ -78,6 +78,7 @@
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "SkerbPanels.h"
+#include "SkerbReadingTimer.h"
 #include "WordRef.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
@@ -2548,6 +2549,7 @@ void EpubReaderActivity::onEnter() {
   touchReaderDrawerState = initialReaderDrawerState(mappedInput.hasTouchHardware());
 
   openingStartedAt = millis();
+  SkerbReadingTimer::beginBook();
   MemoryBudget::logEpubHeapPools("reader enter");
   // A dictionary dropped on the card works on the first held word: when none is chosen yet (or the chosen one was
   // removed), find one now (one folder listing) instead of waiting for the reader menu or Settings to scan.
@@ -2643,6 +2645,8 @@ void EpubReaderActivity::onEnter() {
     if (textSpineIndex != 0) {
       currentSpineIndex = textSpineIndex;
     }
+    // Skerb's cover page already showed the cover; don't show it again (or twice more) inside the book.
+    currentSpineIndex = epub->firstSpineIndexPastCoverPages(currentSpineIndex);
   }
 
   if (resumePageBuildAfterRestart) {
@@ -2730,6 +2734,7 @@ void EpubReaderActivity::onEnter() {
 }
 
 void EpubReaderActivity::onExit() {
+  SkerbReadingTimer::endBook(epub ? epub->getPath().c_str() : nullptr);
   sdFontSystem.setContentSizeScales({512, 192});
   sdFontSystem.setSettingsPersistenceCallback(nullptr, nullptr);
   // Drop the scalable-family catalog retained during reading. The active font
@@ -7561,6 +7566,7 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     const int renderFontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
     if (openingStartedAt) {
       LOG_INF("OPEN", "entry to first page layout=%lu ms", (unsigned long)(millis() - openingStartedAt));
+      SkerbReadingTimer::recordOpen(static_cast<uint32_t>(millis() - openingStartedAt));
       openingStartedAt = 0;
     }
     if (!renderContents(std::move(p), renderFontId, layout.marginTop, layout.marginRight, layout.marginBottom,
@@ -8069,8 +8075,8 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
                                         const int orientedMarginRight, const int orientedMarginBottom,
                                         const int orientedMarginLeft, const bool updatePanel) {
   const GfxRenderer::TextDarknessScope darkness(renderer, SETTINGS.textDarkness);
-#if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
-  // Log after presentation so serial output does not delay the first pixels.
+  // Skerb: always time pages (a few millis() reads) so /skerb-timing.txt shows real device numbers.
+  // Logged after presentation so serial output does not delay the first pixels.
   // The final stage includes AA rendering, upload, panel waits and history.
   struct RenderTiming {
     unsigned long started = millis();
@@ -8079,12 +8085,14 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     unsigned long bwDone = started;
     bool composed = false;
     ~RenderTiming() {
-      if (composed)
-        LOG_DBG("ERS", "Page render ms: preview=%lu fonts=%lu draw=%lu display=%lu total=%lu", previewDone - started,
-                fontsDone - previewDone, bwDone - fontsDone, millis() - bwDone, millis() - started);
+      if (!composed) return;
+      const unsigned long now = millis();
+      SkerbReadingTimer::recordPageRender(static_cast<uint32_t>(bwDone - started), static_cast<uint32_t>(now - bwDone),
+                                          static_cast<uint32_t>(now - started));
+      LOG_DBG("ERS", "Page render ms: preview=%lu fonts=%lu draw=%lu display=%lu total=%lu", previewDone - started,
+              fontsDone - previewDone, bwDone - fontsDone, now - bwDone, now - started);
     }
   } timing;
-#endif
 #if CROSSINK_APP_CAP_TOUCH
   if (mappedInput.hasTouchHardware()) {
     if (!touchReaderPreviewAllocationAttempted) {
@@ -8101,9 +8109,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     }
   }
 #endif
-#if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   timing.previewDone = millis();
-#endif
   // Font prewarm: scan pass accumulates text, then prewarm, then real render.
   // SD fonts depend on the prepared bitmap cache; drawing after a failed
   // prewarm would turn every unavailable glyph into a replacement symbol.
@@ -8136,9 +8142,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     }
   }
 
-#if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   timing.fontsDone = millis();
-#endif
 #if CROSSINK_APP_CAP_TOUCH
   buildFootnoteTouchTargets(*page, fontId, orientedMarginTop, orientedMarginLeft);
 #endif
@@ -8254,10 +8258,8 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   }
   composePageBuffer();
   renderStatusBar();
-#if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   timing.bwDone = millis();
   timing.composed = true;
-#endif
   if (updatePanel && SdCardFont::takeCorruptGlyphNotice()) {
     pendingFontDamagedToast = true;
     renderModeToastShowTime = millis();
