@@ -32,6 +32,16 @@ namespace {
 
 constexpr fui::ActionId ACTION_ROW = 1;
 
+// Skerb: one full-width "Change network" button near the bottom while a saved network is being tried, so touch
+// users can pick another network without waiting for (or using a button for) the auto-connect.
+TouchActionButtons::Layout changeNetworkLayout(const Rect& screen, const ThemeMetrics& metrics) {
+  const int top = screen.y + screen.height - metrics.verticalSpacing * 4 - TouchActionButtons::kDefaultHeight;
+  return TouchActionButtons::vertical(
+      Rect{screen.x + metrics.contentSidePadding, top, std::max(1, screen.width - metrics.contentSidePadding * 2),
+           TouchActionButtons::kDefaultHeight},
+      1);
+}
+
 TouchActionButtons::Layout promptActionLayout(const Rect& screen, const ThemeMetrics& metrics, const int lineHeight) {
   constexpr int totalHeight = TouchActionButtons::kDefaultHeight * 2 + TouchActionButtons::kDefaultGap;
   const int top = screen.y + (screen.height - lineHeight * 3) / 2 + 80;
@@ -912,7 +922,7 @@ void WifiSelectionActivity::loop() {
 
   // Check scan progress
   if (state == WifiSelectionState::SCANNING) {
-    if (autoConnecting && mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+    if (autoConnecting && (mappedInput.wasPressed(MappedInputManager::Button::Confirm) || changeNetworkTapped())) {
       autoConnecting = false;
       manualNetworkListRequested = true;
       requestUpdate();
@@ -924,7 +934,7 @@ void WifiSelectionActivity::loop() {
   // Check connection progress
   if (state == WifiSelectionState::CONNECTING || state == WifiSelectionState::AUTO_CONNECTING) {
     if (state == WifiSelectionState::AUTO_CONNECTING) {
-      if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+      if (mappedInput.wasPressed(MappedInputManager::Button::Confirm) || changeNetworkTapped()) {
         showNetworkListFromAutoConnect();
         return;
       }
@@ -1359,7 +1369,20 @@ void WifiSelectionActivity::renderConnecting(const Rect* screen, const ThemeMetr
   if (!autoConnecting) {
     const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, useReaderButtonHints);
+  } else if (mappedInput.hasTouch()) {
+    const char* labels[1] = {tr(STR_CHANGE_NETWORK)};
+    TouchActionButtons::draw(renderer, changeNetworkLayout(*screen, *metrics), labels, -1, -1, UI_10_FONT_ID);
   }
+}
+
+bool WifiSelectionActivity::changeNetworkTapped() const {
+  if (!mappedInput.hasTouch()) return false;
+  int tx = 0;
+  int ty = 0;
+  if (!mappedInput.wasScreenTapped(tx, ty)) return false;
+  const auto& theme = UITheme::getInstance();
+  const Rect screen = theme.getScreenSafeArea(renderer, true, false);
+  return TouchActionButtons::indexAt(changeNetworkLayout(screen, theme.getMetrics()), tx, ty) == 0;
 }
 
 void WifiSelectionActivity::renderConnected(const Rect* screen, const ThemeMetrics* metrics) const {

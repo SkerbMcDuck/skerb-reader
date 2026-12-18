@@ -24,6 +24,7 @@
 #include "activities/network/CalibreConnectActivity.h"
 #include "activities/network/StatsUploadActivity.h"
 #include "components/CompactHeader.h"
+#include "components/TouchActionButtons.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -283,16 +284,7 @@ void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) 
     // STA mode - launch WiFi selection
     WiFi.mode(WIFI_STA);
 
-    state = WebServerActivityState::WIFI_SELECTION;
-    startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
-                           [this](const ActivityResult& result) {
-                             if (!result.isCancelled) {
-                               const auto& wifi = std::get<WifiResult>(result.data);
-                               connectedIP = wifi.ip;
-                               connectedSSID = wifi.ssid;
-                             }
-                             onWifiSelectionComplete(!result.isCancelled);
-                           });
+    startWifiSelection(true);
   } else {
     // AP mode - start access point
     state = WebServerActivityState::AP_STARTING;
@@ -300,6 +292,33 @@ void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) 
     startAccessPoint();
   }
 }
+
+void CrossPointWebServerActivity::startWifiSelection(const bool autoConnect) {
+  state = WebServerActivityState::WIFI_SELECTION;
+  startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput, autoConnect),
+                         [this](const ActivityResult& result) {
+                           if (!result.isCancelled) {
+                             const auto& wifi = std::get<WifiResult>(result.data);
+                             connectedIP = wifi.ip;
+                             connectedSSID = wifi.ssid;
+                           }
+                           onWifiSelectionComplete(!result.isCancelled);
+                         });
+}
+
+namespace {
+// Skerb: "Change network" button at the bottom of the joined-network transfer screen (touch devices).
+TouchActionButtons::Layout changeNetworkButton(const GfxRenderer& renderer) {
+  const auto& theme = UITheme::getInstance();
+  const auto& metrics = theme.getMetrics();
+  const Rect safe = theme.getScreenSafeArea(renderer, true, false);
+  const int top = safe.y + safe.height - metrics.verticalSpacing * 4 - TouchActionButtons::kDefaultHeight;
+  return TouchActionButtons::vertical(
+      Rect{safe.x + metrics.contentSidePadding, top, std::max(1, safe.width - metrics.contentSidePadding * 2),
+           TouchActionButtons::kDefaultHeight},
+      1);
+}
+}  // namespace
 
 void CrossPointWebServerActivity::onWifiSelectionComplete(const bool connected) {
   if (connected) {
@@ -449,6 +468,25 @@ void CrossPointWebServerActivity::loop() {
     // Handle DNS requests for captive portal (AP mode only)
     if (isApMode && dnsServer) {
       dnsServer->processNextRequest();
+    }
+
+    // Skerb: pick a different network without leaving File Transfer. Stop serving, drop the link, and open the
+    // network list (no auto-connect) so the next connection is the user's choice.
+    if (!isApMode) {
+      int tx = 0;
+      int ty = 0;
+      const bool tapped = mappedInput.hasTouch() && mappedInput.wasScreenTapped(tx, ty) &&
+                          TouchActionButtons::indexAt(changeNetworkButton(renderer), tx, ty) == 0;
+      if (tapped || mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+        LOG_INF("WEBACT", "Change network requested");
+        MDNS.end();
+        stopWebServer();
+        WiFi.disconnect();
+        consecutiveDisconnects = 0;
+        firstDisconnectAt = 0;
+        startWifiSelection(false);
+        return;
+      }
     }
 
     // STA mode: Monitor WiFi connection health
@@ -640,8 +678,13 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
   }
 
-  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_EXIT)), "", "", "");
+  const auto labels =
+      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_EXIT)), isApMode ? "" : tr(STR_CHANGE_NETWORK), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  if (!isApMode && mappedInput.hasTouch()) {
+    const char* buttonLabels[1] = {tr(STR_CHANGE_NETWORK)};
+    TouchActionButtons::draw(renderer, changeNetworkButton(renderer), buttonLabels, -1, -1, UI_10_FONT_ID);
+  }
 }
 
 void CrossPointWebServerActivity::renderWifiIndicator(int subHeaderTop) const {
