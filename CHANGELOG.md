@@ -20,6 +20,8 @@
 
 ### Added
 
+- Wi-Fi page: Sleep pictures upload that saves into the folder the sleep screen reads (/.sleep or /sleep, created if missing). Files now lists the hidden /.sleep folder so pictures can be deleted over Wi-Fi.
+
 - Notes: a notepad on the reader. Open it from the Library or Home menu, or the sheet you get by swiping up in a book. Notes are plain text files in /notes on the card. New note and Add type with the on-screen keyboard; hold a note to delete it.
 - Warmth bar in the pull-down, under the light bar, when the light can change color.
 

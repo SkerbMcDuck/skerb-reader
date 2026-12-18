@@ -44,6 +44,7 @@
 
 #include "AppVersion.h"
 #include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "FontInstaller.h"
 #include "OpdsServerStore.h"
 #include "ProtectedPaths.h"
@@ -367,6 +368,23 @@ String normalizeWebPath(const String& inputPath) {
   return result;
 }
 
+// Skerb: the reader's default sleep folder is the dot-folder /.sleep, so the file manager must show it even though
+// other dot-items stay hidden.
+bool isRootSleepFolderName(const String& name) { return name.equalsIgnoreCase(".sleep"); }
+
+// The folder the sleep screen reads pictures from: the saved preference, else /.sleep, else /sleep (which may not
+// exist yet; uploads create it). Mirrors resolvePreferredSleepDirectory() in SleepActivity.cpp.
+String activeSleepFolder() {
+  if (!APP_STATE.preferredSleepFolderPath.empty() && Storage.exists(APP_STATE.preferredSleepFolderPath.c_str()))
+    return String(APP_STATE.preferredSleepFolderPath.c_str());
+  char resolved[16];
+  if (FsHelpers::resolveRootDirectoryIgnoreCase("/.sleep", resolved, sizeof(resolved)) && Storage.exists(resolved))
+    return String(resolved);
+  if (FsHelpers::resolveRootDirectoryIgnoreCase("/sleep", resolved, sizeof(resolved)) && Storage.exists(resolved))
+    return String(resolved);
+  return String("/sleep");
+}
+
 bool isProtectedPath(const String& path) {
   if (protectedpaths::isSensitivePath(path.c_str())) return true;
   // Hidden/system items stay out of the default file-manager view. Enabling
@@ -385,7 +403,7 @@ bool isProtectedPath(const String& path) {
 
     String segment = path.substring(start, end);
 
-    if (segment.startsWith(".")) return true;
+    if (segment.startsWith(".") && !(start <= 1 && isRootSleepFolderName(segment))) return true;
 
     for (const auto* item : HIDDEN_ITEMS) {
       if (segment.equals(item)) return true;
@@ -879,6 +897,7 @@ void CrossPointWebServer::handleStatus() const {
     if (total && used <= total) doc["sdFree"] = total - used;
   }
   doc["uptime"] = millis() / 1000;
+  doc["sleepFolder"] = activeSleepFolder();
   // ?plugin=<name> adds a stable device ID for that plugin: sha256(secret ||
   // name). Not reversible to any hardware ID, and different per plugin.
   std::string plugin = server->arg("plugin").c_str();
@@ -953,7 +972,9 @@ bool CrossPointWebServer::scanFiles(const char* path, const FileVisitor visitor,
       auto fileName = String(name);
 
       // Skip hidden items (starting with ".")
-      bool shouldHide = (!SETTINGS.showHiddenFiles && fileName.startsWith(".")) ||
+      const bool atRoot = path[0] == '/' && path[1] == '\0';
+      bool shouldHide = (!SETTINGS.showHiddenFiles && fileName.startsWith(".") &&
+                         !(atRoot && isRootSleepFolderName(fileName))) ||
                         protectedpaths::isSensitivePath((String(path) + "/" + fileName).c_str());
 
       // Treat OS/device metadata like other hidden items: keep it out of the

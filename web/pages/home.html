@@ -14,6 +14,16 @@
   <p class="hint">Books go into the Books folder. A book that is already there is skipped. More options in <a href="/files">Files</a>.</p>
 </div>
 <div class="card">
+  <h2>Sleep pictures</h2>
+  <form id="sleepForm">
+    <p><input style="max-width:100%" type="file" accept=".bmp,.png,image/bmp,image/png" multiple id="sleepFiles"></p>
+    <button type="submit" id="sendSleep">Add sleep pictures</button>
+    <progress hidden id="sleepProgress" max="100" style="width:100%"></progress>
+    <p role="status" id="sleepStatus"></p>
+  </form>
+  <p class="hint">Goes into <span id="sleepFolder">the sleep folder</span>, the one the reader uses. BMP works best (480 x 800). To delete one, open it in <a href="/files">Files</a>.</p>
+</div>
+<div class="card">
   <div class="info-row">
     <span class="label">Version</span>
     <span class="value" id="version"></span>

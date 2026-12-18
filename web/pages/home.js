@@ -75,6 +75,56 @@ fetch('/api/status').then(r => r.json()).then(data => {
     }
   };
 
+  // Sleep pictures go to the folder the sleep screen actually reads (/.sleep or /sleep), made if missing.
+  let sleepFolder = '/sleep';
+  fetch('/api/status').then(r => r.json()).then(data => {
+    if (typeof data.sleepFolder === 'string' && data.sleepFolder.startsWith('/')) sleepFolder = data.sleepFolder;
+    el('sleepFolder').textContent = sleepFolder;
+  }).catch(() => {});
+  function sendTo(folder, file, bar) {
+    return new Promise((resolve, reject) => {
+      const req = new XMLHttpRequest();
+      req.open('POST', '/upload?path=' + encodeURIComponent(folder));
+      req.upload.onprogress = event => {
+        if (event.lengthComputable) el(bar).value = 100 * event.loaded / event.total;
+      };
+      req.onload = () => req.status === 200 ? resolve('sent') :
+        /exist/i.test(req.responseText) ? resolve('skipped') : reject(new Error(req.responseText || 'Upload failed'));
+      req.onerror = req.onabort = () => reject(new Error('Connection lost.'));
+      const data = new FormData();
+      data.append('file', file, file.name);
+      req.send(data);
+    });
+  }
+  el('sleepForm').onsubmit = async event => {
+    event.preventDefault();
+    const files = Array.from(el('sleepFiles').files);
+    const status = el('sleepStatus');
+    if (!files.length) { status.textContent = 'Choose one or more .bmp or .png pictures first.'; return; }
+    el('sendSleep').disabled = true;
+    el('sleepProgress').hidden = false;
+    let sent = 0, skipped = 0;
+    try {
+      const folder = new FormData();
+      folder.append('name', sleepFolder.slice(1));
+      folder.append('path', '/');
+      await fetch('/mkdir', {method: 'POST', body: folder}).catch(() => {});
+      for (const [i, file] of files.entries()) {
+        status.textContent = 'Sending ' + (i + 1) + ' of ' + files.length + ': ' + file.name;
+        el('sleepProgress').value = 0;
+        (await sendTo(sleepFolder, file, 'sleepProgress')) === 'sent' ? sent++ : skipped++;
+      }
+      el('sleepFiles').value = '';
+      status.textContent = 'Done. Added ' + sent + (skipped ? ', skipped ' + skipped + ' already there' : '') + '.';
+    } catch (err) {
+      status.textContent = 'Added ' + sent + '. Stopped: ' + err.message;
+    } finally {
+      el('sendSleep').disabled = false;
+      el('sleepProgress').hidden = true;
+      refreshCapacity();
+    }
+  };
+
   el('stage').onsubmit = async event => {
     event.preventDefault();
     const jobs = ['tools', 'reader'].map(role => [role, el(role + 'Bin').files[0]]).filter(pair => pair[1]);
