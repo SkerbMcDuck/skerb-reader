@@ -124,6 +124,17 @@ TEST(LibraryFold, SingleLetterOpeningWordsStayInTitleSortKeys) {
   EXPECT_EQ(library::foldedGroupInitial(fold("A Tale of Two Cities")), static_cast<uint32_t>('a'));
 }
 
+TEST(LibraryTitleSort, SkipsLeadingEnglishArticles) {
+  EXPECT_EQ(library::titleSortFold("The Hobbit"), "hobbit");
+  EXPECT_EQ(library::titleSortFold("A Wizard of Earthsea"), "wizard of earthsea");
+  EXPECT_EQ(library::titleSortFold("An Inquiry"), "inquiry");
+  EXPECT_EQ(library::titleSortFold("The"), "the");
+  EXPECT_EQ(library::titleSortFold("Theory of Everything"), "theory of everything");
+  EXPECT_EQ(library::titleSortFold("Atlas Shrugged"), "atlas shrugged");
+  EXPECT_EQ(library::titleSortFold("Dracula"), "dracula");
+  EXPECT_EQ(library::foldedGroupInitial(library::titleSortFold("The Hobbit")), static_cast<uint32_t>('h'));
+}
+
 TEST(LibraryAuthorKey, OrderAndPunctuationDoNotMatter) {
   const std::string expected = authorKey("Lu Xun");
   EXPECT_FALSE(expected.empty());

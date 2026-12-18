@@ -2,6 +2,7 @@
 
 #include "SimulatorHomeKeyInput.h"
 
+#include <HalGPIO.h>
 #include <SDL.h>
 
 SimulatorHomeKeyInput simulatorHomeKeyInput;
@@ -14,6 +15,9 @@ void SimulatorHomeKeyInput::update() {
   const uint8_t* keyboardState = SDL_GetKeyboardState(nullptr);
   updateState(keyboardState != nullptr && keyboardState[SDL_SCANCODE_H], SDL_GetTicks());
 
+  // Scripted HOME key presses (CROSSPOINT_SIM_INPUT_SCRIPT "HOME:<ms>") arrive through the simulator GPIO.
+  if (gpio.wasHomeKeyTapped()) tappedThisFrame = true;
+  if (gpio.wasHomeKeyLongPressed()) longPressedThisFrame = true;
   if (injectedTap) {
     tappedThisFrame = true;
     injectedTap = false;

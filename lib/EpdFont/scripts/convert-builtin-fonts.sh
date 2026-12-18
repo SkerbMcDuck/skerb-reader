@@ -246,6 +246,15 @@ python fontconvert.py inter_8_regular 8 \
   ../builtinFonts/source/NotoSansArabic/NotoSansArabic-Regular.ttf \
   --additional-intervals 0x05D0,0x05EA "${AZERBAIJANI_INTERVALS[@]}" "${ARABIC_INTERVALS[@]}" > ../builtinFonts/inter_8_regular.h
 
+# Skerb Reader heading font - Bungee, Latin only to keep it small.
+
+python fontconvert.py bungee_12_regular 12 \
+  ../builtinFonts/source/Bungee/Bungee-Regular.ttf \
+  --no-default-intervals \
+  --additional-intervals 0x20,0x7E \
+  --additional-intervals 0xA0,0x17F \
+  --additional-intervals 0x2010,0x2026 > ../builtinFonts/bungee_12_regular.h
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

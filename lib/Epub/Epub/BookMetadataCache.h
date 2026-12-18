@@ -21,6 +21,7 @@ class BookMetadataCache {
     // Used by the Library metadata-only scan; the reader cache format remains unchanged.
     std::string series;
     std::string subject;
+    int publishYear = 0;  // from the first dc:date; 0 when missing or unset (Calibre writes year 101)
     std::string coverItemHref;
     std::string textReferenceHref;
   };

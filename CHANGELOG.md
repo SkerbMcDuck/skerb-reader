@@ -1,3 +1,83 @@
+## [Unreleased] - Skerb Reader
+
+### Changed
+
+- On X4 Pro, a quick tap on the left or right third of a book page turns the page again, and a quick tap in the middle opens the reading panel. Word lookup is hold-only everywhere: hold a word for half a second to define it; a hold never turns the page.
+- The swipe-down light panel no longer leaves an empty row on Home and in the Library.
+- The Wi-Fi page refreshes free SD space after book uploads and before staging firmware.
+
+- Settings > System > Release Notes is now Changelog: a short per-build log with a "Test these first" list on top. It pops up once after an update that changes it.
+
+- The light panel (swipe down) shows symbols instead of words: a bulb turns the light on and off, a flame switches warm and cool light, and a sun or moon switches dark mode. The icons now stand upright with no button outline, and each one changes look with its state: filled bulb or struck-out bulb, flame or snowflake, moon or sun.
+- Rotate is gone. A sideways screen saved by an older build is reset to portrait once, and the two-finger rotate gesture is off. Each book's own settings are kept.
+- No hidden key-at-wake shortcut to Tools any more: holding side Down while waking opens the SD firmware picker. Switch apps from the menu.
+- The Wi-Fi transfer page puts Send books first (three short steps, into the Books folder), shows only the version and free SD space, and folds the firmware update into its own section.
+- The PC cover tool (scripts/skerb/make_reader_covers.py) fits the whole cover on the cover page instead of cropping it, while small Library tiles fill their slot so the grid stays even. Older pictures are remade once without touching reading progress.
+
+- On X4 Pro, turn pages with horizontal swipes or the physical page buttons. Tap an EPUB word to look it up.
+- Hold Home or swipe down in an EPUB to open the reading panel. Clips is beside Jump, and both light sliders have fine adjustment buttons.
+- The reading panel shows active radio icons. Use Settings > System to switch to Tools and the physical sleep shortcut to sleep.
+
+### Fixed
+
+- Library tiles show the whole cover instead of cutting off the top and bottom; the frame fits each cover.
+
+- Old Library tiles are now remade once so every tile fills its slot evenly (the earlier fix touched a picture the Library does not show).
+
+- Home with no current book: the Library and Settings icons now open.
+
+- The reader now makes its own covers the same way as the PC tool: Library tiles fill their slot and Home and the cover page show the whole cover, so books sent over Wi-Fi or Calibre look right without a PC step. Old cropped big covers and uneven Library tiles from the first PC tool are remade once automatically.
+
+- File Transfer's Change network list now scans for nearby networks instead of showing only Add hidden network: the reader stops the current connection attempt first and retries the scan if the radio is still busy.
+
+### Added
+
+- File Transfer: a Change network button while the reader auto-connects to the last Wi-Fi and on the connected screen, so you can pick another network without leaving.
+
+- Wi-Fi page: Sleep pictures upload that saves into the folder the sleep screen reads (/.sleep or /sleep, created if missing). Files now lists the hidden /.sleep folder so pictures can be deleted over Wi-Fi.
+
+- Notes: a notepad on the reader. Open it from the Library or Home menu, or the sheet you get by swiping up in a book. Notes are plain text files in /notes on the card. New note and Add type with the on-screen keyboard; hold a note to delete it.
+- Warmth bar in the pull-down, under the light bar, when the light can change color.
+
+- Jump: the book's chapters (tap one to go there) and a bar to scrub to any point, then Go.
+- Swipe up in a book opens a small sheet with the cover and Home, Library, Notes and Settings.
+- Switch to Tools (Settings > System) restarts into the X4 Pro Tools app when it is installed in the second slot.
+- After an SD firmware update, the reader puts Tools back from /firmware/tools.bin (or /tools.bin) on the card.
+- Get books on the Home menu opens Calibre Wireless. USB Drive is in Settings.
+- Your place in a book is kept when the file is renamed, moved or deleted and put back: books are recognized by their contents. Deleting a book on the reader keeps its place too; Reset Progress is the way to clear it.
+- Home shows the book you are reading as one big cover; tap it to read. Under it, a bar shows how far in you are. Two icons at the bottom open the Library and Settings. Swipe left or right for your other recent books, and past the last one into the Library.
+- The cover page is just the cover, full screen. Swipe left or tap to read (it picks up where you left off), swipe right or press Back to go back, hold for a menu with Reset Progress.
+- Holding a cover, on Home, in the Library or on the cover page, opens a short menu: Reset Progress, Pin to Home (or Unpin), and Remove from Home.
+- The Home key works like a phone's: press it to go Home from anywhere (on Home it jumps back to your current book), hold it for the menu.
+- Screenshots go into their own /screenshots folder. Screenshots in the Home menu lists them; open one to look at it and swipe through, hold for Delete.
+- Library covers on a touch screen show no selected first book and no title line above them.
+- Dictionaries work as soon as they are on the SD card, and a word hold of half a second looks it up.
+- Each book uses the dictionary of its era by itself, from its publication year (Johnson 1755, Webster 1828, Webster 1913, or modern). The book's dictionary setting is now "Auto (by year)" instead of "Use Global"; picking a dictionary by hand for a book sticks, and picking Auto again goes back to the era pick. It is checked on every open, so a corrected year or a new dictionary takes effect.
+- Tap an empty spot on the Library covers to flip a page; a tap on a cover always opens it.
+- A-Z in the Library header opens a letter grid to jump straight to a letter.
+
+### Changed
+
+- Progress shows as a bar with its percentage on Home, the cover page and the cockpit.
+- Home key: a press or a double tap goes Home at once, from anywhere; hold for the menu. On Home's first page it flashes "Home" so you can tell it was seen. (A double tap used to toggle the light, which made the key look dead.)
+- The Home menu uses the Skerb look and no longer lists Clippings (they live with their book, under Jump > Marks).
+- The reading menu no longer offers the QR page or reading pace.
+- The Library uses the same gestures as everywhere else: swipe from the bottom edge goes Home, from the top edge opens the quick panel; other swipes flip pages.
+- Library covers come up fast: a never-opened book reads only its cover, and the next page is made while you look at the current one.
+- Sleep always shows a picture from the sleep folder (pin one as favorite to keep just that one).
+- Going to sleep is faster, and plain image sleep screens skip the "Entering sleep" popup.
+- A book moves to the front of your recent books only after you turn a few pages in it.
+- Library title sort skips a leading The, A or An.
+- One look: the Skerb theme is always on. Settings from earlier builds get the Skerb defaults once.
+- Back goes one step: a book opened from the Library returns to the Library, and from Home returns Home.
+
+### Removed
+
+- Reading stats: no stats screens, Stats icon, time or time-of-day tracking. Only how far you are in each book is kept.
+- Settings no longer list Reading Stats, Sync Server, OPDS or Plugins; File Transfer on Home is replaced by Get books. The nearby reader-to-reader code stays in for later.
+- The quote sleep screen maker (Make Sleep Screen on clippings) and the sleep queue code.
+- Screenshots no longer go into the sleep folder.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

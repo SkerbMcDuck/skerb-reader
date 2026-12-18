@@ -155,6 +155,8 @@ class Epub {
   // afford a full load() per book.
   bool loadMetadata(std::string& title, std::string& author, bool allowCachedMetadata = true,
                     std::string* series = nullptr, std::string* genre = nullptr, std::string* seriesIndex = nullptr);
+  // Year from the OPF's first dc:date (Calibre's Published field), or 0 when missing. Parses only the OPF metadata.
+  int loadPublishYear();
   // Loads optional stable-page and source-spine metadata after a Skip-mode open.
   // Failure leaves normal size-based progress available.
   bool loadXLocations();
@@ -200,6 +202,11 @@ class Epub {
   // ratios, depending on the source image dimensions.
   bool generateAdaptiveThumbBmp(int width, int height, const GfxRenderer* renderer = nullptr,
                                 int readerFontId = 0) const;
+  // Skerb: writes the whole cover, never cropped, scaled to fit inside width x height, at the normal thumbnail
+  // path (getThumbBmpPath(width, height)). The file can be narrower or shorter than the frame; readers centre it.
+  bool generateWholeThumbBmp(int width, int height, const GfxRenderer* renderer = nullptr, int readerFontId = 0) const;
+  bool generateWholeThumbBmpFromSource(int width, int height, const GfxRenderer* renderer = nullptr,
+                                       int readerFontId = 0);
   uint8_t* readItemContentsToBytes(const std::string& itemHref, size_t* size = nullptr,
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize,
@@ -256,5 +263,6 @@ class Epub {
   std::string getCachedCoverImagePath(const std::string& coverImageHref) const;
   bool ensureCachedCoverImage(const std::string& coverImageHref, std::string& outPath) const;
   bool generateThumbBmpInternal(int width, int height, bool adaptiveContain, const GfxRenderer* renderer,
-                                int readerFontId, const std::string* coverHrefOverride = nullptr) const;
+                                int readerFontId, const std::string* coverHrefOverride = nullptr,
+                                bool wholeCover = false) const;
 };

@@ -21,6 +21,7 @@ class ContentOpfParser final : public Print {
     IN_BOOK_LANGUAGE,
     IN_BOOK_IDENTIFIER,
     IN_BOOK_SUBJECT,
+    IN_BOOK_DATE,
     IN_BOOK_COLLECTION,
     IN_BOOK_COLLECTION_TYPE,
     IN_BOOK_COLLECTION_POSITION,
@@ -55,6 +56,7 @@ class ContentOpfParser final : public Print {
   std::string identifierText;
   uint8_t identifierKind = 0;
   bool subjectTruncated = false;
+  bool dateTruncated = false;
   bool seriesTruncated = false;
   bool collectionTypeTruncated = false;
   bool collectionPositionTruncated = false;
@@ -135,6 +137,7 @@ class ContentOpfParser final : public Print {
   std::string isbn;
   std::string asin;
   std::string subject;
+  std::string date;  // first dc:date, e.g. "1851" or "1851-10-18"
   std::string series;
   std::string seriesIndex;
   std::string tocNcxPath;

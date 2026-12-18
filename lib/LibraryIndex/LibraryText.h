@@ -52,6 +52,11 @@ std::string fold(std::string_view text);
 // Reuse caller-owned storage for scans. `text` must not alias `out`.
 void foldInto(std::string_view text, std::string& out);
 
+// Title sort key: fold(title) without a leading English article, so "The Hobbit"
+// files under H and "A Wizard of Earthsea" under W, as a library shelves them.
+// A title that is only the article keeps it.
+std::string titleSortFold(std::string_view title);
+
 // First letter of an already-folded sort key, or 0 when the key starts with a
 // number/non-letter. The Library renders 0 as its shared '#' group.
 uint32_t foldedGroupInitial(std::string_view folded);

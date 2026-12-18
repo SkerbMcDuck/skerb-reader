@@ -77,6 +77,7 @@
 #include "SdCardFont.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "SkerbPanels.h"
 #include "WordRef.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/reader/ControlsOptionsActivity.h"
@@ -95,8 +96,11 @@
 #include "fontIds.h"
 #include "sync/BookSyncFile.h"
 #include "util/BookCacheUtils.h"
+#include "util/BookIdentity.h"
 #include "util/BookMoveUtils.h"
 #include "util/Dictionary.h"
+#include "util/DictionaryEraPick.h"
+#include "util/DictionaryRegistry.h"
 #include "util/ScreenshotUtil.h"
 
 namespace {
@@ -109,7 +113,7 @@ void idleReaderDisplayDuringBuild() {
 #endif
 }
 
-constexpr unsigned long TOUCH_DICTIONARY_LOOKUP_HOLD_MS = 1000;
+constexpr unsigned long TOUCH_DICTIONARY_LOOKUP_HOLD_MS = 500;  // phone-like: half a second
 // pagesPerRefresh now comes from SETTINGS.getRefreshFrequency()
 constexpr unsigned long longPressMenuMs = 600;
 constexpr uint16_t DEFAULT_AUTO_PAGE_TURN_INTERVAL_S = 30;
@@ -2543,7 +2547,20 @@ void EpubReaderActivity::onEnter() {
   pageLoadRetryCount = 0;
   touchReaderDrawerState = initialReaderDrawerState(mappedInput.hasTouchHardware());
 
+  openingStartedAt = millis();
   MemoryBudget::logEpubHeapPools("reader enter");
+  // A dictionary dropped on the card works on the first held word: when none is chosen yet (or the chosen one was
+  // removed), find one now (one folder listing) instead of waiting for the reader menu or Settings to scan.
+  if (dictionaryRegistry.getEntries().empty()) {
+    const std::string dictPath = Dictionary::readConfiguredDictPath();
+    if (dictPath.empty() ? !Dictionary::hasGlobalDictPathFile() : !Dictionary::existsAt(dictPath)) {
+      dictionaryRegistry.discover();
+    }
+  }
+  // A renamed or moved book picks up where you left off (recognized by its contents, see BookIdentity).
+  if (epub) BookIdentity::adoptProgress(epub->getPath(), epub->getCachePath());
+  // Default to Modern unless a dictionary was picked for this book.
+  if (epub) DictionaryEraPick::apply(*epub);
 
   // epub is a required collaborator: ReaderActivity dereferences it before handing it
   // over, and onExit() unconditionally tears down the setup below. Returning early here
@@ -2553,13 +2570,11 @@ void EpubReaderActivity::onEnter() {
   ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
   showOpeningFeedback();
   epub->setupCacheDir();
-  {
-    GfxRenderer::FrameBufferLoan loan(renderer);
-    epub->ensureOptimizerImageIndex();
-  }
-  showOpeningFeedback();
+  const auto fontsAt = millis();
   sdFontSystem.setSettingsPersistenceCallback(persistReaderSdFontSettingsForBook, this);
   ensureReaderSdFontLoaded(renderer, epub.get());
+  LOG_INF("OPEN", "entry=%lu fonts=%lu ms", (unsigned long)(fontsAt - openingStartedAt),
+          (unsigned long)(millis() - fontsAt));
   showOpeningFeedback();
   ImageBlock::clearSessionRenderFailures();
   ImageBlock::setExtractor(
@@ -2702,10 +2717,11 @@ void EpubReaderActivity::onEnter() {
   APP_STATE.saveToFile();
   const RecentBook::CoverState coverState =
       epub->hasCoverImage() ? RecentBook::CoverState::Unknown : RecentBook::CoverState::Missing;
+  forwardTurnsThisVisit = 0;
+  promotedThisVisit = false;
   if (!skipRecentBookUpdateOnEntry) {
-    RECENT_BOOKS.addOrUpdateBook(epub->getPath(), epub->getTitle(), epub->getAuthor(),
-                                 coverState == RecentBook::CoverState::Missing ? "" : epub->getThumbBmpPath(),
-                                 coverState);
+    RECENT_BOOKS.noteOpened(epub->getPath(), epub->getTitle(), epub->getAuthor(),
+                            coverState == RecentBook::CoverState::Missing ? "" : epub->getThumbBmpPath(), coverState);
   }
 
   showOpeningFeedback();
@@ -2775,6 +2791,91 @@ void EpubReaderActivity::onExit() {
   }
 
   restoreGlobalReaderSettings();
+}
+
+bool EpubReaderActivity::openSkerbCockpit() {
+  if (!epub) return false;
+  CockpitInfo info;
+  info.inBook = true;
+  {
+    RenderLock lock(*this);
+    info.percent = getCurrentBookProgressPercent();
+    if (section && section->pageCount > 0) info.pagesLeftInChapter = section->pageCount - section->currentPage - 1;
+  }
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, std::move(info));
+  if (!cockpit) {
+    LOG_ERR("ERE", "OOM: cockpit");
+    return false;
+  }
+  pauseReadingPaceTimer("cockpit");
+  startActivityForResult(std::move(cockpit), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+  return true;
+}
+
+void EpubReaderActivity::openJump() {
+  if (!epub) return;
+  int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  float percent = 0.0f;
+  {
+    RenderLock lock(*this);
+    if (section) tocIndex = section->getTocIndexForPage(section->currentPage);
+    percent = getCurrentBookProgressPercent();
+  }
+  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent);
+  if (!jump) {
+    LOG_ERR("ERE", "OOM: jump");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(jump), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+}
+
+void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
+  resumeReadingPaceTimer("skerb_panel_return");
+  const auto* menu = std::get_if<MenuResult>(&result.data);
+  if (result.isCancelled || !menu) {
+    requestUpdate();
+    return;
+  }
+  switch (static_cast<SkerbPanelAction>(menu->action)) {
+    case SkerbPanelAction::BookSettings:
+      openReaderMenu();
+      return;
+    case SkerbPanelAction::Rotate:
+      handleTwoFingerRotation(true);
+      return;
+    case SkerbPanelAction::Search:
+    case SkerbPanelAction::Sort:
+      break;
+    case SkerbPanelAction::Jump:
+      openJump();
+      return;
+    case SkerbPanelAction::Chapter: {
+      if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
+      const auto item = epub->getTocItem(menu->drawerValue);
+      if (item.spineIndex < 0) break;
+      RenderLock lock(*this);
+      clearFootnotePreviewState();
+      currentSpineIndex = item.spineIndex;
+      pendingAnchor = item.anchor;
+      nextPageNumber = 0;
+      section.reset();
+      armReadingPaceWarmup("chapter_jump");
+      break;
+    }
+    case SkerbPanelAction::Dictionary:
+      onReaderMenuConfirm(EpubReaderMenuAction::SET_BOOK_DICTIONARY, false);
+      return;
+    case SkerbPanelAction::Marks:
+      onReaderMenuConfirm(EpubReaderMenuAction::VIEW_CLIPPINGS, false);
+      return;
+    case SkerbPanelAction::Percent:
+      jumpToPercent(static_cast<float>(menu->drawerPage) / 100.0f);
+      break;
+    case SkerbPanelAction::None:
+      break;
+  }
+  requestUpdate();
 }
 
 void EpubReaderActivity::openReaderMenu() {
@@ -3396,15 +3497,15 @@ void EpubReaderActivity::loop() {
   }
 #endif
 
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput,
-                                                      epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()));
+  const auto touch = ReaderUtils::detectTouchPageTurn(
+      renderer, mappedInput, epub && ReaderUtils::isRtlBookLanguage(epub->getLanguage()), mappedInput.hasHomeKey());
   const int bottomTapHeight =
       SETTINGS.readerStatusBar(ReaderStatusBarPosition::Bottom).hidden ? 0
       : automaticPageTurnActive
           ? std::max(UITheme::getStatusBarHeight(renderer),
                      UITheme::getProgressBarHeight() + UITheme::getReaderStatusBarTextHeight(renderer))
           : UITheme::getStatusBarHeight(renderer);
-  if (SETTINGS.tapToHideStatusBar && touch.tapped &&
+  if (!mappedInput.hasHomeKey() && SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, bottomTapHeight) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y,
                                       UITheme::getReaderStatusBarHeight(ReaderStatusBarPosition::Top, renderer)))) {
@@ -3748,9 +3849,17 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  // Enter reader menu activity.
-  if (!endOfBookMenuOpen && (confirmReleased || ReaderUtils::isTouchMenuGesture(mappedInput))) {
+  // A quick middle tap opens the same reading panel as holding Home.
+  if (!endOfBookMenuOpen && (mappedInput.wasReaderMenuHold() || (touch.menu && mappedInput.hasHomeKey())) &&
+      openSkerbCockpit()) {
+    return;
+  }
+
+  // Keep the alternate reader-menu gesture on touch devices without a Home key.
+  if (!endOfBookMenuOpen &&
+      (confirmReleased || touch.menu || (!mappedInput.hasHomeKey() && ReaderUtils::isTouchMenuGesture(mappedInput)))) {
     openReaderMenu();
+    return;
   }
 
   if (!endOfBookMenuOpen && handleTouchDictionaryLookup()) {
@@ -3782,6 +3891,11 @@ void EpubReaderActivity::loop() {
     const int depth = footnoteDepth.load(std::memory_order_relaxed);
     if (depth > 0) {
       if (!restoreSavedPosition(depth)) deferredFootnoteBackDepth = depth;
+      return;
+    }
+    // One step back: a book opened from the Library returns to the list; otherwise Home.
+    if (activityManager.takeReturnToLibraryOnBack()) {
+      activityManager.goToLibrary();
       return;
     }
     onGoHome();
@@ -4167,7 +4281,7 @@ std::unique_ptr<Page> EpubReaderActivity::reloadDictionaryLookupPageCallback(voi
 }
 
 void EpubReaderActivity::openWordSelect(bool framebufferContainsPage, int initialTouchX, int initialTouchY,
-                                        bool autoLookupInitialWord) {
+                                        bool autoLookupInitialWord, const bool lookupOnTap) {
   std::unique_ptr<Page> pageForLookup;
   ReaderViewportLayout layout{};
   std::string bookCachePath;
@@ -4214,13 +4328,15 @@ void EpubReaderActivity::openWordSelect(bool framebufferContainsPage, int initia
   const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(bookCachePath);
   // The activity outlives this call, so it must be heap-owned; make the fixed-size
   // object allocation fallible instead of aborting the firmware when memory is tight.
+  uint8_t wordAction = bookSettings.wordHoldAction == CrossPointSettings::WORD_HOLD_USE_GLOBAL
+                           ? SETTINGS.wordHoldAction
+                           : bookSettings.wordHoldAction;
+  if (lookupOnTap) wordAction = CrossPointSettings::WORD_HOLD_LOOKUP;
   auto wordSelect = makeUniqueNoThrow<DictionaryWordSelectActivity>(
       renderer, mappedInput, std::move(pageForLookup), layout.marginLeft, layout.marginTop, std::move(bookCachePath),
       std::move(nextPageFirstWord), hasNextPageForLookup, framebufferContainsPage, layout.marginBottom, initialTouchX,
       initialTouchY, autoLookupInitialWord, bookSettings.dictionarySdFontFamilyName,
-      bookSettings.dictionaryFontPointSize, this, &EpubReaderActivity::reloadDictionaryLookupPageCallback,
-      bookSettings.wordHoldAction == CrossPointSettings::WORD_HOLD_USE_GLOBAL ? SETTINGS.wordHoldAction
-                                                                              : bookSettings.wordHoldAction);
+      bookSettings.dictionaryFontPointSize, this, &EpubReaderActivity::reloadDictionaryLookupPageCallback, wordAction);
   if (!wordSelect) {
     LOG_ERR("DICT", "OOM allocating DictionaryWordSelectActivity (%u bytes)",
             static_cast<unsigned>(sizeof(DictionaryWordSelectActivity)));
@@ -6527,6 +6643,14 @@ bool EpubReaderActivity::isAtBookStart() const {
 }
 
 void EpubReaderActivity::pageTurn(bool isForwardTurn, const char* source) {
+  if (isForwardTurn && !promotedThisVisit && !skipRecentBookUpdateOnEntry && epub &&
+      ++forwardTurnsThisVisit >= kPageTurnsBeforePromote) {
+    promotedThisVisit = true;
+    const bool hasCover = epub->hasCoverImage();
+    RECENT_BOOKS.addOrUpdateBook(epub->getPath(), epub->getTitle(), epub->getAuthor(),
+                                 hasCover ? epub->getThumbBmpPath() : "",
+                                 hasCover ? RecentBook::CoverState::Unknown : RecentBook::CoverState::Missing);
+  }
   // Keep the chapter alive while the render task can replace it during loading.
   RenderLock lock(*this);
   if (!activeFootnotePreview) statusBarRelayoutOffset.reset();
@@ -7435,6 +7559,10 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     }
 
     const int renderFontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
+    if (openingStartedAt) {
+      LOG_INF("OPEN", "entry to first page layout=%lu ms", (unsigned long)(millis() - openingStartedAt));
+      openingStartedAt = 0;
+    }
     if (!renderContents(std::move(p), renderFontId, layout.marginTop, layout.marginRight, layout.marginBottom,
                         layout.marginLeft, /*updatePanel=*/true)) {
       currentPageFootnotes.clear();

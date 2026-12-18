@@ -1,0 +1,7 @@
+# Light panel "on" states, Tabler filled. Regenerate with:
+# python3 scripts/generate_icons.py --library tabler-filled \
+#   --manifest src/components/icons/skerbLightFilledIcons.manifest \
+#   --sizes 36 --out src/components/icons/skerbLightFilledIcons.h
+light-bulb-on = bulb
+light-warm = flame
+light-moon = moon

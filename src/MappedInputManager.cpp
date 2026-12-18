@@ -775,7 +775,7 @@ MappedInputManager::SwipeDir MappedInputManager::wasSwipe() const {
 bool MappedInputManager::wasBackGesture() const {
   if (!touchInputEnabled()) return false;
   // A disabled previous-page swipe must not fall through to Back/Home.
-  if (readerMode && SETTINGS.previousPageGesture != CrossPointSettings::TAP_AND_SWIPE &&
+  if (readerMode && !hasHomeKeyHardware() && SETTINGS.previousPageGesture != CrossPointSettings::TAP_AND_SWIPE &&
       SETTINGS.previousPageGesture != CrossPointSettings::SWIPE_ONLY) {
     return false;
   }

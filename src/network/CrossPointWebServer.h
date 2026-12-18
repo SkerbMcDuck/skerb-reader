@@ -60,6 +60,7 @@ class CrossPointWebServer {
 
   // Call this periodically to handle client requests
   void handleClient();
+  bool transferIdle() const;
 
   // Check if server is running
   bool isRunning() const { return running; }

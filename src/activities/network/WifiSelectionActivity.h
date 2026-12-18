@@ -94,6 +94,10 @@ class WifiSelectionActivity final : public Activity {
 
   // Whether we are attempting to auto-connect or auto-scan saved networks.
   bool autoConnecting = false;
+  bool changeNetworkTapped() const;
+  static constexpr uint8_t kScanRetries = 3;
+  uint8_t scanRetriesLeft = 0;
+  bool requestScan();
   bool tearDownWifiOnExit = false;
 
   // True when the user stopped auto-connect and asked to see the scan result.

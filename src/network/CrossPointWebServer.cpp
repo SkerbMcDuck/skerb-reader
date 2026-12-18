@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "CrossPointHttpServer.h"
+#include "SkerbImage.h"
 #include "util/UrlUtils.h"
 #ifndef SIMULATOR
 #include <lwip/sockets.h>
@@ -35,6 +36,7 @@
 #include <WiFi.h>
 #include <esp_efuse.h>
 #include <esp_efuse_table.h>
+#include <strings.h>
 
 #include <algorithm>
 #include <cctype>
@@ -43,6 +45,7 @@
 
 #include "AppVersion.h"
 #include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "FontInstaller.h"
 #include "OpdsServerStore.h"
 #include "ProtectedPaths.h"
@@ -366,6 +369,23 @@ String normalizeWebPath(const String& inputPath) {
   return result;
 }
 
+// Skerb: the reader's default sleep folder is the dot-folder /.sleep, so the file manager must show it even though
+// other dot-items stay hidden.
+bool isRootSleepFolderName(const String& name) { return strcasecmp(name.c_str(), ".sleep") == 0; }
+
+// The folder the sleep screen reads pictures from: the saved preference, else /.sleep, else /sleep (which may not
+// exist yet; uploads create it). Mirrors resolvePreferredSleepDirectory() in SleepActivity.cpp.
+String activeSleepFolder() {
+  if (!APP_STATE.preferredSleepFolderPath.empty() && Storage.exists(APP_STATE.preferredSleepFolderPath.c_str()))
+    return String(APP_STATE.preferredSleepFolderPath.c_str());
+  char resolved[16];
+  if (FsHelpers::resolveRootDirectoryIgnoreCase("/.sleep", resolved, sizeof(resolved)) && Storage.exists(resolved))
+    return String(resolved);
+  if (FsHelpers::resolveRootDirectoryIgnoreCase("/sleep", resolved, sizeof(resolved)) && Storage.exists(resolved))
+    return String(resolved);
+  return String("/sleep");
+}
+
 bool isProtectedPath(const String& path) {
   if (protectedpaths::isSensitivePath(path.c_str())) return true;
   // Hidden/system items stay out of the default file-manager view. Enabling
@@ -384,7 +404,7 @@ bool isProtectedPath(const String& path) {
 
     String segment = path.substring(start, end);
 
-    if (segment.startsWith(".")) return true;
+    if (segment.startsWith(".") && !(start <= 1 && isRootSleepFolderName(segment))) return true;
 
     for (const auto* item : HIDDEN_ITEMS) {
       if (segment.equals(item)) return true;
@@ -713,6 +733,18 @@ void CrossPointWebServer::stop() {
   LOG_DBG("WEB", "[MEM] Free heap final: %d bytes", ESP.getFreeHeap());
 }
 
+bool CrossPointWebServer::transferIdle() const {
+#ifndef SIMULATOR
+  constexpr unsigned long timeout = 10UL * 60 * 1000;
+  if (!server || wsUploadInProgress || upload.file) return false;
+  const unsigned long now = millis();
+  return now - static_cast<CrossPointHttpServer*>(server.get())->lastResponse >= timeout &&
+         (!wsLastCompleteAt || now - wsLastCompleteAt >= timeout);
+#else
+  return false;
+#endif
+}
+
 void CrossPointWebServer::handleClient() {
   static unsigned long lastDebugPrint = 0;
 
@@ -860,7 +892,13 @@ void CrossPointWebServer::handleStatus() const {
   doc["mode"] = apMode ? "AP" : "STA";
   doc["rssi"] = apMode ? 0 : WiFi.RSSI();
   doc["freeHeap"] = ESP.getFreeHeap();
+  if (server->hasArg("capacity")) {
+    const uint64_t total = Storage.totalBytes();
+    const uint64_t used = Storage.usedBytes();
+    if (total && used <= total) doc["sdFree"] = total - used;
+  }
   doc["uptime"] = millis() / 1000;
+  doc["sleepFolder"] = activeSleepFolder();
   // ?plugin=<name> adds a stable device ID for that plugin: sha256(secret ||
   // name). Not reversible to any hardware ID, and different per plugin.
   std::string plugin = server->arg("plugin").c_str();
@@ -935,8 +973,10 @@ bool CrossPointWebServer::scanFiles(const char* path, const FileVisitor visitor,
       auto fileName = String(name);
 
       // Skip hidden items (starting with ".")
-      bool shouldHide = (!SETTINGS.showHiddenFiles && fileName.startsWith(".")) ||
-                        protectedpaths::isSensitivePath((String(path) + "/" + fileName).c_str());
+      const bool atRoot = path[0] == '/' && path[1] == '\0';
+      bool shouldHide =
+          (!SETTINGS.showHiddenFiles && fileName.startsWith(".") && !(atRoot && isRootSleepFolderName(fileName))) ||
+          protectedpaths::isSensitivePath((String(path) + "/" + fileName).c_str());
 
       // Treat OS/device metadata like other hidden items: keep it out of the
       // default view, but let users manage it when Show Hidden Files is enabled.
@@ -1229,8 +1269,19 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
       return;
     }
 
-    // Check if file already exists.
-    if (Storage.exists(filePath.c_str())) {
+    const String role = server->arg("stage");
+    if (role.length()) {
+      if ((role != "tools" || filePath != "/firmware/tools.bin") &&
+          (role != "reader" || filePath != "/skerb-reader-update.bin")) {
+        state.error = "Invalid firmware destination";
+        return;
+      }
+      if (role == "tools" && !Storage.exists("/firmware") && !Storage.mkdir("/firmware")) {
+        state.error = "Cannot create firmware folder";
+        return;
+      }
+    }
+    if (!role.length() && Storage.exists(filePath.c_str())) {
       state.error = "File already exists: " + state.fileName;
       LOG_DBG("WEB", "[UPLOAD] Collision: %s", filePath.c_str());
       return;
@@ -1296,7 +1347,24 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
       String destination = state.path;
       if (!destination.endsWith("/")) destination += "/";
       destination += state.fileName;
-      if (!state.file.close() || !FilePublication::publish(HTTP_STAGE, destination.c_str(), false)) {
+      const String role = server->arg("stage");
+      const bool closed = state.file.close();
+      if (closed && role.length()) {
+#ifdef SIMULATOR
+        state.error = "Firmware staging requires an X4 Pro";
+        Storage.remove(HTTP_STAGE);
+        return;
+#else
+        const auto result = skerb_image::validate(HTTP_STAGE, role == "tools");
+        if (result != firmware_flash::Result::OK) {
+          state.error =
+              String("Rejected firmware. Check model, role and download: ") + firmware_flash::resultName(result);
+          Storage.remove(HTTP_STAGE);
+          return;
+        }
+#endif
+      }
+      if (!closed || !FilePublication::publish(HTTP_STAGE, destination.c_str(), role.length() != 0)) {
         state.error = "Failed to finish file on SD card";
         Storage.remove(HTTP_STAGE);
         return;

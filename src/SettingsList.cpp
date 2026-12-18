@@ -333,12 +333,13 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   // Persisted here, but edited from the nearby receive screen's folder picker.
   add(SettingInfo::String(StrId::STR_NEARBY_RECEIVE_FOLDER, SETTINGS.nearbyReceiveFolder,
                           sizeof(SETTINGS.nearbyReceiveFolder), "nearbyReceiveFolder"));
+  // Only reading stats used the idle threshold; with stats gone it stays off the Settings screen.
   add(SettingInfo::Value(StrId::STR_IDLE_TIME_THRESHOLD, &CrossPointSettings::readingIdleTimeThresholdUnits,
                          {CrossPointSettings::MIN_READING_IDLE_TIME_THRESHOLD_UNITS,
                           CrossPointSettings::MAX_READING_IDLE_TIME_THRESHOLD_UNITS, 1},
-                         "readingIdleTimeThresholdUnits", StrId::STR_CAT_SYSTEM));
-  add(SettingInfo::Toggle(StrId::STR_TRACK_READING_STATS, &CrossPointSettings::trackReadingStats, "trackReadingStats",
-                          StrId::STR_CAT_SYSTEM));
+                         "readingIdleTimeThresholdUnits"));
+  // Skerb Reader keeps no reading stats: no category, so the toggle stays off the Settings screen.
+  add(SettingInfo::Toggle(StrId::STR_TRACK_READING_STATS, &CrossPointSettings::trackReadingStats, "trackReadingStats"));
 
   // Frontlight quick-panel state: persisted + web-exposed, category-less so
   // it stays off the Settings screen (edited from the swipe-down panel).
