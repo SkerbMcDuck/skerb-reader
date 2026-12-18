@@ -232,7 +232,8 @@ class Epub {
   size_t getCumulativeSpineItemSize(int spineIndex) const;
   int getSpineIndexForTextReference() const;
   // Skerb: true when the spine document only shows the book's cover image (no text).
-  bool isCoverOnlySpine(int spineIndex) const;
+  // acceptAnyImage: any single picture counts, not only the cover image or a same-size copy.
+  bool isCoverOnlySpine(int spineIndex, bool acceptAnyImage) const;
   // Skerb: first spine index at or after startSpineIndex that is not a cover-only page.
   int firstSpineIndexPastCoverPages(int startSpineIndex) const;
 

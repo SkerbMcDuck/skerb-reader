@@ -3,6 +3,7 @@
 ### Changed
 
 - Starting a book you have never opened skips the book's own cover-only pages, since the Skerb cover page already showed the cover.
+- A book whose cover you changed in Calibre no longer opens on the publisher's old cover: a picture-only page at the very start of the book, or right after its cover page, is skipped on first open too.
 - Unsized pictures that already fill a large part of the page (charts, maps, plates) grow to fit the page instead of staying at their small native size.
 - With hyphenation on, paragraphs use balanced whole-paragraph line breaks and only hyphenate a word when a line would otherwise be left loose (at most two hyphenated lines in a row). Books lay out again once.
 - Each closed book appends its page-render and open times to /skerb-timing.txt on the SD card.

@@ -2573,7 +2573,7 @@ int Epub::getSpineIndexForTextReference() const {
   return 0;
 }
 
-bool Epub::isCoverOnlySpine(const int spineIndex) const {
+bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) const {
   if (!bookMetadataCache || !bookMetadataCache->isLoaded()) return false;
   if (spineIndex < 0 || spineIndex >= getSpineItemsCount()) return false;
   const std::string& coverHref = bookMetadataCache->coreMetadata.coverItemHref;
@@ -2591,6 +2591,7 @@ bool Epub::isCoverOnlySpine(const int spineIndex) const {
     return false;
   }
   if (!probe.looksCoverOnly() || probe.imageRef().empty()) return false;
+  if (acceptAnyImage) return true;
 
   std::string base;
   const auto lastSlash = href.rfind('/');
@@ -2608,10 +2609,14 @@ bool Epub::isCoverOnlySpine(const int spineIndex) const {
 int Epub::firstSpineIndexPastCoverPages(const int startSpineIndex) const {
   // Skerb shows its own cover page before the book opens, so a first open skips the book's
   // cover-only pages. Only the opening few documents are probed, and only while they keep matching.
+  // A picture-only page at the very start of the book, or right after a skipped cover, also counts:
+  // when a new cover is picked in Calibre, Kindle conversions keep the publisher's old cover as a
+  // separate picture page, and that page would otherwise greet the reader instead of the new cover.
   constexpr int kMaxCoverPagesToSkip = 3;
   int index = startSpineIndex;
   const int count = getSpineItemsCount();
-  while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip && isCoverOnlySpine(index)) {
+  while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip &&
+         isCoverOnlySpine(index, index == 0 || index > startSpineIndex)) {
     LOG_INF("EBP", "Skipping cover-only page at spine %d on first open", index);
     ++index;
   }
