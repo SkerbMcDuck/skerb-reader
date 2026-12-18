@@ -124,7 +124,7 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   const RecentBook& book = recentBooks[0];
   const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
   constexpr int kInfoGap = 14;
-  const int infoH = kInfoGap + 3 * lineH + 8 + SkerbStyle::kProgressHeight;
+  const int infoH = kInfoGap + 3 * lineH + 8 + SkerbStyle::kProgressHeight + 14;
   const int boxX = rect.x + kCoverSide;
   const int boxW = rect.width - 2 * kCoverSide;
   const int boxY = rect.y + 14;
