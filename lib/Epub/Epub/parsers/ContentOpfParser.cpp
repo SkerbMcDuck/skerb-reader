@@ -395,6 +395,15 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     return;
   }
 
+  if (self->state == IN_METADATA && isDcElement(name, "date")) {
+    // The first dc:date carries the publication year (Calibre's Published field).
+    if (self->date.empty()) {
+      self->state = IN_BOOK_DATE;
+      self->metadataSpacePending = false;
+    }
+    return;
+  }
+
   if (self->state == IN_METADATA && isDcElement(name, "subject")) {
     // Subjects are free-form tags; keep the first one as the Library genre.
     if (self->subject.empty()) {
@@ -650,6 +659,10 @@ void XMLCALL ContentOpfParser::characterData(void* userData, const XML_Char* s, 
     appendMetadataText(self->language, s, len, self->metadataSpacePending, self->languageTruncated);
     return;
   }
+  if (self->state == IN_BOOK_DATE) {
+    appendMetadataText(self->date, s, len, self->metadataSpacePending, self->dateTruncated);
+    return;
+  }
   if (self->state == IN_BOOK_SUBJECT) {
     appendMetadataText(self->subject, s, len, self->metadataSpacePending, self->subjectTruncated);
     return;
@@ -724,6 +737,10 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
     return;
   }
   if (self->state == IN_BOOK_LANGUAGE && isDcElement(name, "language")) {
+    self->state = IN_METADATA;
+    return;
+  }
+  if (self->state == IN_BOOK_DATE && isDcElement(name, "date")) {
     self->state = IN_METADATA;
     return;
   }

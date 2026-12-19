@@ -398,7 +398,7 @@ bool GifToBmpConverter::gifFileToBmpStream(FsFile& gifFile, Print& bmpOut, bool 
 }
 
 bool GifToBmpConverter::gifFileTo1BitBmpStreamWithSize(FsFile& gifFile, Print& bmpOut, int targetMaxWidth,
-                                                       int targetMaxHeight, bool adaptiveContain) {
-  return gifFileToBmpStreamInternal(gifFile, bmpOut, targetMaxWidth, targetMaxHeight, true, true,
+                                                       int targetMaxHeight, bool adaptiveContain, bool crop) {
+  return gifFileToBmpStreamInternal(gifFile, bmpOut, targetMaxWidth, targetMaxHeight, true, crop,
                                     ImageToneProfile::Legacy, adaptiveContain);
 }

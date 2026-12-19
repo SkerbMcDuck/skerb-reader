@@ -126,7 +126,12 @@ class ParsedText {
   bool computeLineBreaks(Arena& scratchArena, const GfxRenderer& renderer, int fontId, int pageWidth,
                          ArenaVector<uint16_t>& wordWidths, std::vector<bool>& continuesVec,
                          std::vector<bool>& noSpaceBeforeVec, ArenaVector<int16_t>& naturalGaps,
-                         ArenaVector<uint8_t>& gapSlots, ArenaVector<size_t>& lineBreakIndices);
+                         ArenaVector<uint8_t>& gapSlots, ArenaVector<size_t>& lineBreakIndices,
+                         ArenaVector<int>* dpScratch = nullptr, ArenaVector<size_t>* ansScratch = nullptr);
+  bool computeBalancedHyphenatedLineBreaks(Arena& scratchArena, const GfxRenderer& renderer, int fontId, int pageWidth,
+                                           ArenaVector<uint16_t>& wordWidths, std::vector<bool>& continuesVec,
+                                           std::vector<bool>& noSpaceBeforeVec, ArenaVector<int16_t>& naturalGaps,
+                                           ArenaVector<uint8_t>& gapSlots, ArenaVector<size_t>& lineBreakIndices);
   bool computeHyphenatedLineBreaks(const GfxRenderer& renderer, int fontId, int pageWidth,
                                    ArenaVector<uint16_t>& wordWidths, std::vector<bool>& continuesVec,
                                    std::vector<bool>& noSpaceBeforeVec, ArenaVector<size_t>& lineBreakIndices,

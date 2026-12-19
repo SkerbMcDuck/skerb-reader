@@ -232,7 +232,7 @@ void XtcReaderActivity::loop() {
   shortcutPreviousPagePending = false;
   shortcutPreviousPagePendingFromSide = false;
 
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput);
+  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, false, mappedInput.hasHomeKey());
   const int bottomHeight = UITheme::getReaderStatusBarHeight(ReaderStatusBarPosition::Bottom, renderer);
   const auto topConfig = xtcStatusBarConfigForDisplay(ReaderStatusBarPosition::Top, SETTINGS.legacyXtcTopUsesBottom,
                                                       SETTINGS.readerStatusBar(ReaderStatusBarPosition::Top),
@@ -337,7 +337,8 @@ void XtcReaderActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || ReaderUtils::isTouchMenuGesture(mappedInput)) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) || touch.menu ||
+      ReaderUtils::isTouchMenuGesture(mappedInput)) {
     openReaderMenu();
     return;
   }

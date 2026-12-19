@@ -7,6 +7,7 @@
 #include <esp_partition.h>
 #include <mbedtls/sha256.h>
 #include <spi_flash_mmap.h>
+#include <strings.h>
 
 #include <algorithm>
 #include <cstring>
@@ -14,6 +15,7 @@
 
 #include "FirmwareBoardTag.h"
 #include "OtaBootSwitch.h"
+#include "SkerbImage.h"
 
 namespace firmware_flash {
 
@@ -263,7 +265,8 @@ Result validateImageFile(const char* sdPath, size_t partitionSize) {
   return result;
 }
 
-Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
+namespace {
+Result writeImage(HalFile& file, ProgressCb onProgress, void* ctx, const bool switchBoot) {
   const esp_partition_t* dest = esp_ota_get_next_update_partition(nullptr);
   if (!dest || dest == esp_ota_get_running_partition()) {
     LOG_ERR("FLASH", "no next-update partition");
@@ -315,11 +318,20 @@ Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
     if (onProgress) onProgress(streamPos, firmwareSize, ctx);
     delay(1);
   }
-  if (!ota_boot::switchTo(dest)) {
+  if (switchBoot && !ota_boot::switchTo(dest)) {
     LOG_ERR("FLASH", "otadata switch failed");
     return Result::OTADATA_FAIL;
   }
   return Result::OK;
+}
+}  // namespace
+
+Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx) {
+  return writeImage(file, onProgress, ctx, true);
+}
+
+Result writeValidatedFileToOtherSlot(HalFile& file, ProgressCb onProgress, void* ctx) {
+  return writeImage(file, onProgress, ctx, false);
 }
 
 Result flashFromSdPath(const char* sdPath, ProgressCb onProgress, void* ctx) {
@@ -342,6 +354,11 @@ Result flashFromSdPath(const char* sdPath, ProgressCb onProgress, void* ctx) {
     LOG_ERR("FLASH", "image validation failed: %s", resultName(validateRes));
     file.close();
     return validateRes;
+  }
+  if (!strcasecmp(sdPath, "/firmware/tools.bin") || !strcasecmp(sdPath, "/tools.bin") ||
+      (!strcasecmp(sdPath, "/skerb-reader-update.bin") && !skerb_image::matches(file, false))) {
+    file.close();
+    return Result::WRONG_BOARD;
   }
   const Result result = flashValidatedFile(file, onProgress, ctx);
   file.close();

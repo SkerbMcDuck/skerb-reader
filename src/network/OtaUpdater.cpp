@@ -272,12 +272,20 @@ StagedHashResult verifyStagedHash(HalFile& file, const char* expectedHex, size_t
 }  // namespace
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
-  WifiPowerSaveGuard wifiPowerSaveGuard;
-
   updateAvailable = false;
   latestVersion.clear();
   otaUrl.clear();
   otaSha256.clear();
+
+#ifndef SKERB_ENABLE_UPSTREAM_OTA
+  // Skerb Reader: online updates point at upstream CrossInk releases, which would
+  // replace this fork, so report no update. Install Skerb Reader builds with the
+  // web flasher or SD Firmware Update instead.
+  LOG_INF("OTA", "Online update check disabled in Skerb Reader");
+  return NO_UPDATE;
+#endif
+
+  WifiPowerSaveGuard wifiPowerSaveGuard;
   otaSize = 0;
   processedSize = 0;
   totalSize = 0;

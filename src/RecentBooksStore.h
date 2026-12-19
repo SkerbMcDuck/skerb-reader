@@ -14,6 +14,8 @@ struct RecentBook {
   std::string author;
   std::string coverBmpPath;
   CoverState coverState = CoverState::Unknown;
+  // Skerb Reader: pinned books stay at the front of Home, ahead of recently read ones, and never age out.
+  bool pinned = false;
 
   bool operator==(const RecentBook& other) const { return path == other.path; }
 };
@@ -29,7 +31,14 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
   friend class PersistableStore<RecentBooksStore>;
 
  public:
-  static constexpr int MAX_RECENT_BOOKS = 18;
+  static constexpr int MAX_RECENT_BOOKS = 27;  // three pages of the Home cover wall
+  static constexpr int MAX_PINNED_BOOKS = 18;
+
+  // Pin a book to the front of Home (after books pinned earlier) or unpin it (it becomes the most recent book).
+  // Returns false when pinning would pass MAX_PINNED_BOOKS. Persists.
+  bool setPinned(const RecentBook& book, bool pinned);
+  bool isPinned(const std::string& path) const;
+  bool contains(const std::string& path) const;
 
   static const char* getFilePath() { return "/.crosspoint/recent.json"; }
   void toJson(JsonDocument& doc) const;
@@ -42,6 +51,12 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
   void addOrUpdateBook(const std::string& path, const std::string& title, const std::string& author,
                        const std::string& coverBmpPath,
                        RecentBook::CoverState coverState = RecentBook::CoverState::Unknown);
+
+  // Record that a book was opened without promoting it: a known book keeps its place and a new one joins at the
+  // back, so an accidental open never moves a book to the front. Readers promote with addOrUpdateBook once the
+  // reader has actually turned a few pages.
+  void noteOpened(const std::string& path, const std::string& title, const std::string& author,
+                  const std::string& coverBmpPath, RecentBook::CoverState coverState = RecentBook::CoverState::Unknown);
 
   // updateBook updates metadata for an existing book only and must not change
   // recent-books ordering. Use addOrUpdateBook when the touched book should

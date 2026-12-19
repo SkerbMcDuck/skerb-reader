@@ -58,6 +58,8 @@ struct ReaderStatusBarContent {
 enum class ThemeTabBarAppearance : uint8_t {
   Pill,
   BorderedText,
+  // Skerb Style: plain labels, the active one bold with a fine underline.
+  Underline,
 };
 
 // The Classic and Lyra-derived themes share the same status-bar artwork.

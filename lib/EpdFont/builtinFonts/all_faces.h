@@ -40,8 +40,9 @@
 #endif
 
 // UI fonts - no emoji or PHM variants.
-#include <builtinFonts/inter_10_bold.h>
-#include <builtinFonts/inter_10_regular.h>
-#include <builtinFonts/inter_12_bold.h>
-#include <builtinFonts/inter_12_regular.h>
 #include <builtinFonts/inter_8_regular.h>
+
+// Skerb Style v1 UI font: Skerb Rune v0.1 at its native pixel size (Inter fills in missing characters). Used for
+// interface labels, values and headings; book text keeps the chosen reading font.
+#include <builtinFonts/skerbrune_22_bold.h>
+#include <builtinFonts/skerbrune_22_regular.h>

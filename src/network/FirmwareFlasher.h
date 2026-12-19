@@ -70,6 +70,10 @@ Result validateOpenImageFile(HalFile& file, size_t partitionSize);
 // never reopens `file`; the caller must keep it open until this returns.
 Result flashValidatedFile(HalFile& file, ProgressCb onProgress, void* ctx);
 
+// Skerb Reader: write a validated image into the other app slot WITHOUT switching to it. Used to put the Tools
+// app back after a reader update overwrote it. The caller validates first (validateOpenImageFile).
+Result writeValidatedFileToOtherSlot(HalFile& file, ProgressCb onProgress, void* ctx);
+
 const char* resultName(Result r);
 
 // Returns the chip_id at byte 12 of the running app image, or 0xFFFF when it

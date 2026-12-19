@@ -68,6 +68,7 @@ class EpubReaderActivity final : public Activity {
   }
 #endif
   bool usesFullScreenReaderVerticalSwipes() const override { return true; }
+  bool openSkerbCockpit() override;
 
   struct ReaderSettingsSnapshot {
     uint8_t fontFamily = 0;
@@ -223,6 +224,44 @@ class EpubReaderActivity final : public Activity {
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
   int idlePrewarmFontId = 0;
+  // Skerb: the next text page's black-and-white frame, drawn into PSRAM while the reader is idle so a
+  // forward turn can hand it to the panel without composing it first. One frame (48 KB), PSRAM only.
+  struct PredrawKey {
+    const Section* section = nullptr;
+    int spine = -1;
+    int page = -1;
+    int pageCount = 0;
+    int fontId = 0;
+    int marginTop = 0;
+    int marginRight = 0;
+    int marginBottom = 0;
+    int marginLeft = 0;
+    bool foregroundBlack = true;
+    bool operator==(const PredrawKey& o) const {
+      return section == o.section && spine == o.spine && page == o.page && pageCount == o.pageCount &&
+             fontId == o.fontId && marginTop == o.marginTop && marginRight == o.marginRight &&
+             marginBottom == o.marginBottom && marginLeft == o.marginLeft && foregroundBlack == o.foregroundBlack;
+    }
+  };
+  HeapByteBuffer predrawFrame;
+  size_t predrawFrameBytes = 0;
+  bool predrawFrameReady = false;
+  PredrawKey predrawKey;
+  unsigned long predrawAtMs = 0UL;
+  int predrawAttemptSpine = -1;
+  int predrawAttemptPage = -1;
+  void predrawNextPageWhenIdle();
+  // The status bar's page total changes while a chapter is still being laid out; a frame drawn with an
+  // older total must not be shown. Negative while the total is still an estimate.
+  int predrawStatusBarPages() const {
+    const int pages = section ? section->estimatedTotalPages() : 0;
+    return section && (section->isBuilding() || section->isPartial()) ? -pages - 1 : pages;
+  }
+  void clearPredrawnPage() {
+    predrawFrameReady = false;
+    predrawAttemptSpine = -1;
+    predrawAttemptPage = -1;
+  }
   bool paceSampleWarmupPending = true;
   uint32_t sessionStartPaceMillis = 0;
   uint16_t sessionStartPaceSampleCount = 0;
@@ -338,6 +377,10 @@ class EpubReaderActivity final : public Activity {
   // Tracks whether this book is currently removed from Recent Books by the
   // removeReadBooksFromRecents feature (set at End-of-Book, cleared if paged back in).
   bool recentsEntryRemoved = false;
+  // A book moves to the front of the recents only after a few forward page turns in one visit.
+  static constexpr uint8_t kPageTurnsBeforePromote = 3;
+  uint8_t forwardTurnsThisVisit = 0;
+  bool promotedThisVisit = false;
   // Set when the reader is left at end-of-book and SETTINGS.moveFinishedToReadFolder is on.
   // Consumed in onExit() to relocate the finished book into /Read/.
   bool pendingReadFolderMove = false;
@@ -547,13 +590,16 @@ class EpubReaderActivity final : public Activity {
   void handleClippingJump(const ClippingJumpResult& clipping);
   bool handleTouchDictionaryLookup();
   void openWordSelect(bool framebufferContainsPage, int initialTouchX = -1, int initialTouchY = -1,
-                      bool autoLookupInitialWord = false);
+                      bool autoLookupInitialWord = false, bool lookupOnTap = false);
   std::unique_ptr<Page> reloadDictionaryLookupPage(int pageOffset = 0);
   static std::unique_ptr<Page> reloadDictionaryLookupPageCallback(void* context, int pageOffset);
   void onReaderMenuConfirm(EpubReaderMenuAction action, bool returnToReaderMenu = false,
                            const PendingOverlayResume* replacementResume = nullptr);
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
+  void openJump();
+  void handleSkerbPanelResult(const ActivityResult& result);
+  unsigned long openingStartedAt = 0;
   void applyOrientation(uint8_t orientation);
   bool handleEndOfBookPageTurn(bool isForwardTurn);
   void requestManualPageTurn(bool isForwardTurn, const char* source);

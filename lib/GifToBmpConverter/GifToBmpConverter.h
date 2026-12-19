@@ -15,5 +15,5 @@ class GifToBmpConverter {
   static bool gifFileToBmpStream(FsFile& gifFile, Print& bmpOut, bool crop = true,
                                  ImageToneProfile toneProfile = ImageToneProfile::Legacy);
   static bool gifFileTo1BitBmpStreamWithSize(FsFile& gifFile, Print& bmpOut, int targetMaxWidth, int targetMaxHeight,
-                                             bool adaptiveContain = false);
+                                             bool adaptiveContain = false, bool crop = true);
 };

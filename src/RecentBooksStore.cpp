@@ -22,6 +22,16 @@ void refreshEpubCoverPath(RecentBook& book) {
     book.coverBmpPath = Epub(book.path, "/.crosspoint").getThumbBmpPath();
   }
 }
+std::vector<RecentBook>::iterator firstUnpinned(std::vector<RecentBook>& books) {
+  return std::find_if(books.begin(), books.end(), [](const RecentBook& b) { return !b.pinned; });
+}
+
+// Drop the oldest unpinned books until the list fits. Pinned books are never dropped.
+void trimToLimit(std::vector<RecentBook>& books) {
+  while (books.size() > static_cast<size_t>(RecentBooksStore::MAX_RECENT_BOOKS) && !books.back().pinned) {
+    books.pop_back();
+  }
+}
 }  // namespace
 
 void RecentBooksStore::toJson(JsonDocument& doc) const {
@@ -33,6 +43,7 @@ void RecentBooksStore::toJson(JsonDocument& doc) const {
     obj["author"] = book.author;
     obj["coverBmpPath"] = book.coverBmpPath;
     obj["coverState"] = static_cast<uint8_t>(book.coverState);
+    if (book.pinned) obj["pinned"] = true;
   }
 }
 
@@ -53,10 +64,12 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
     if (storedCoverState == static_cast<int>(RecentBook::CoverState::Missing)) {
       book.coverState = RecentBook::CoverState::Missing;
     }
+    book.pinned = obj["pinned"] | false;
     refreshEpubCoverPath(book);
     recentBooks.push_back(book);
   }
-
+  // Pinned books always lead.
+  std::stable_partition(recentBooks.begin(), recentBooks.end(), [](const RecentBook& b) { return b.pinned; });
   return true;
 }
 
@@ -86,18 +99,40 @@ void RecentBooksStore::addOrUpdateBook(const std::string& path, const std::strin
     it->author = author;
     it->coverBmpPath = coverBmpPath;
     it->coverState = coverState;
-    if (it != recentBooks.begin()) {
+    // Pinned books keep their place; others move to the front of the recently read books, behind the pins.
+    if (!it->pinned && it != firstUnpinned(recentBooks)) {
       RecentBook book = std::move(*it);
       recentBooks.erase(it);
-      recentBooks.insert(recentBooks.begin(), std::move(book));
+      recentBooks.insert(firstUnpinned(recentBooks), std::move(book));
       changed = true;
     }
   } else {
-    recentBooks.insert(recentBooks.begin(), {path, title, author, coverBmpPath, coverState});
+    recentBooks.insert(firstUnpinned(recentBooks), {path, title, author, coverBmpPath, coverState});
     changed = true;
-    if (recentBooks.size() > MAX_RECENT_BOOKS) {
-      recentBooks.resize(MAX_RECENT_BOOKS);
-    }
+    trimToLimit(recentBooks);
+  }
+  if (changed) saveToFile();
+}
+
+void RecentBooksStore::noteOpened(const std::string& path, const std::string& title, const std::string& author,
+                                  const std::string& coverBmpPath, const RecentBook::CoverState coverState) {
+  ensureLoaded();
+  bool changed = pruneMissing();
+  auto it =
+      std::find_if(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; });
+  if (it != recentBooks.end()) {
+    changed = changed || it->title != title || it->author != author || it->coverBmpPath != coverBmpPath ||
+              it->coverState != coverState;
+    it->title = title;
+    it->author = author;
+    it->coverBmpPath = coverBmpPath;
+    it->coverState = coverState;
+  } else {
+    // A full list drops its oldest unpinned entry, which sits just before the newcomer.
+    recentBooks.push_back({path, title, author, coverBmpPath, coverState});
+    if (recentBooks.size() > static_cast<size_t>(MAX_RECENT_BOOKS)) recentBooks.erase(recentBooks.end() - 2);
+    trimToLimit(recentBooks);
+    changed = true;
   }
   if (changed) saveToFile();
 }
@@ -282,5 +317,39 @@ bool RecentBooksStore::loadFromBinaryFile() {
     return false;
   }
 
+  return true;
+}
+
+bool RecentBooksStore::isPinned(const std::string& path) const {
+  ensureLoaded();
+  return std::any_of(recentBooks.begin(), recentBooks.end(),
+                     [&](const RecentBook& b) { return b.pinned && b.path == path; });
+}
+
+bool RecentBooksStore::contains(const std::string& path) const {
+  ensureLoaded();
+  return std::any_of(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& b) { return b.path == path; });
+}
+
+bool RecentBooksStore::setPinned(const RecentBook& book, const bool pin) {
+  ensureLoaded();
+  auto it =
+      std::find_if(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& b) { return b.path == book.path; });
+  RecentBook entry = it != recentBooks.end() ? *it : book;
+  if (it != recentBooks.end() && it->pinned == pin) return true;
+  if (pin) {
+    const auto pinnedCount =
+        std::count_if(recentBooks.begin(), recentBooks.end(), [](const RecentBook& b) { return b.pinned; });
+    if (pinnedCount >= MAX_PINNED_BOOKS) {
+      LOG_ERR("RBS", "Cannot pin more than %d books", MAX_PINNED_BOOKS);
+      return false;
+    }
+  }
+  if (it != recentBooks.end()) recentBooks.erase(it);
+  entry.pinned = pin;
+  // A new pin goes after the earlier pins; an unpinned book becomes the most recently read one.
+  recentBooks.insert(firstUnpinned(recentBooks), std::move(entry));
+  trimToLimit(recentBooks);
+  if (!saveToFile()) LOG_ERR("RBS", "Failed to save pinned books");
   return true;
 }

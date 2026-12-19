@@ -44,8 +44,9 @@ Rect ReleaseNotesActivity::headerRect() const {
 const char* ReleaseNotesActivity::primaryLabel() const { return primaryText; }
 
 int ReleaseNotesActivity::actionCount() const {
-  // Touch FirstRun adds Later; button devices close with Back, so only the main action is on screen.
-  return mappedInput.hasTouch() && mode == Mode::FirstRun ? 2 : 1;
+  // Skerb: the notes are a build log, so the language action only appears when a language update is due.
+  // Touch FirstRun adds a close button; button devices close with Back.
+  return (updateOffered ? 1 : 0) + (mappedInput.hasTouch() && mode == Mode::FirstRun ? 1 : 0);
 }
 
 namespace {
@@ -284,11 +285,12 @@ void ReleaseNotesActivity::loop() {
   if (mappedInput.hasTouch() && mappedInput.wasScreenTapped(x, y)) {
     const int action = TouchActionButtons::indexAt(actionLayout(renderer, false, actionCount()), x, y,
                                                    TouchActionButtons::kDefaultGap / 2);
-    if (action == 0) {
+    const int closeIndex = updateOffered ? 1 : 0;
+    if (updateOffered && action == 0) {
       onPrimaryAction();
       return;
     }
-    if (action == 1) {
+    if (action == closeIndex) {
       close();
       return;
     }
@@ -305,7 +307,11 @@ void ReleaseNotesActivity::loop() {
   buttonNavigator.onPreviousRelease([this] { previousPage(); });
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    onPrimaryAction();
+    if (updateOffered) {
+      onPrimaryAction();
+    } else {
+      close();
+    }
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
@@ -318,8 +324,8 @@ void ReleaseNotesActivity::render(RenderLock&&) {
 
   const int x = contentX;
 
-  char version[16];
-  snprintf(version, sizeof(version), "v%s", RELEASE_NOTES_VERSION);
+  char version[24];
+  snprintf(version, sizeof(version), "%s", RELEASE_NOTES_VERSION);
   const char* title = mode == Mode::FirstRun ? tr(STR_WHATS_NEW) : tr(STR_RELEASE_NOTES);
   const Rect header = headerRect();
   if (usesBackHeader()) {
@@ -371,6 +377,7 @@ void ReleaseNotesActivity::render(RenderLock&&) {
   }
 
   const char* labels[2] = {primaryLabel(), tr(STR_LATER)};
+  if (!updateOffered) labels[0] = tr(STR_DONE);
   if (mappedInput.hasTouch()) {
     TouchActionButtons::draw(renderer, actionLayout(renderer, false, actionCount()), labels, 0, -1, UI_10_FONT_ID);
   } else {

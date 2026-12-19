@@ -224,8 +224,10 @@ inline void drawUiTabBar(freeink::ui::Screen<MaxInteractions>& screen, freeink::
       fui::tabBar(screen.frame(), rect, props);
       return;
     case ThemeTabBarAppearance::BorderedText:
+    case ThemeTabBarAppearance::Underline:
       break;
   }
+  const bool underline = appearance == ThemeTabBarAppearance::Underline;
 
   props.tabInset = fui::Insets{};
   props.contentInset = fui::Insets{};
@@ -244,9 +246,16 @@ inline void drawUiTabBar(freeink::ui::Screen<MaxInteractions>& screen, freeink::
     tab.divider = false;
     tab.text.bold = props.tabs[i].selected;
     fui::tabBar(screen.frame(), fui::Rect{slotX, rect.y, width, contentHeight}, tab);
+    if (underline && props.tabs[i].selected) {
+      constexpr int16_t kInset = 14;
+      constexpr int16_t kThickness = 2;
+      screen.target().fill(fui::Rect{static_cast<int16_t>(slotX + kInset), static_cast<int16_t>(rect.bottom() - 6),
+                                     static_cast<int16_t>(width - 2 * kInset), kThickness},
+                           props.dividerPaint);
+    }
   }
 
-  screen.target().fill(fui::Rect{rect.x, rect.y, rect.width, 1}, props.dividerPaint);
+  if (!underline) screen.target().fill(fui::Rect{rect.x, rect.y, rect.width, 1}, props.dividerPaint);
   if (props.divider) {
     screen.target().fill(fui::Rect{rect.x, static_cast<int16_t>(rect.bottom() - 1), rect.width, 1}, props.dividerPaint);
   }

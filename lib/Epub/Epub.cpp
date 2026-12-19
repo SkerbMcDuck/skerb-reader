@@ -317,6 +317,78 @@ class CoverImageRefScanner final : public Print {
   }
 };
 
+// Skerb: classifies a spine document as a "cover only" page: no visible body text and a single image
+// reference. Streams the document once with a fixed state machine (no buffering of the whole file).
+class CoverOnlyPageProbe final : public Print {
+ public:
+  size_t write(uint8_t data) override { return write(&data, 1); }
+  size_t write(const uint8_t* buffer, size_t size) override {
+    for (size_t i = 0; i < size; ++i) consume(static_cast<char>(buffer[i]));
+    return size;
+  }
+  bool looksCoverOnly() const { return inBody && visibleChars <= kMaxVisibleChars && imageCount == 1; }
+  const std::string& imageRef() const { return refScanner.imageRef; }
+
+ private:
+  static constexpr uint16_t kMaxVisibleChars = 2;
+  static constexpr const char* kBodyTag = "<body";
+  CoverImageRefScanner refScanner;
+  size_t bodyMatched = 0;
+  bool inBody = false;
+  bool inTag = false;
+  bool inEntity = false;
+  uint16_t visibleChars = 0;
+  uint8_t imageCount = 0;
+  // Tag-name sniffing: counts <img and <image starts inside the body.
+  char tagName[7] = {};
+  uint8_t tagNameLen = 0;
+
+  void consume(const char c) {
+    if (!inBody) {
+      const char lower = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+      bodyMatched = (lower == kBodyTag[bodyMatched]) ? bodyMatched + 1 : (lower == '<' ? 1 : 0);
+      if (kBodyTag[bodyMatched] == '\0') {
+        inBody = true;
+        inTag = true;  // still inside the <body ...> tag
+        tagNameLen = 0;
+      }
+      return;
+    }
+    refScanner.write(static_cast<uint8_t>(c));
+    if (inTag) {
+      if (c == '>') {
+        inTag = false;
+        return;
+      }
+      if (tagNameLen < sizeof(tagName) - 1 && c != ' ' && c != '/' && c != '\t' && c != '\n' && c != '\r') {
+        tagName[tagNameLen++] = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+        tagName[tagNameLen] = '\0';
+        if (tagNameLen == 3 && strcmp(tagName, "img") == 0) imageCount = imageCount < 255 ? imageCount + 1 : 255;
+        if (tagNameLen == 5 && strcmp(tagName, "image") == 0) imageCount = imageCount < 255 ? imageCount + 1 : 255;
+      } else {
+        tagNameLen = sizeof(tagName);  // name finished; ignore attributes
+      }
+      return;
+    }
+    if (c == '<') {
+      inTag = true;
+      tagNameLen = 0;
+      tagName[0] = '\0';
+      return;
+    }
+    if (inEntity) {
+      if (c == ';') inEntity = false;
+      return;
+    }
+    if (c == '&') {
+      // Entities such as &nbsp; are layout filler on cover pages; count only real characters.
+      inEntity = true;
+      return;
+    }
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && visibleChars < 0xFFFF) ++visibleChars;
+  }
+};
+
 class ContentsDocumentScanner final : public Print {
  public:
   bool isContentsDocument() const { return contentsDocument; }
@@ -549,6 +621,13 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
   }
   if (seriesIndex) *seriesIndex = std::move(opfParser.seriesIndex);
   bookMetadata.subject = utf8ComposeNfc(opfParser.subject);
+  bookMetadata.publishYear = 0;
+  if (opfParser.date.size() >= 4) {
+    int year = 0;
+    for (int i = 0; i < 4 && opfParser.date[i] >= '0' && opfParser.date[i] <= '9'; ++i)
+      year = year * 10 + (opfParser.date[i] - '0');
+    if (year >= 1000) bookMetadata.publishYear = year;
+  }
 
   if (metadataOnly) {
     // Nothing below is populated: the parser stopped at </metadata>, before
@@ -1160,6 +1239,13 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   return true;
 }
 
+int Epub::loadPublishYear() {
+  BookMetadataCache::BookMetadata metadata;
+  if (!parseContentOpf(metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false, /*metadataOnly=*/true))
+    return 0;
+  return metadata.publishYear;
+}
+
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
   metadata = {};
   BookMetadataCache::BookMetadata bookMetadata;
@@ -1478,6 +1564,24 @@ bool Epub::generateAdaptiveThumbBmp(int width, int height, const GfxRenderer* re
   return generateThumbBmpInternal(width, height, true, renderer, readerFontId);
 }
 
+bool Epub::generateWholeThumbBmp(int width, int height, const GfxRenderer* renderer, const int readerFontId) const {
+  return generateThumbBmpInternal(width, height, false, renderer, readerFontId, nullptr, true);
+}
+
+bool Epub::generateWholeThumbBmpFromSource(int width, int height, const GfxRenderer* renderer, const int readerFontId) {
+  normalizeThumbDimensions(width, height);
+  auto metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
+  if (!metadata) {
+    LOG_ERR("EBP", "Cannot allocate cover metadata");
+    return false;
+  }
+  setupCacheDir();
+  if (!parseContentOpf(*metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false)) {
+    return false;
+  }
+  return generateThumbBmpInternal(width, height, false, renderer, readerFontId, &metadata->coverItemHref, true);
+}
+
 std::string Epub::getCachedCoverImagePath(const std::string& coverImageHref) const {
   if (FsHelpers::hasJpgExtension(coverImageHref)) {
     return getCachePath() + "/cover_src.jpg";
@@ -1528,7 +1632,8 @@ bool Epub::ensureCachedCoverImage(const std::string& coverImageHref, std::string
 }
 
 bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveContain, const GfxRenderer* renderer,
-                                    const int readerFontId, const std::string* coverHrefOverride) const {
+                                    const int readerFontId, const std::string* coverHrefOverride,
+                                    const bool wholeCover) const {
   if (height <= 0) {
     LOG_DBG("EBP", "Using default thumb BMP height for requested dimensions: %dx%d", width, height);
   }
@@ -1537,7 +1642,9 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
                                                 : getThumbBmpPathForDimensions(cachePath, width, height);
 
   // Already generated with matching dimensions, return true
-  if (cachedBmpMatchesDimensions(thumbPath, width, height, adaptiveContain)) {
+  // A whole cover is written without cropping, so crop=false makes the converters fit it inside the frame.
+  const bool crop = !wholeCover;
+  if (cachedBmpMatchesDimensions(thumbPath, width, height, adaptiveContain || wholeCover)) {
     return true;
   }
 
@@ -1568,8 +1675,8 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     int THUMB_TARGET_WIDTH = width;
     int THUMB_TARGET_HEIGHT = height;
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail JPG decode");
-    const bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(coverJpg, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                             THUMB_TARGET_HEIGHT, adaptiveContain);
+    const bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(
+        coverJpg, thumbBmp, THUMB_TARGET_WIDTH, THUMB_TARGET_HEIGHT, adaptiveContain, crop);
     // Explicitly close() files before leaving the converter path.
     coverJpg.close();
     thumbBmp.close();
@@ -1599,7 +1706,7 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     int THUMB_TARGET_HEIGHT = height;
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail PNG decode");
     const bool success = PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(coverPng, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                           THUMB_TARGET_HEIGHT, adaptiveContain);
+                                                                           THUMB_TARGET_HEIGHT, adaptiveContain, crop);
     // Explicitly close() files before leaving the converter path.
     coverPng.close();
     thumbBmp.close();
@@ -1611,9 +1718,10 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     return success;
   } else if (FsHelpers::hasGifExtension(coverImageHref)) {
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail GIF decode");
-    return generateGifBmp(*this, coverImageHref, thumbPath, [width, height, adaptiveContain](FsFile& gif, Print& bmp) {
-      return GifToBmpConverter::gifFileTo1BitBmpStreamWithSize(gif, bmp, width, height, adaptiveContain);
-    });
+    return generateGifBmp(
+        *this, coverImageHref, thumbPath, [width, height, adaptiveContain, crop](FsFile& gif, Print& bmp) {
+          return GifToBmpConverter::gifFileTo1BitBmpStreamWithSize(gif, bmp, width, height, adaptiveContain, crop);
+        });
   } else {
     LOG_ERR("EBP", "Cover image is not a supported format, skipping thumbnail");
   }
@@ -2463,6 +2571,74 @@ int Epub::getSpineIndexForTextReference() const {
   // This should not happen, as we checked for empty textReferenceHref earlier
   LOG_DBG("EBP", "Section not found for text reference");
   return 0;
+}
+
+bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) const {
+  if (!bookMetadataCache || !bookMetadataCache->isLoaded()) return false;
+  if (spineIndex < 0 || spineIndex >= getSpineItemsCount()) return false;
+  const std::string& coverHref = bookMetadataCache->coreMetadata.coverItemHref;
+  if (coverHref.empty()) return false;
+
+  const std::string& href = getSpineItem(spineIndex).href;
+  size_t docSize = 0;
+  // Cover wrappers are tiny, except when the picture is embedded inline (one 172 KB page in Skerb's
+  // library). This only runs on a book's first open, so the larger read is a one-time cost.
+  constexpr size_t kMaxCoverDocBytes = 256 * 1024;
+  if (!getItemSize(href, &docSize) || docSize > kMaxCoverDocBytes) return false;
+
+  CoverOnlyPageProbe probe;
+  if (!readItemContentsToStream(href, probe, 512)) {
+    LOG_DBG("EBP", "Cover probe could not read spine %d", spineIndex);
+    return false;
+  }
+  if (!probe.looksCoverOnly()) return false;
+  // Inline (data:) pictures have no file name, so only the any-picture case can accept them.
+  if (acceptAnyImage) return true;
+  if (probe.imageRef().empty()) return false;
+
+  std::string base;
+  const auto lastSlash = href.rfind('/');
+  if (lastSlash != std::string::npos) base = href.substr(0, lastSlash + 1);
+  const std::string imageHref = FsHelpers::normalisePath(FsHelpers::decodeUriEscapes(base + probe.imageRef()));
+  if (imageHref == coverHref) return true;
+
+  // Kindle conversions often carry a second byte-identical copy of the cover under another name.
+  // Equal size alone is not proof (a frontispiece can match by chance), so the ZIP CRC must match too.
+  const std::string coverPath = FsHelpers::normalisePath(coverHref);
+  if (imageHref.size() > UINT16_MAX || coverPath.size() > UINT16_MAX) return false;
+  if (decryptor && (decryptor->isEncrypted(imageHref) || decryptor->isEncrypted(coverPath))) return false;
+  ZipFile::EntryTarget targets[2] = {
+      {ZipFile::fnvHash64(imageHref.data(), imageHref.size()), static_cast<uint16_t>(imageHref.size()), 0,
+       imageHref.c_str()},
+      {ZipFile::fnvHash64(coverPath.data(), coverPath.size()), static_cast<uint16_t>(coverPath.size()), 1,
+       coverPath.c_str()},
+  };
+  if (targets[1].hash < targets[0].hash || (targets[1].hash == targets[0].hash && targets[1].len < targets[0].len)) {
+    std::swap(targets[0], targets[1]);
+  }
+  ZipFile::EntryIdentity identities[2];
+  if (ZipFile(filepath, &zipDirectoryCache).fillEntryIdentities(targets, 2, identities, 2) != 2) return false;
+  return identities[0].uncompressedSize > 0 && identities[0].crc32 == identities[1].crc32 &&
+         identities[0].uncompressedSize == identities[1].uncompressedSize;
+}
+
+int Epub::firstSpineIndexPastCoverPages(const int startSpineIndex) const {
+  // Skerb shows its own cover page before the book opens, so a first open skips the book's
+  // cover-only pages. Only the opening few documents are probed, and only while they keep matching.
+  // A picture-only page in the first three spine documents, or right after a skipped cover, also counts:
+  // when a new cover is picked in Calibre, Kindle conversions keep the publisher's old cover as a
+  // separate picture page, and that page would otherwise greet the reader instead of the new cover.
+  constexpr int kMaxCoverPagesToSkip = 3;
+  // Books whose "start reading" mark points at spine 1 or 2 often land on the publisher's old cover there.
+  constexpr int kAnyPictureSpineLimit = 2;
+  int index = startSpineIndex;
+  const int count = getSpineItemsCount();
+  while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip &&
+         isCoverOnlySpine(index, index <= kAnyPictureSpineLimit || index > startSpineIndex)) {
+    LOG_INF("EBP", "Skipping cover-only page at spine %d on first open", index);
+    ++index;
+  }
+  return index;
 }
 
 float Epub::calculateSizeProgress(const int currentSpineIndex, const float currentSpineRead) const {

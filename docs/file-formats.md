@@ -1181,7 +1181,11 @@ and at their exact dimensions; mismatches fall back to the source EPUB image.
 
 ## `section.bin`
 
-### Version 118 (current release)
+### Version 119 (current release)
+
+Complete sections use version 119 and partial sections use `0xE8`. The byte layout is unchanged from 118; the bump retires cached pages because Skerb now grows page-sized unsized images to fit the page and lays out hyphenated paragraphs with balanced (whole-paragraph) line breaks.
+
+### Version 118
 
 Complete sections use version 118 and partial sections use `0xE7`. Block-styled spans can affect pagination. In the optional per-word font-size byte, bits 0–5 store the point size, bit 6 marks a black background on the preceding space, and bit 7 hides the glyphs while retaining their layout width.
 
