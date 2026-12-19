@@ -8259,7 +8259,8 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   composePageBuffer();
   renderStatusBar();
   timing.bwDone = millis();
-  timing.composed = true;
+  // Only pages that reach the screen are timed; silent-index restores redraw the buffer without a panel update.
+  timing.composed = updatePanel;
   if (updatePanel && SdCardFont::takeCorruptGlyphNotice()) {
     pendingFontDamagedToast = true;
     renderModeToastShowTime = millis();

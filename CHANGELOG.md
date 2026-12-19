@@ -6,7 +6,13 @@
 - A book whose cover you changed in Calibre no longer opens on the publisher's old cover: a picture-only page at the very start of the book, or right after its cover page, is skipped on first open too.
 - Unsized pictures that already fill a large part of the page (charts, maps, plates) grow to fit the page instead of staying at their small native size.
 - With hyphenation on, paragraphs use balanced whole-paragraph line breaks and only hyphenate a word when a line would otherwise be left loose (at most two hyphenated lines in a row). Books lay out again once.
-- Each closed book appends its page-render and open times to /skerb-timing.txt on the SD card.
+- Each closed book appends its page-render and open times (with a slowest-5% figure) to /.crosspoint/skerb-timing.txt on the SD card, so the file stays out of the Library. Only pages that reach the screen are counted.
+- First open also skips picture-only pages in the first three spine documents (old publisher covers after a Calibre cover change) and covers whose picture is embedded inline. A different-named picture only counts as the cover when its ZIP CRC and size both match.
+- Balanced line breaking plans all loose lines of a pass at once, so long paragraphs need at most a few re-solves.
+
+### Fixed
+
+- Splitting a word for hyphenation no longer inserts two empty ruby slots, which shifted ruby annotations after the split by one word.
 
 - Skerb Style v1 (test): Skerb Rune interface font, Skerb pixel icons and Ward, diamond markers and progress, riveted cover corners on Home, Home shows only the cover and its progress line (test b: title, author and chapter removed), underlined Settings tabs, thin dividers. Reading area unchanged.
 

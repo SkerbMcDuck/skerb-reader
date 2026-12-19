@@ -1528,34 +1528,57 @@ bool ParsedText::computeBalancedHyphenatedLineBreaks(Arena& scratchArena, const 
   const int slackThreshold = spaceWidth * 2;
   const int firstLineIndent = resolveFirstLineIndent(true, renderer, fontId);
 
-  size_t scanFromLine = 0;
-  for (size_t splits = 0; splits < kMaxSplitsPerParagraph; ++splits) {
-    bool didSplit = false;
+  // Each pass plans splits for every loose line from the current solve, applies them from the end of the
+  // paragraph backwards (so earlier word indices stay valid), then re-solves once. A line right after a
+  // planned split is left for the next pass because its first word changes. This keeps whole-paragraph
+  // solves to a handful even for long paragraphs.
+  constexpr size_t kMaxPasses = 4;
+  struct PlannedSplit {
+    size_t wordIndex;
+    int available;
+  };
+  PlannedSplit planned[kMaxSplitsPerParagraph];
+  size_t totalSplits = 0;
+  for (size_t pass = 0; pass < kMaxPasses && totalSplits < kMaxSplitsPerParagraph; ++pass) {
+    size_t plannedCount = 0;
     size_t lineStart = 0;
     int hyphenRun = 0;
-    for (size_t k = 0; k < lineBreakIndices.size(); ++k) {
+    bool previousPlanned = false;
+    for (size_t k = 0; k < lineBreakIndices.size() && totalSplits + plannedCount < kMaxSplitsPerParagraph; ++k) {
       const size_t end = lineBreakIndices[k];
       if (end >= words.size()) break;  // last line stays ragged
-      const bool endsHyphenated = end > 0 && (wordBackgroundBlack[end - 1] & TextBlock::WORD_FLAG_INSERTED_HYPHEN) != 0;
-      if (k >= scanFromLine && !endsHyphenated && hyphenRun < kMaxHyphenatedLinesInRow && end > lineStart &&
+      bool endsHyphenated = end > 0 && (wordBackgroundBlack[end - 1] & TextBlock::WORD_FLAG_INSERTED_HYPHEN) != 0;
+      if (!previousPlanned && !endsHyphenated && hyphenRun < kMaxHyphenatedLinesInRow && end > lineStart &&
           TokenBoundary::allowsBreak(continuesVec[end], noSpaceBeforeVec[end])) {
         int lineWidth = calculateRubyExtraStartOffset(lineStart, words.size(), renderer, fontId);
         for (size_t w = lineStart; w < end; ++w) lineWidth += wordWidths[w] + (w > lineStart ? naturalGaps[w] : 0);
         const int effectiveWidth = k == 0 ? pageWidth - firstLineIndent : pageWidth;
         const int slack = effectiveWidth - lineWidth;
         const int available = slack - naturalGaps[end];
-        if (slack > slackThreshold && available > spaceWidth &&
-            hyphenateWordAtIndex(end, available, renderer, wordFontId(renderer, fontId, end), wordWidths,
-                                 /*allowFallbackBreaks=*/false)) {
-          didSplit = true;
-          scanFromLine = k;
-          break;
+        if (slack > slackThreshold && available > spaceWidth) {
+          planned[plannedCount++] = {end, available};
+          previousPlanned = true;
+          hyphenRun = hyphenRun + 1;
+          lineStart = end;
+          continue;
         }
       }
+      previousPlanned = false;
       hyphenRun = endsHyphenated ? hyphenRun + 1 : 0;
       lineStart = end;
     }
-    if (!didSplit) break;
+    if (plannedCount == 0) break;
+
+    size_t applied = 0;
+    for (size_t i = plannedCount; i-- > 0;) {
+      const size_t index = planned[i].wordIndex;
+      if (hyphenateWordAtIndex(index, planned[i].available, renderer, wordFontId(renderer, fontId, index), wordWidths,
+                               /*allowFallbackBreaks=*/false)) {
+        ++applied;
+      }
+    }
+    if (applied == 0) break;
+    totalSplits += applied;
     lineBreakIndices.clear();
     if (!computeLineBreaks(scratchArena, renderer, fontId, pageWidth, wordWidths, continuesVec, noSpaceBeforeVec,
                            naturalGaps, gapSlots, lineBreakIndices, &dp, &ans)) {
@@ -1787,9 +1810,6 @@ bool ParsedText::hyphenateWordAtIndex(const size_t wordIndex, const int availabl
   // wordContinues[wordIndex] is intentionally left unchanged — the prefix keeps its original attachment.
   wordContinues.insert(wordContinues.begin() + wordIndex + 1, false);
   wordNoSpaceBefore.insert(wordNoSpaceBefore.begin() + wordIndex + 1, false);
-  if (!rubyTexts.empty()) {
-    rubyTexts.insert(rubyTexts.begin() + wordIndex + 1, "");
-  }
 
   // Update cached widths to reflect the new prefix/remainder pairing.
   wordWidths[wordIndex] = static_cast<uint16_t>(chosenWidth);

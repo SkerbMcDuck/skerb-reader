@@ -2581,8 +2581,9 @@ bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) con
 
   const std::string& href = getSpineItem(spineIndex).href;
   size_t docSize = 0;
-  // Cover wrappers are tiny; a large document is real content and is never skipped.
-  constexpr size_t kMaxCoverDocBytes = 8 * 1024;
+  // Cover wrappers are tiny, except when the picture is embedded inline (one 172 KB page in Skerb's
+  // library). This only runs on a book's first open, so the larger read is a one-time cost.
+  constexpr size_t kMaxCoverDocBytes = 256 * 1024;
   if (!getItemSize(href, &docSize) || docSize > kMaxCoverDocBytes) return false;
 
   CoverOnlyPageProbe probe;
@@ -2590,8 +2591,10 @@ bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) con
     LOG_DBG("EBP", "Cover probe could not read spine %d", spineIndex);
     return false;
   }
-  if (!probe.looksCoverOnly() || probe.imageRef().empty()) return false;
+  if (!probe.looksCoverOnly()) return false;
+  // Inline (data:) pictures have no file name, so only the any-picture case can accept them.
   if (acceptAnyImage) return true;
+  if (probe.imageRef().empty()) return false;
 
   std::string base;
   const auto lastSlash = href.rfind('/');
@@ -2600,23 +2603,38 @@ bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) con
   if (imageHref == coverHref) return true;
 
   // Kindle conversions often carry a second byte-identical copy of the cover under another name.
-  size_t imageSize = 0;
-  size_t coverSize = 0;
-  return getItemSize(imageHref, &imageSize) && getItemSize(coverHref, &coverSize) && imageSize == coverSize &&
-         imageSize > 0;
+  // Equal size alone is not proof (a frontispiece can match by chance), so the ZIP CRC must match too.
+  const std::string coverPath = FsHelpers::normalisePath(coverHref);
+  if (imageHref.size() > UINT16_MAX || coverPath.size() > UINT16_MAX) return false;
+  if (decryptor && (decryptor->isEncrypted(imageHref) || decryptor->isEncrypted(coverPath))) return false;
+  ZipFile::EntryTarget targets[2] = {
+      {ZipFile::fnvHash64(imageHref.data(), imageHref.size()), static_cast<uint16_t>(imageHref.size()), 0,
+       imageHref.c_str()},
+      {ZipFile::fnvHash64(coverPath.data(), coverPath.size()), static_cast<uint16_t>(coverPath.size()), 1,
+       coverPath.c_str()},
+  };
+  if (targets[1].hash < targets[0].hash || (targets[1].hash == targets[0].hash && targets[1].len < targets[0].len)) {
+    std::swap(targets[0], targets[1]);
+  }
+  ZipFile::EntryIdentity identities[2];
+  if (ZipFile(filepath, &zipDirectoryCache).fillEntryIdentities(targets, 2, identities, 2) != 2) return false;
+  return identities[0].uncompressedSize > 0 && identities[0].crc32 == identities[1].crc32 &&
+         identities[0].uncompressedSize == identities[1].uncompressedSize;
 }
 
 int Epub::firstSpineIndexPastCoverPages(const int startSpineIndex) const {
   // Skerb shows its own cover page before the book opens, so a first open skips the book's
   // cover-only pages. Only the opening few documents are probed, and only while they keep matching.
-  // A picture-only page at the very start of the book, or right after a skipped cover, also counts:
+  // A picture-only page in the first three spine documents, or right after a skipped cover, also counts:
   // when a new cover is picked in Calibre, Kindle conversions keep the publisher's old cover as a
   // separate picture page, and that page would otherwise greet the reader instead of the new cover.
   constexpr int kMaxCoverPagesToSkip = 3;
+  // Books whose "start reading" mark points at spine 1 or 2 often land on the publisher's old cover there.
+  constexpr int kAnyPictureSpineLimit = 2;
   int index = startSpineIndex;
   const int count = getSpineItemsCount();
   while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip &&
-         isCoverOnlySpine(index, index == 0 || index > startSpineIndex)) {
+         isCoverOnlySpine(index, index <= kAnyPictureSpineLimit || index > startSpineIndex)) {
     LOG_INF("EBP", "Skipping cover-only page at spine %d on first open", index);
     ++index;
   }
