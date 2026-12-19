@@ -251,6 +251,17 @@ class EpubReaderActivity final : public Activity {
   int predrawAttemptSpine = -1;
   int predrawAttemptPage = -1;
   void predrawNextPageWhenIdle();
+  // Skerb Notes button: after jumping to a back-of-book Notes chapter, the first line starting with this
+  // prefix ("4.") is looked up page by page as the chapter lays out. Empty when nothing is pending.
+  std::string pendingNotesPrefix;
+  uint16_t notesScanPage = 0;
+  void scanForPendingNotes();
+  // Jump bar (Back to page | Jump) shown while a jump can return (footnoteDepth > 0).
+  bool backToPageVisible() const;
+  void pushJumpReturnPosition();
+  void backToPageRect(int& x, int& y, int& w, int& h) const;
+  void jumpForwardRect(int& x, int& y, int& w, int& h) const;
+  void drawBackToPage() const;
   // The status bar's page total changes while a chapter is still being laid out; a frame drawn with an
   // older total must not be shown. Negative while the total is still an estimate.
   int predrawStatusBarPages() const {
@@ -676,7 +687,12 @@ class EpubReaderActivity final : public Activity {
   bool sectionBuildWantsTick() const {
     return section && section->isBuilding() &&
            (!section->activeBuildHasCaughtReadablePages() ||
-            static_cast<int>(section->pageCount) < section->currentPage + BUILD_WINDOW_AHEAD);
+            static_cast<int>(section->pageCount) < buildWindowAnchorPage() + BUILD_WINDOW_AHEAD);
+  }
+  // Jump > Notes keeps laying out ahead of the page it is searching, not just ahead of the reader.
+  int buildWindowAnchorPage() const {
+    return pendingNotesPrefix.empty() ? section->currentPage
+                                      : std::max<int>(section->currentPage, static_cast<int>(notesScanPage));
   }
   bool backgroundSectionBuildHasHeap();
   void idlePrewarmNextPage();

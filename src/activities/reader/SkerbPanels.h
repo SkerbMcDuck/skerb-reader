@@ -25,6 +25,7 @@ enum class SkerbPanelAction : int {
   Search,
   Sort,
   BookSettings,
+  Notes,  // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
 };
 
 struct CockpitInfo {
@@ -106,9 +107,11 @@ class JumpActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kClose = 1, kGo, kRowBase = 100 };
+  enum Id : int { kClose = 1, kGo, kNotes, kRowBase = 100 };
   std::shared_ptr<Epub> epub;
   int currentTocIndex;
+  int notesTocIndex = -1;  // the book's own Notes chapter, when it has one
+  int bookNumber = 0;      // "Book 4" -> 4, so Notes can open at that Book's notes
   float targetPercent;
   int topIndex = 0;
   int visibleRows = 1;

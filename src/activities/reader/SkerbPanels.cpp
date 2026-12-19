@@ -14,7 +14,10 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <utility>
 
 #include "CrossPointSettings.h"
@@ -389,6 +392,30 @@ void JumpActivity::onEnter() {
   Activity::onEnter();
   tocCount = epub ? epub->getTocItemsCount() : 0;
   topIndex = std::max(0, currentTocIndex - 2);
+  // A back-of-book Notes chapter (notes keyed by section number, no links in the text) gets its own button.
+  for (int i = tocCount - 1; i >= 0; --i) {
+    const auto item = epub->getTocItem(i);
+    std::string title;
+    for (const char c : item.title) {
+      if (c != ' ') title.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    if (item.spineIndex >= 0 && (title == "notes" || title == "endnotes")) {
+      notesTocIndex = i;
+      break;
+    }
+  }
+  if (notesTocIndex >= 0 && currentTocIndex >= 0 && currentTocIndex < tocCount) {
+    // First number in the current chapter title: "Book 4", "Book 1: Debts and Lessons".
+    const auto title = epub->getTocItem(currentTocIndex).title;
+    for (size_t i = 0; i < title.size(); ++i) {
+      if (title[i] >= '0' && title[i] <= '9') {
+        bookNumber = std::atoi(title.c_str() + i);
+        break;
+      }
+    }
+    if (bookNumber < 0 || bookNumber > 999) bookNumber = 0;
+  }
+  LOG_DBG("JMP", "toc %d notes %d book %d", currentTocIndex, notesTocIndex, bookNumber);
   requestUpdate();
 }
 
@@ -424,6 +451,8 @@ void JumpActivity::loop() {
   const int id = hit(buttons, x, y);
   if (id == kClose) {
     finishWith(*this, SkerbPanelAction::None);
+  } else if (id == kNotes && notesTocIndex >= 0) {
+    finishWith(*this, SkerbPanelAction::Notes, static_cast<float>(bookNumber), notesTocIndex);
   } else if (id == kGo) {
     finishWith(*this, SkerbPanelAction::Percent, targetPercent);
   } else if (id >= kRowBase) {
@@ -443,6 +472,11 @@ void JumpActivity::render(RenderLock&&) {
   const Rect closeRect{w - kSide - 90, 12, 90, 44};
   drawButton(renderer, closeRect, tr(STR_DONE));
   buttons.push_back({closeRect, kClose});
+  if (notesTocIndex >= 0) {
+    const Rect notesRect{closeRect.x - 12 - 100, 12, 100, 44};
+    drawButton(renderer, notesRect, tr(STR_SKERB_BOOK_NOTES));
+    buttons.push_back({notesRect, kNotes});
+  }
   renderer.fillRect(kSide, 66, innerW, 2, true);
 
   // Scrubber at the bottom: tap or drag anywhere on the bar, then Go.

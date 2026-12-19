@@ -174,6 +174,11 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
 
   const auto swipe = input.wasSwipe();
   if (swipe != MappedInputManager::SwipeDir::None) {
+    // Skerb (Home-key devices): swipe up anywhere on the page opens the reading panel.
+    if (swipeOnly && swipe == MappedInputManager::SwipeDir::Up) {
+      result.menu = true;
+      return result;
+    }
     if (SETTINGS.disablePageTurnGestures ||
         (swipeOnly && swipe == MappedInputManager::SwipeDir::Right && input.wasLeftEdgeGesture()))
       return result;
@@ -194,19 +199,14 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.y = y;
   result.heldMs = input.getHeldTime();
   if (swipeOnly) {
-    // Skerb (Home-key devices): a quick tap in the left or right third turns the page on release, so it stays
-    // instant, and a quick tap in the middle third opens the reading menu. Word lookup is hold-only everywhere:
-    // a hold of TAP_PAGE_TURN_MAX_MS or more is left to the dictionary and never turns a page or opens the menu.
+    // Skerb (Home-key devices): a quick tap turns the page on release, so it stays instant. The left third goes
+    // back; the middle and right go forward (the reading panel moved to swipe up). Word lookup is hold-only
+    // everywhere: a hold of TAP_PAGE_TURN_MAX_MS or more is left to the dictionary and never turns a page.
     if (result.heldMs >= TAP_PAGE_TURN_MAX_MS) return result;
-    const bool leftThird = x < width / 3;
-    const bool rightThird = x >= (width * 2) / 3;
-    if (!leftThird && !rightThird) {
-      result.menu = true;
-      return result;
-    }
     if (SETTINGS.disablePageTurnGestures) return result;
-    result.prev = rtlBook ? rightThird : leftThird;
-    result.next = rtlBook ? leftThird : rightThird;
+    const bool backSide = rtlBook ? x >= (width * 2) / 3 : x < width / 3;
+    result.prev = backSide;
+    result.next = !backSide;
     return result;
   }
   // wasScreenTapped() already rejects swipe motion. Stationary edge taps stay

@@ -2864,11 +2864,30 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       if (item.spineIndex < 0) break;
       RenderLock lock(*this);
       clearFootnotePreviewState();
+      pushJumpReturnPosition();
       currentSpineIndex = item.spineIndex;
       pendingAnchor = item.anchor;
       nextPageNumber = 0;
       section.reset();
       armReadingPaceWarmup("chapter_jump");
+      break;
+    }
+    case SkerbPanelAction::Notes: {
+      if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
+      const auto item = epub->getTocItem(menu->drawerValue);
+      if (item.spineIndex < 0) break;
+      RenderLock lock(*this);
+      clearFootnotePreviewState();
+      pushJumpReturnPosition();
+      const int book = static_cast<int>(menu->drawerPage / 100U);
+      pendingNotesPrefix = book > 0 ? std::to_string(book) + "." : std::string{};
+      notesScanPage = 0;
+      LOG_INF("ERS", "Jump to Notes (book %d)", book);
+      currentSpineIndex = item.spineIndex;
+      pendingAnchor = item.anchor;
+      nextPageNumber = 0;
+      section.reset();
+      armReadingPaceWarmup("notes_jump");
       break;
     }
     case SkerbPanelAction::Dictionary:
@@ -2877,9 +2896,14 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
     case SkerbPanelAction::Marks:
       onReaderMenuConfirm(EpubReaderMenuAction::VIEW_CLIPPINGS, false);
       return;
-    case SkerbPanelAction::Percent:
+    case SkerbPanelAction::Percent: {
+      {
+        RenderLock lock(*this);
+        pushJumpReturnPosition();
+      }
       jumpToPercent(static_cast<float>(menu->drawerPage) / 100.0f);
       break;
+    }
     case SkerbPanelAction::None:
       break;
   }
@@ -2931,6 +2955,18 @@ void EpubReaderActivity::openReaderMenu() {
     if (showChapterTitle && !previewActive) chapterTitle = currentChapterTitle();
   }
   pauseReadingPaceTimer("reader_menu");
+  // Skerb: a Contents page's chapter links are not footnotes; don't offer a Footnotes row there.
+  bool pageHasRealFootnotes = !previewActive && !currentPageFootnotes.empty();
+  // The source scan inflates from the heap; only PSRAM boards can spare that without borrowing the
+  // framebuffer, which still holds the page the menu draws over.
+#ifdef SIMULATOR
+  const bool canScanContentsPage = true;
+#else
+  const bool canScanContentsPage = psramHeapAvailable();
+#endif
+  if (pageHasRealFootnotes && canScanContentsPage && epub->isNavigationDocumentSpine(currentSpineIndex)) {
+    pageHasRealFootnotes = false;
+  }
   const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
   std::unique_ptr<EpubReaderPreviewModel> buttonPreviewModel;
 #if CROSSINK_APP_READER_SAMPLE_PREVIEW
@@ -2950,7 +2986,7 @@ void EpubReaderActivity::openReaderMenu() {
       nullptr,
 #endif
       bookProgress, static_cast<uint32_t>(chapterPage), static_cast<uint32_t>(chapterPageCount),
-      chapterPageCountEstimated, !previewActive && !currentPageFootnotes.empty(),
+      chapterPageCountEstimated, pageHasRealFootnotes,
       !previewActive && Dictionary::exists(epub->getCachePath().c_str()), !BOOKMARKS.getBookmarks().empty(),
       CLIPPINGS.hasClippings(), !previewActive && BOOKMARKS.hasBookmarkForPage(bmSpine, bmProgress, bookmarkPageCount),
       isBookCompleted,
@@ -3166,6 +3202,106 @@ bool EpubReaderActivity::backgroundSectionBuildHasHeap() {
   }
   backgroundBuildPausedForLowMemory = true;
   return false;
+}
+
+void EpubReaderActivity::scanForPendingNotes() {
+  if (pendingNotesPrefix.empty()) return;
+  RenderLock lock(*this, RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !section || section->pageCount == 0) return;
+  // The reader turned a page first: they are browsing the notes themselves, so stop looking.
+  if (section->currentPage != 0) {
+    LOG_DBG("ERS", "Notes search stopped: page %d", section->currentPage);
+    pendingNotesPrefix.clear();
+    return;
+  }
+  const size_t prefixLen = pendingNotesPrefix.size();
+  constexpr uint16_t kPagesPerTick = 4;  // keep each loop tick short; the rest continues next tick
+  for (uint16_t scanned = 0; notesScanPage < section->pageCount && scanned < kPagesPerTick; ++scanned) {
+    auto page = section->loadPage(notesScanPage);
+    if (!page) return;  // not readable yet; try again next tick
+    for (const auto& element : page->elements) {
+      if (element->getTag() != TAG_PageLine) continue;
+      const auto& block = static_cast<const PageLine*>(element.get())->getBlock();
+      if (!block || block->isEmpty()) continue;
+      const char* word = block->wordText(0);
+      if (block->wordTextLen(0) > prefixLen && strncmp(word, pendingNotesPrefix.c_str(), prefixLen) == 0 &&
+          word[prefixLen] >= '0' && word[prefixLen] <= '9') {
+        LOG_INF("ERS", "Notes for %s found on page %u", pendingNotesPrefix.c_str(), notesScanPage);
+        pendingNotesPrefix.clear();
+        if (notesScanPage != 0) {
+          section->currentPage = notesScanPage;
+          requestUpdate();
+        }
+        return;
+      }
+    }
+    ++notesScanPage;
+  }
+  if (notesScanPage >= section->pageCount && !section->isBuilding()) {
+    LOG_DBG("ERS", "Notes for %s not found; staying at the start of Notes", pendingNotesPrefix.c_str());
+    pendingNotesPrefix.clear();
+  }
+}
+
+void EpubReaderActivity::pushJumpReturnPosition() {
+  // Same return stack as a footnote link. It is not touched by page turns, so the reader can flip freely
+  // after a jump and "Back to page" (or Back) still returns to exactly where the jump started.
+  int depth = footnoteDepth.load(std::memory_order_relaxed);
+  EpubLinkReturnState::push(savedPositions, depth,
+                            {currentSpineIndex, section ? section->currentPage : nextPageNumber});
+  footnoteDepth.store(depth, std::memory_order_relaxed);
+}
+
+bool EpubReaderActivity::backToPageVisible() const {
+  return mappedInput.hasHomeKey() && footnoteDepth.load(std::memory_order_relaxed) > 0 && !activeFootnotePreview;
+}
+
+void EpubReaderActivity::backToPageRect(int& x, int& y, int& w, int& h) const {
+  // Left half of the jump bar: back to where the last jump started.
+  w = 164;
+  h = 32;
+  x = renderer.getScreenWidth() / 2 - w - 4;
+  y = renderer.getScreenHeight() - h - 2;  // sits in the status bar row, below the last text line
+}
+
+void EpubReaderActivity::jumpForwardRect(int& x, int& y, int& w, int& h) const {
+  // Right half of the jump bar: open Jump again.
+  w = 132;
+  h = 32;
+  x = renderer.getScreenWidth() / 2 + 4;
+  y = renderer.getScreenHeight() - h - 2;  // sits in the status bar row, below the last text line
+}
+
+void EpubReaderActivity::drawBackToPage() const {
+  if (!backToPageVisible()) return;
+  const bool black = ReaderUtils::readerForegroundBlack();
+  const auto drawPill = [&](const int x, const int y, const int w, const int h, const char* label,
+                            const bool arrowLeft) {
+    renderer.fillRoundedRect(x, y, w, h, h / 2, black ? Color::Black : Color::White);
+    const int textW = renderer.getTextWidth(UI_10_FONT_ID, label);
+    constexpr int kArrow = 8;
+    constexpr int kGap = 8;
+    const int contentW = textW + kArrow + kGap;
+    const int left = x + (w - contentW) / 2;
+    const int textX = arrowLeft ? left + kArrow + kGap : left;
+    const int arrowX = arrowLeft ? left : left + textW + kGap;
+    const int midY = y + h / 2;
+    // A small solid arrow drawn with lines, so it needs no glyph in the UI font.
+    for (int i = 0; i < kArrow; ++i) {
+      const int ax = arrowLeft ? arrowX + i : arrowX + kArrow - 1 - i;
+      renderer.drawLine(ax, midY - i, ax, midY + i, !black);
+    }
+    renderer.drawText(UI_10_FONT_ID, textX, y + (h - renderer.getTextHeight(UI_10_FONT_ID)) / 2, label, !black);
+  };
+  int x = 0, y = 0, w = 0, h = 0;
+  backToPageRect(x, y, w, h);
+  // Blank the middle of the status bar (chapter title) behind the bar; battery and progress stay visible.
+  int fx = 0, fy = 0, fw = 0, fh = 0;
+  jumpForwardRect(fx, fy, fw, fh);
+  renderer.fillRect(x - 3, y - 2, fx + fw - x + 6, h + 4, !black);
+  drawPill(x, y, w, h, tr(STR_SKERB_BACK_TO_PAGE), true);
+  jumpForwardRect(x, y, w, h);
+  drawPill(x, y, w, h, tr(STR_JUMP), false);
 }
 
 void EpubReaderActivity::predrawNextPageWhenIdle() {
@@ -3636,6 +3772,9 @@ void EpubReaderActivity::loop() {
     // Do not tear down the parser: suspending here would write a partial cache and
     // make the next build replay from page 0. Yield until the requested render starts.
     backgroundBuildYieldForInput.store(true, std::memory_order_relaxed);
+  } else {
+    // Cheap no-op unless a Jump > Notes is still looking for the current Book's notes.
+    scanForPendingNotes();
   }
 
   if (goHomeAfterBuildCancel.load(std::memory_order_relaxed) && !RenderLock::peek()) {
@@ -3680,6 +3819,25 @@ void EpubReaderActivity::loop() {
     return;
   }
 #endif
+  if (touch.tapped && backToPageVisible() && !RenderLock::peek()) {
+    int bx = 0, by = 0, bw = 0, bh = 0;
+    backToPageRect(bx, by, bw, bh);
+    constexpr int kSlop = 12;  // a finger-sized margin around each pill
+    const auto inside = [&](const int x, const int y, const int w, const int h) {
+      return touch.x >= x - kSlop && touch.x < x + w + kSlop && touch.y >= y - kSlop && touch.y < y + h + kSlop;
+    };
+    if (inside(bx, by, bw, bh)) {
+      // Steps back through the jump history one start point at a time.
+      pendingNotesPrefix.clear();
+      restoreSavedPosition();
+      return;
+    }
+    jumpForwardRect(bx, by, bw, bh);
+    if (inside(bx, by, bw, bh)) {
+      openJump();
+      return;
+    }
+  }
 
   // Lazily resume a partial's extension build once the reader nears its watermark. Far from it the
   // rebuild is all cost (whole-chapter re-layout from page 0) and no benefit this session.
@@ -8389,6 +8547,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     composePageBuffer();
     renderStatusBar();
   }
+  drawBackToPage();
   timing.bwDone = millis();
   // Only pages that reach the screen are timed; silent-index restores redraw the buffer without a panel update.
   timing.composed = updatePanel;
