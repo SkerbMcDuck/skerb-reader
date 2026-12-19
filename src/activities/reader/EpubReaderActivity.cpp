@@ -2735,6 +2735,9 @@ void EpubReaderActivity::onEnter() {
 
 void EpubReaderActivity::onExit() {
   SkerbReadingTimer::endBook(epub ? epub->getPath().c_str() : nullptr);
+  clearPredrawnPage();
+  predrawFrame.reset();
+  predrawFrameBytes = 0;
   sdFontSystem.setContentSizeScales({512, 192});
   sdFontSystem.setSettingsPersistenceCallback(nullptr, nullptr);
   // Drop the scalable-family catalog retained during reading. The active font
@@ -3163,6 +3166,104 @@ bool EpubReaderActivity::backgroundSectionBuildHasHeap() {
   }
   backgroundBuildPausedForLowMemory = true;
   return false;
+}
+
+void EpubReaderActivity::predrawNextPageWhenIdle() {
+  // PSRAM-only: the frame is 48 KB and must never come from internal RAM. The simulator has no PSRAM
+  // pool, so it uses the ordinary heap to exercise (and byte-check) the same path.
+#ifndef SIMULATOR
+  if (!psramHeapAvailable()) return;
+#endif
+  RenderLock lock(*this, RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+  if (!section || !epub || activeFootnotePreview || automaticPageTurnActive || !renderer.hasFrameBuffer() ||
+      lastRenderCompleteMs == 0 || predrawFrameReady || pageBufferStale.load(std::memory_order_relaxed) ||
+      mappedInput.hasPendingActivity() || pendingManualPageTurns.hasPending())
+    return;
+  constexpr unsigned long kPredrawIdleDelayMs = 250UL;
+  if (millis() - lastRenderCompleteMs < kPredrawIdleDelayMs) return;
+  if (predrawAttemptSpine == currentSpineIndex && predrawAttemptPage == section->currentPage) return;
+  predrawAttemptSpine = currentSpineIndex;
+  predrawAttemptPage = section->currentPage;
+
+  const int nextPage = section->currentPage + 1;
+  if (nextPage >= section->pageCount) return;  // chapter boundaries keep the normal path
+  if (!MemoryBudget::hasHeap(MemoryBudget::snapshot(), IDLE_SD_FONT_PREWARM_MIN_FREE,
+                             IDLE_SD_FONT_PREWARM_MIN_MAX_ALLOC))
+    return;
+
+  const unsigned long startedAt = millis();
+  auto page = section->loadPage(nextPage);
+  if (!page) {
+    LOG_DBG("ERS", "Pre-draw skipped: could not load spine=%d page=%d", currentSpineIndex, nextPage);
+    return;
+  }
+  if (page->hasImages()) return;  // picture pages keep their own decode/blanking sequence
+
+  const size_t bytes = static_cast<size_t>(renderer.getDisplayWidthBytes()) * renderer.getDisplayHeight();
+  if (!predrawFrame || predrawFrameBytes != bytes) {
+#ifdef SIMULATOR
+    predrawFrame = makeHeapByteBufferNoThrow(bytes);
+#else
+    constexpr size_t kPsramReserve = 128 * 1024;
+    const auto psram = byteHeapSnapshot(MemoryPool::Psram);
+    if (psram.free < bytes + kPsramReserve || psram.largest < bytes) return;
+    predrawFrame = makePsramByteBufferNoThrow(bytes);
+#endif
+    if (!predrawFrame) {
+      LOG_ERR("ERS", "Pre-draw frame allocation failed; page turns compose as before");
+      predrawFrameBytes = 0;
+      return;
+    }
+    predrawFrameBytes = bytes;
+  }
+
+  const ReaderViewportLayout layout = computeReaderViewportLayout(renderer, automaticPageTurnActive);
+  const int fontId = activeSectionFontId != 0 ? activeSectionFontId : SETTINGS.getReaderFontId();
+  const bool foregroundBlack = ReaderUtils::readerForegroundBlack();
+  const int contentBottom = renderer.getScreenHeight() - layout.marginBottom;
+  const GfxRenderer::TextDarknessScope darkness(renderer, SETTINGS.textDarkness);
+
+  // The status bar reads the section's current page, so draw it as the next page and put it back.
+  const int savedPage = section->currentPage;
+  section->currentPage = nextPage;
+  struct RestorePage {
+    Section& section;
+    int page;
+    ~RestorePage() { section.currentPage = page; }
+  } restorePage{*section, savedPage};
+
+  // Same glyph preparation as a real render: drawing before it would show replacement symbols.
+  std::optional<FontCacheManager::PrewarmScope> scope;
+  if (auto* fcm = renderer.getFontCacheManager()) {
+    scope.emplace(*fcm, FontCacheManager::PreparationPolicy::Normal);
+    page->renderText(renderer, fontId, layout.marginLeft, layout.marginTop);  // scan pass
+    renderStatusBar();
+    if (!scope->endScanAndPrewarm()) {
+      LOG_DBG("ERS", "Pre-draw skipped: glyph preparation failed");
+      return;
+    }
+  }
+
+  const ReaderRuling ruling{SETTINGS.ruledLines, layout.marginLeft,
+                            renderer.getScreenWidth() - layout.marginLeft - layout.marginRight, contentBottom,
+                            SETTINGS.lineHeightPercent};
+  renderer.setRenderMode(GfxRenderer::BW);
+  renderer.beginStripTarget(predrawFrame.get(), 0, renderer.getDisplayHeight());
+  renderer.clearScreen(ReaderUtils::readerBackgroundColor());
+  page->renderText(renderer, fontId, layout.marginLeft, layout.marginTop, foregroundBlack);
+  ruling.drawPage(renderer, *page, fontId, layout.marginTop);
+  drawClippingHighlights(*page, fontId, layout.marginTop, layout.marginLeft);
+  drawPublisherPageMarkers(renderer, *page, layout.marginTop, contentBottom, foregroundBlack);
+  renderStatusBar();
+  renderer.endStripTarget();
+
+  predrawKey = {
+      section.get(),      currentSpineIndex,   nextPage,          predrawStatusBarPages(), fontId, layout.marginTop,
+      layout.marginRight, layout.marginBottom, layout.marginLeft, foregroundBlack};
+  predrawAtMs = millis();
+  predrawFrameReady = true;
+  LOG_DBG("ERS", "Pre-drew spine=%d page=%d in %lums", currentSpineIndex, nextPage, millis() - startedAt);
 }
 
 void EpubReaderActivity::idlePrewarmNextPage() {
@@ -4019,6 +4120,7 @@ void EpubReaderActivity::loop() {
     }
     checkpointReadingStatsWhenIdle();
     idlePrewarmNextPage();
+    predrawNextPageWhenIdle();
     return;
   }
 
@@ -8256,8 +8358,37 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     loan.end();
     renderer.clearScreen(ReaderUtils::readerBackgroundColor());
   }
-  composePageBuffer();
-  renderStatusBar();
+  // Skerb: a forward turn onto the page drawn while idle copies that frame instead of composing it.
+  const PredrawKey visibleKey{
+      section.get(),     currentSpineIndex,   section->currentPage, predrawStatusBarPages(), fontId,
+      orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft,      foregroundBlack};
+  constexpr unsigned long kPredrawMaxAgeMs = 120000UL;  // keeps the status bar (battery, progress) current
+  const bool usePredrawnFrame = updatePanel && predrawFrameReady && predrawFrame && !pageHasImages &&
+                                !activeFootnotePreview && predrawKey == visibleKey &&
+                                millis() - predrawAtMs < kPredrawMaxAgeMs && renderer.getFrameBuffer() != nullptr;
+  predrawFrameReady = false;  // a frame is good for exactly one turn; idle draws the next one
+  if (updatePanel) {
+    predrawAttemptSpine = -1;  // any shown page may be followed by a fresh idle pre-draw
+    predrawAttemptPage = -1;
+  }
+  if (usePredrawnFrame) {
+#ifdef SIMULATOR
+    // Simulator check: the idle frame must match what composing now would draw, byte for byte.
+    composePageBuffer();
+    renderStatusBar();
+    if (memcmp(renderer.getFrameBuffer(), predrawFrame.get(), predrawFrameBytes) != 0) {
+      LOG_ERR("ERS", "Pre-drawn page differs from composed page (spine=%d page=%d)", currentSpineIndex,
+              section->currentPage);
+    } else {
+      LOG_DBG("ERS", "Pre-drawn page matches composed page");
+    }
+#endif
+    memcpy(renderer.getFrameBuffer(), predrawFrame.get(), predrawFrameBytes);
+    SkerbReadingTimer::recordPredrawHit();
+  } else {
+    composePageBuffer();
+    renderStatusBar();
+  }
   timing.bwDone = millis();
   // Only pages that reach the screen are timed; silent-index restores redraw the buffer without a panel update.
   timing.composed = updatePanel;

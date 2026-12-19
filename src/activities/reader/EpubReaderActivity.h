@@ -224,6 +224,44 @@ class EpubReaderActivity final : public Activity {
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
   int idlePrewarmFontId = 0;
+  // Skerb: the next text page's black-and-white frame, drawn into PSRAM while the reader is idle so a
+  // forward turn can hand it to the panel without composing it first. One frame (48 KB), PSRAM only.
+  struct PredrawKey {
+    const Section* section = nullptr;
+    int spine = -1;
+    int page = -1;
+    int pageCount = 0;
+    int fontId = 0;
+    int marginTop = 0;
+    int marginRight = 0;
+    int marginBottom = 0;
+    int marginLeft = 0;
+    bool foregroundBlack = true;
+    bool operator==(const PredrawKey& o) const {
+      return section == o.section && spine == o.spine && page == o.page && pageCount == o.pageCount &&
+             fontId == o.fontId && marginTop == o.marginTop && marginRight == o.marginRight &&
+             marginBottom == o.marginBottom && marginLeft == o.marginLeft && foregroundBlack == o.foregroundBlack;
+    }
+  };
+  HeapByteBuffer predrawFrame;
+  size_t predrawFrameBytes = 0;
+  bool predrawFrameReady = false;
+  PredrawKey predrawKey;
+  unsigned long predrawAtMs = 0UL;
+  int predrawAttemptSpine = -1;
+  int predrawAttemptPage = -1;
+  void predrawNextPageWhenIdle();
+  // The status bar's page total changes while a chapter is still being laid out; a frame drawn with an
+  // older total must not be shown. Negative while the total is still an estimate.
+  int predrawStatusBarPages() const {
+    const int pages = section ? section->estimatedTotalPages() : 0;
+    return section && (section->isBuilding() || section->isPartial()) ? -pages - 1 : pages;
+  }
+  void clearPredrawnPage() {
+    predrawFrameReady = false;
+    predrawAttemptSpine = -1;
+    predrawAttemptPage = -1;
+  }
   bool paceSampleWarmupPending = true;
   uint32_t sessionStartPaceMillis = 0;
   uint16_t sessionStartPaceSampleCount = 0;

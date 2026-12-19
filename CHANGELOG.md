@@ -2,6 +2,7 @@
 
 ### Changed
 
+- X4 Pro: while idle, the next text page's black-and-white frame is drawn into a 48 KB PSRAM buffer; a forward turn onto it copies that frame instead of composing it. Picture pages, chapter ends, back turns and stale frames (older than 2 minutes, or after any other redraw) use the normal path. The timing log adds pre-drawn turns and heap/PSRAM free at book close.
 - Starting a book you have never opened skips the book's own cover-only pages, since the Skerb cover page already showed the cover.
 - A book whose cover you changed in Calibre no longer opens on the publisher's old cover: a picture-only page at the very start of the book, or right after its cover page, is skipped on first open too.
 - Unsized pictures that already fill a large part of the page (charts, maps, plates) grow to fit the page instead of staying at their small native size.

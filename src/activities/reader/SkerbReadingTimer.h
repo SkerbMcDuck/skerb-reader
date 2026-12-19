@@ -9,6 +9,8 @@ namespace SkerbReadingTimer {
 void beginBook();
 void recordPageRender(uint32_t drawMs, uint32_t displayMs, uint32_t totalMs);
 void recordOpen(uint32_t ms);
+// A turn that used the page pre-drawn while idle.
+void recordPredrawHit();
 // Appends the session summary when at least one page was timed. Safe to call more than once.
 void endBook(const char* bookPath);
 }  // namespace SkerbReadingTimer

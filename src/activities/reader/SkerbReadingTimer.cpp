@@ -2,6 +2,8 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
+#include <MemoryBudget.h>
 
 #include <cstdio>
 #include <cstring>
@@ -51,6 +53,7 @@ Stats totalMs;
 Stats drawMs;
 Stats displayMs;
 Stats openMs;
+uint32_t predrawHits = 0;
 }  // namespace
 
 void beginBook() {
@@ -58,6 +61,7 @@ void beginBook() {
   drawMs = {};
   displayMs = {};
   openMs = {};
+  predrawHits = 0;
   memset(totalBuckets, 0, sizeof(totalBuckets));
 }
 
@@ -71,6 +75,8 @@ void recordPageRender(const uint32_t draw, const uint32_t display, const uint32_
 }
 
 void recordOpen(const uint32_t ms) { openMs.add(ms); }
+
+void recordPredrawHit() { ++predrawHits; }
 
 void endBook(const char* bookPath) {
   if (totalMs.count == 0) return;
@@ -93,16 +99,22 @@ void endBook(const char* bookPath) {
     beginBook();
     return;
   }
-  char line[256];
+  // Heap at book close: free/largest internal block (internal RAM) and PSRAM free/largest.
+  const auto internal = MemoryBudget::snapshot();
+  const auto psram = byteHeapSnapshot(MemoryPool::Psram);
+  char line[384];
   const int n =
       snprintf(line, sizeof(line),
                "%.60s | pages %lu | page ms avg %lu p95 <=%lu min %lu max %lu (draw avg %lu, screen avg %lu)"
-               " | open ms avg %lu max %lu (%lu)\n",
+               " | open ms avg %lu max %lu (%lu) | predrawn %lu | heap free %lu blk %lu psram %lu blk %lu\n",
                name, static_cast<unsigned long>(totalMs.count), static_cast<unsigned long>(totalMs.avg()),
                static_cast<unsigned long>(percentileMs(totalMs.count, 95)), static_cast<unsigned long>(totalMs.lo()),
                static_cast<unsigned long>(totalMs.max), static_cast<unsigned long>(drawMs.avg()),
                static_cast<unsigned long>(displayMs.avg()), static_cast<unsigned long>(openMs.avg()),
-               static_cast<unsigned long>(openMs.max), static_cast<unsigned long>(openMs.count));
+               static_cast<unsigned long>(openMs.max), static_cast<unsigned long>(openMs.count),
+               static_cast<unsigned long>(predrawHits), static_cast<unsigned long>(internal.freeHeap),
+               static_cast<unsigned long>(internal.maxAllocHeap), static_cast<unsigned long>(psram.free),
+               static_cast<unsigned long>(psram.largest));
   if (n > 0) file.write(line, static_cast<size_t>(n < static_cast<int>(sizeof(line)) ? n : sizeof(line) - 1));
   file.close();
   LOG_INF("SKT", "%s", line);
