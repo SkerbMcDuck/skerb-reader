@@ -970,6 +970,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
 
   const uint8_t storedFontFamily = doc["fontFamily"] | static_cast<uint8_t>(0);
   fontFamily = clamp(storedFontFamily, BUILTIN_FONT_COUNT, 0);
+#if CROSSINK_SCALABLE_FONTS
+  // Skerb: Lexend Deca is no longer bundled; a saved Lexend selection reads in Bitter (same layout cache IDs).
+  if (fontFamily == LEXENDDECA) fontFamily = BITTER;
+#endif
   const char* sdFamily = doc["sdFontFamilyName"] | "";
   strncpy(sdFontFamilyName, sdFamily, sizeof(sdFontFamilyName) - 1);
   sdFontFamilyName[sizeof(sdFontFamilyName) - 1] = '\0';

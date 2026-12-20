@@ -1,5 +1,9 @@
 ## [Unreleased] - Skerb Reader
 
+### Removed
+
+- Scalable-font boards (X4 Pro) no longer bundle Lexend Deca; Bitter is the only built-in reading family. Saved Lexend Deca selections read in Bitter, and Bitter's font IDs are pinned (scalableFonts/fingerprint.txt) so existing layout caches stay valid. The font pickers list Bitter plus SD fonts. ESP32-C3 builds keep both bitmap families.
+
 ### Changed
 
 - A book's first open lands on its one real cover page (the page showing the cover Calibre set); the first forward turn then skips extra cover copies and old publisher covers to where reading starts. Books with no page showing that cover start at the reading start, with nothing skipped.

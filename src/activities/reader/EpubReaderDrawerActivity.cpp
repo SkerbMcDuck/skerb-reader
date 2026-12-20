@@ -56,6 +56,12 @@
 
 namespace fui = freeink::ui;
 
+#if CROSSINK_SCALABLE_FONTS
+constexpr bool kBitterOnlyBuiltin = true;  // Skerb: Bitter is the only bundled reading family
+#else
+constexpr bool kBitterOnlyBuiltin = false;
+#endif
+
 namespace {
 constexpr std::array<StrId, 4> WORD_HOLD_LABELS = {StrId::STR_LOOKUP_SHORT, StrId::STR_CLIP, StrId::STR_ASK,
                                                    StrId::STR_DICT_USE_GLOBAL};
@@ -580,9 +586,12 @@ void EpubReaderDrawerActivity::discoverFonts() {
   fontLabels.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + families.size());
   fontSettingIndexes.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + families.size());
   constexpr auto builtinRange = BUILTIN_FONT_POINT_SIZE_RANGE;
+#if !CROSSINK_SCALABLE_FONTS
   fontLabels.push_back(fontFamilyLabel(tr(STR_LEXEND_DECA), builtinRange));
-  fontLabels.push_back(fontFamilyLabel(tr(STR_BITTER), builtinRange));
   fontSettingIndexes.push_back(0);
+#endif
+  // Skerb: Bitter is the only bundled reading family on scalable-font boards.
+  fontLabels.push_back(fontFamilyLabel(tr(STR_BITTER), builtinRange));
   fontSettingIndexes.push_back(1);
   for (size_t i = 0; i < families.size(); ++i) {
     fontLabels.push_back(fontFamilyLabel(families[i].name, fontFamilyPointSizeRange(families[i])));
@@ -1528,8 +1537,12 @@ int EpubReaderDrawerActivity::currentFontSelectionIndex() const {
         return family.name == draft.sdFontFamilyName.data();
       });
       if (selected != families.end()) {
-        selectedFontIndex =
-            static_cast<int>(CrossPointSettings::BUILTIN_FONT_COUNT + std::distance(families.begin(), selected));
+        const auto settingIndex =
+            static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + std::distance(families.begin(), selected));
+        const auto row = std::find(fontSettingIndexes.begin(), fontSettingIndexes.end(), settingIndex);
+        if (row != fontSettingIndexes.end()) {
+          selectedFontIndex = static_cast<int>(std::distance(fontSettingIndexes.begin(), row));
+        }
       }
     } else {
       const auto selected = std::find(fontSettingIndexes.begin(), fontSettingIndexes.end(), draft.fontFamily);
@@ -2639,9 +2652,10 @@ void EpubReaderDrawerActivity::renderPreviewContents(const ReaderSettingsDraft& 
     const int labelTextHeight = renderer.getTextHeight(UI_10_FONT_ID);
     const bool showAaNote = showsSamplePreviewAaNote(previewSettings);
     const int noteHeight = showAaNote ? labelTextHeight + 2 : 0;
-    const char* name = previewSettings.sdFontFamilyName[0]
-                           ? previewSettings.sdFontFamilyName.data()
-                           : (previewSettings.fontFamily == 0 ? tr(STR_LEXEND_DECA) : tr(STR_BITTER));
+    const char* name =
+        previewSettings.sdFontFamilyName[0]
+            ? previewSettings.sdFontFamilyName.data()
+            : (previewSettings.fontFamily == 0 && !kBitterOnlyBuiltin ? tr(STR_LEXEND_DECA) : tr(STR_BITTER));
     char label[128];
     std::snprintf(label, sizeof(label), "%s \"%s\", %upt", tr(STR_PREVIEW), name, previewSettings.readerFontPointSize);
     const int labelY = preview.bottom() - metrics.previewPadding - labelTextHeight - noteHeight;
@@ -3363,6 +3377,7 @@ const char* EpubReaderDrawerActivity::rowValue(const RowId row, char* buffer, co
       static constexpr std::array<StrId, CrossPointSettings::BUILTIN_FONT_COUNT> labels = {StrId::STR_LEXEND_DECA,
                                                                                            StrId::STR_BITTER};
       if (draft.fontFamily >= labels.size()) return tr(STR_UNAVAILABLE);
+      if (kBitterOnlyBuiltin) return tr(STR_BITTER);
       return I18N.get(labels[draft.fontFamily]);
     }
     case RowId::RuledLines: {

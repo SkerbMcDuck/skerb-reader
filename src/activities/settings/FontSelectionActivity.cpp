@@ -56,17 +56,25 @@ void queueFontIntegrityAlert() {
   APP_STATE.hasPendingAlert.store(true, std::memory_order_release);
 }
 
+#if CROSSINK_SCALABLE_FONTS
+constexpr int kHiddenBuiltinRows = 1;  // Skerb: Lexend Deca is not bundled; Bitter is the only built-in row
+#else
+constexpr int kHiddenBuiltinRows = 0;
+#endif
+
+// Returns the row in fonts_, which leaves out hidden built-in families.
 int findCurrentFontIndex(const SdCardFontRegistry* registry, const char* sdFontFamilyName, uint8_t fontFamily) {
   if (sdFontFamilyName[0] != '\0' && registry) {
     const auto& families = registry->getFamilies();
     for (int i = 0; i < static_cast<int>(families.size()); i++) {
       if (families[i].name == sdFontFamilyName) {
-        return CrossPointSettings::BUILTIN_FONT_COUNT + i;
+        return CrossPointSettings::BUILTIN_FONT_COUNT - kHiddenBuiltinRows + i;
       }
     }
   }
 
-  return fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? fontFamily : 0;
+  const int row = (fontFamily < CrossPointSettings::BUILTIN_FONT_COUNT ? fontFamily : 1) - kHiddenBuiltinRows;
+  return row < 0 ? 0 : row;
 }
 }  // namespace
 
@@ -96,7 +104,9 @@ void FontSelectionActivity::onEnter() {
   fonts_.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
 
   constexpr auto builtinRange = BUILTIN_FONT_POINT_SIZE_RANGE;
+#if !CROSSINK_SCALABLE_FONTS
   fonts_.push_back({fontFamilyLabel(I18N.get(StrId::STR_LEXEND_DECA), builtinRange), true, 0});
+#endif
   fonts_.push_back({fontFamilyLabel(I18N.get(StrId::STR_BITTER), builtinRange), true, 1});
 
   if (registry_) {
