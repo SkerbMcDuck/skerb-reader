@@ -847,7 +847,7 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   addSettingByName(readerSettings, allSettings, StrId::STR_EMBEDDED_STYLE);
   addSettingByName(readerSettings, allSettings, StrId::STR_IMAGES);
   addSettingByName(readerSettings, allSettings, StrId::STR_DICTIONARY);
-  addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
+  // Skerb (Dec 19 settings cleanup): Indexing method hidden; its saved value still applies.
   return readerSettings;
 }
 
@@ -876,18 +876,16 @@ inline std::vector<SettingInfo> buildReaderFontSettingsList(const std::vector<Se
   addSettingByName(settings, allSettings, StrId::STR_TWO_TONE_TEXT_AA);
 #endif
   addSettingByName(settings, allSettings, StrId::STR_TEXT_DARKNESS);
-  addSettingByName(settings, allSettings, StrId::STR_FOCUS_READING);
-  addSettingByName(settings, allSettings, StrId::STR_GUIDE_READING);
-  addSettingByName(settings, allSettings, StrId::STR_RULED_LINES);
+  // Skerb (Dec 19 settings cleanup): Focus reading, Guide reading, Ruled lines and SD font size range hidden; their
+  // saved values still apply.
   settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_FONTS, SettingAction::DownloadFonts));
-  addSettingByName(settings, allSettings, StrId::STR_SD_FONT_SIZE_RANGE);
   return settings;
 }
 
 inline std::vector<SettingInfo> buildReaderPageLayoutSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(7);
-  addSettingByName(settings, allSettings, StrId::STR_ORIENTATION);
+  settings.reserve(6);
+  // Skerb: portrait only, so no Orientation row.
   addSettingByName(settings, allSettings, StrId::STR_SCREEN_MARGIN);
   addSettingByName(settings, allSettings, StrId::STR_PARA_ALIGNMENT);
   addSettingByName(settings, allSettings, StrId::STR_HYPHENATION);
@@ -937,9 +935,9 @@ inline std::vector<SettingInfo> buildControlsSettingsParentList(const std::vecto
                    (hasTiltPageTurnSetting ? 1u : 0u) + (hasTiltPageTurnDirectionSetting ? 1u : 0u) +
                    (hasTiltNextPageOnlySetting ? 1u : 0u) + (hasTiltSensitivitySetting ? 1u : 0u) +
                    (hasTapsGestures ? 1u : 0u));
-  if (hasHomeKey) {
-    settings.push_back(SettingInfo::Submenu(StrId::STR_HOME_BUTTON, SettingAction::ControlsHomeButton));
-  }
+  // Skerb: the Home key is fixed (press = panel or Home icons, hold = book panel or hide books), so it has no
+  // remapping submenu.
+  (void)hasHomeKey;
   settings.push_back(SettingInfo::Submenu(StrId::STR_POWER_BUTTON, SettingAction::ControlsPowerButton));
   if (hasFrontButtons) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_FRONT_BUTTONS, SettingAction::ControlsFrontButtons));
@@ -968,16 +966,21 @@ inline std::vector<SettingInfo> buildControlsTapsGesturesSettingsList(const std:
   const bool hasEdgeGestures = hasSettingByName(allSettings, StrId::STR_LEFT_EDGE_UP);
   settings.reserve(5 + (hasPinch ? 1u : 0u) + (hasRotation ? 1u : 0u) + (hasTwoFingerSwipe ? 1u : 0u) +
                    (hasEdgeGestures ? 1u : 0u));
-  addSettingByName(settings, allSettings, StrId::STR_NEXT_PAGE);
-  addSettingByName(settings, allSettings, StrId::STR_PREV_PAGE);
+  // Skerb (Dec 19 settings cleanup): page turns are fixed on Home-key devices (side-third taps and swipes), so the
+  // next/previous page modes, two-finger rotation, two-finger swipes and edge gestures are not offered there.
+  const bool fixedControls = gpio.hasHomeKey();
+  if (!fixedControls) {
+    addSettingByName(settings, allSettings, StrId::STR_NEXT_PAGE);
+    addSettingByName(settings, allSettings, StrId::STR_PREV_PAGE);
+  }
   addSettingByName(settings, allSettings, StrId::STR_WORD_HOLD_ACTION);
   if (hasPinch) addSettingByName(settings, allSettings, StrId::STR_PINCH_FONT_RESIZE);
-  if (hasRotation) addSettingByName(settings, allSettings, StrId::STR_TWO_FINGER_ROTATION);
+  if (hasRotation && !fixedControls) addSettingByName(settings, allSettings, StrId::STR_TWO_FINGER_ROTATION);
   addSettingByName(settings, allSettings, StrId::STR_TAP_HIDE_STATUS_BAR);
-  if (hasTwoFingerSwipe) {
+  if (hasTwoFingerSwipe && !fixedControls) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_TWO_FINGER_SWIPE, SettingAction::ControlsTwoFingerSwipe));
   }
-  if (hasEdgeGestures) {
+  if (hasEdgeGestures && !fixedControls) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_EDGE_GESTURES, SettingAction::ControlsEdgeGestures));
   }
   return settings;
@@ -1053,12 +1056,11 @@ inline std::vector<SettingInfo> buildControlsSideButtonSettingsList(const std::v
   if (hasChord) {
     addSettingByName(settings, allSettings, StrId::STR_SIDE_BUTTON_CHORD);
   }
+  // Skerb (Dec 19 settings cleanup): long-press remaps hidden; saved values still apply.
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_LEFT));
   addSettingByKey(settings, allSettings, "sideButtonUpShort");
-  addSettingByKey(settings, allSettings, "sideButtonUpLong");
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_RIGHT));
   addSettingByKey(settings, allSettings, "sideButtonDownShort");
-  addSettingByKey(settings, allSettings, "sideButtonDownLong");
   return settings;
 }
 
@@ -1125,9 +1127,7 @@ inline std::vector<SettingInfo> buildDisplaySleepSettingsList(const std::vector<
   };
 
   addSleepSetting(StrId::STR_SLEEP_SCREEN, StrId::STR_SLEEP_SCREEN_WALLPAPER);
-  addSleepSetting(StrId::STR_SLEEP_COVER_MODE, StrId::STR_SLEEP_COVER_MODE);
-  addSleepSetting(StrId::STR_SLEEP_COVER_FILTER, StrId::STR_SLEEP_COVER_FILTER);
-  addSleepSetting(StrId::STR_QUICK_RESUME_TIMEOUT, StrId::STR_QUICK_RESUME_TIMEOUT);
+  // Skerb (Dec 19 settings cleanup): sleep shows pictures, so the cover mode/filter and quick resume rows are hidden.
 
   return sleepSettings;
 }
@@ -1156,7 +1156,7 @@ inline std::vector<SettingInfo> buildSystemSettingsParentList(const std::vector<
 
 inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(1);
+  settings.reserve(5);
   addSettingByKey(settings, allSettings, "wifiTransmitPower");
   if (!settings.empty()) {
     std::string label = "Default (radio limit)";
@@ -1170,6 +1170,11 @@ inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vecto
 #endif
     settings.back().enumStringValues = {label, "15 dBm", "8.5 dBm", "5 dBm", "2 dBm"};
   }
+  // Skerb (Dec 19 settings cleanup): rarely used rows gathered here.
+  settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_LANGUAGES, SettingAction::DownloadLanguages));
+  addSettingByName(settings, allSettings, StrId::STR_SHOW_HIDDEN_FILES);
+  addSettingByName(settings, allSettings, StrId::STR_HIDE_FILE_EXTENSION);
+  addSettingByName(settings, allSettings, StrId::STR_FILE_BROWSER_DISPLAY);
   return settings;
 }
 
@@ -1180,12 +1185,12 @@ inline std::vector<SettingInfo> buildSystemDeviceSettingsList(const std::vector<
   addSettingByName(settings, allSettings, StrId::STR_TIME_TO_SLEEP);
   addSettingByName(settings, allSettings, StrId::STR_CUSTOM_BOOTSCREEN);
   settings.push_back(SettingInfo::Action(StrId::STR_LANGUAGE, SettingAction::Language));
-  settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_LANGUAGES, SettingAction::DownloadLanguages));
 #if CROSSINK_SCALABLE_FONTS
   settings.push_back(SettingInfo::Action(StrId::STR_FILENAME_FALLBACK_FONT, SettingAction::FilenameFallbackFont));
 #endif
   settings.push_back(SettingInfo::Action(StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts));
-  if (halClock.isAvailable()) {
+  // Skerb: the clock rows only matter while a clock is shown somewhere.
+  if (halClock.isAvailable() && SETTINGS.hideClock != CrossPointSettings::HIDE_CLOCK_ALWAYS) {
     addSettingByName(settings, allSettings, StrId::STR_CLOCK_FORMAT);
     addSettingByName(settings, allSettings, StrId::STR_CLOCK_UTC_OFFSET);
     addSettingByName(settings, allSettings, StrId::STR_DATE_FORMAT);
@@ -1197,10 +1202,8 @@ inline std::vector<SettingInfo> buildSystemDeviceSettingsList(const std::vector<
 
 inline std::vector<SettingInfo> buildSystemFilesCacheSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(6);
-  addSettingByName(settings, allSettings, StrId::STR_SHOW_HIDDEN_FILES);
-  addSettingByName(settings, allSettings, StrId::STR_HIDE_FILE_EXTENSION);
-  addSettingByName(settings, allSettings, StrId::STR_FILE_BROWSER_DISPLAY);
+  settings.reserve(3);
+  // Skerb (Dec 19 settings cleanup): file browser preferences moved to System > Advanced.
   addSettingByName(settings, allSettings, StrId::STR_REMOVE_READ_FROM_RECENTS);
   addSettingByName(settings, allSettings, StrId::STR_MOVE_FINISHED_TO_READ);
   settings.push_back(SettingInfo::Action(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache));

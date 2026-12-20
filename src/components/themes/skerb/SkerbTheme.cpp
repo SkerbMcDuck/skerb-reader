@@ -51,15 +51,22 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
   renderer.drawRect(x, y, w, h, 1, true);
 }
 
-// The icon row along the bottom of Home: Library, Get books (plus) and Settings in Skerb's pixel icons. No words.
+bool homeIconsShown = false;  // set by Home before each draw
+
+// The icon row along the bottom of Home: Library, Get books (plus), Settings and Tools in Skerb's pixel icons. No
+// words. Only drawn after a Home key press (Skerb: the buttons stay hidden until asked for).
 void drawIconRow(const GfxRenderer& renderer) {
+  if (!homeIconsShown) return;
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kIconRowHeight;
   renderer.fillRect(0, top, w, kIconRowHeight, false);
-  // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
-  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings};
-  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
-  constexpr int kIcons = 3;
+  // Home is between books: Library, Get books, Settings and the Tools app. Reading tools live inside the book.
+  renderer.fillRect(0, top, w, 2, true);
+  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings,
+                                      &skerb_style::Bluetooth};
+  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings,
+                         SkerbTheme::kHomeIconTools};
+  constexpr int kIcons = 4;
   auto& touch = TouchRegistry::getInstance();
   for (int i = 0; i < kIcons; ++i) {
     const int cellX = w * i / kIcons;
@@ -70,17 +77,11 @@ void drawIconRow(const GfxRenderer& renderer) {
   }
 }
 
-// Home with no book: the Ward floats in the free space. No banner, message or progress.
-void drawWardHome(const GfxRenderer& renderer, const Rect rect) {
-  const int areaBottom = renderer.getScreenHeight() - kIconRowHeight;
-  const int x = (renderer.getScreenWidth() - skerb_style::WardHome.w) / 2;
-  const int y = rect.y + std::max(0, (areaBottom - rect.y - skerb_style::WardHome.h) / 2);
-  SkerbStyle::drawIcon(renderer, skerb_style::WardHome, x, y);
-}
-
 }  // namespace
 
 void SkerbTheme::setHomeCoverThumb(std::string path) { homeCoverThumb = std::move(path); }
+
+void SkerbTheme::setHomeIconsShown(const bool shown) { homeIconsShown = shown; }
 
 void SkerbTheme::drawProgressLine(const GfxRenderer& renderer, const int y, const float percent, int x, int width) {
   if (width <= 0) {
@@ -107,7 +108,7 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
                                      const BookReadingStats* /*stats*/, float /*progressPercent*/,
                                      const GlobalReadingStats* /*globalStats*/, const char* currentChapterTitle) const {
   if (recentBooks.empty()) {
-    drawWardHome(renderer, rect);
+    // Home with no book: the full-screen sigil is already behind the header (HomeActivity draws it first).
     drawIconRow(renderer);
     return;
   }

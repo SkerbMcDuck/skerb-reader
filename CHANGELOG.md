@@ -2,6 +2,14 @@
 
 ### Removed
 
+- Settings cleanup (Home-key devices): the Home button submenu, next/previous page tap modes, two-finger rotation and swipes, edge gestures, side-button long-press remaps, Orientation, Indexing method, Focus/Guide reading, Ruled lines, SD font size range, sleep cover mode/filter and quick resume are no longer listed. Saved values are kept. Wi-Fi transmit power, Download languages and the file browser options moved to System > Advanced; clock rows show only while a clock is shown.
+- Home's icon row and the empty-Home Ward are gone from the resting Home screen.
+
+### Changed
+
+- Skerb Home: the Home key shows or hides an icon row (Library, Get books, Settings, Tools); holding it hides the books behind the full-screen Home sigil until the next tap or button. Empty Home shows the full-screen sigil (light master; dark mode via panel inversion).
+- Visible CrossInk names now read Skerbie (device default name, version label, web portal, error messages). Internal folders, protocol strings and the SD image check are unchanged.
+
 - First-open cover handling is gone: a book you have never opened starts at its first spine document, exactly as the EPUB is made. No guide "start reading" jump, no cover-only page probes, no forward skip past cover copies (supersedes the earlier cover entries below).
 - The on-page "Back to page | Jump" bar after a jump is gone, and so is the reading panel's Resume button (tapping outside the panel or the Home key closes it).
 - Scalable-font boards (X4 Pro) no longer bundle Lexend Deca; Bitter is the only built-in reading family. Saved Lexend Deca selections read in Bitter, and Bitter's font IDs are pinned (scalableFonts/fingerprint.txt) so existing layout caches stay valid. The font pickers list Bitter plus SD fonts. ESP32-C3 builds keep both bitmap families.

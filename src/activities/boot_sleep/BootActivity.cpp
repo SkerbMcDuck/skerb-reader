@@ -13,6 +13,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "images/SkerbConduitBoot.h"
 
 namespace {
@@ -122,31 +123,8 @@ bool tryDrawRotatingBootImage(const GfxRenderer& renderer) {
 }
 
 void drawDefaultBootLogo(const GfxRenderer& renderer) {
-  // Conduit art is one finished 480x800 picture (version text baked in), stored
-  // in the panel's own byte layout for portrait. In portrait on the 800x480
-  // panel it is a straight 48 KB copy from flash; any other orientation or panel
-  // falls back to per-pixel drawing through the normal rotation.
-  constexpr int kArtWidth = 480;
-  constexpr int kArtHeight = 800;
-  constexpr int kBytesPerPanelRow = kArtHeight / 8;
-  uint8_t* frameBuffer = renderer.getFrameBuffer();
-  if (frameBuffer != nullptr && renderer.getOrientation() == GfxRenderer::Portrait &&
-      renderer.getDisplayWidth() == kArtHeight && renderer.getDisplayHeight() == kArtWidth &&
-      renderer.getBufferSize() == sizeof(SkerbConduitBoot)) {
-    memcpy(frameBuffer, SkerbConduitBoot, sizeof(SkerbConduitBoot));
-    return;
-  }
-
-  renderer.clearScreen();
-  const int offsetX = (renderer.getScreenWidth() - kArtWidth) / 2;
-  const int offsetY = (renderer.getScreenHeight() - kArtHeight) / 2;
-  for (int x = 0; x < kArtWidth; x++) {
-    const uint8_t* column = SkerbConduitBoot + (kArtWidth - 1 - x) * kBytesPerPanelRow;
-    for (int y = 0; y < kArtHeight; y++) {
-      const bool white = (column[y >> 3] & (0x80 >> (y & 7))) != 0;
-      if (!white) renderer.drawPixel(offsetX + x, offsetY + y, true);
-    }
-  }
+  // Conduit art is one finished 480x800 picture with the version baked in.
+  SkerbStyle::drawFullScreenArt(renderer, SkerbConduitBoot);
 }
 
 }  // namespace

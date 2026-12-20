@@ -48,6 +48,8 @@
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
+#include "images/SkerbHomeSigil.h"
+#include "network/ToolsSlot.h"
 
 namespace {
 constexpr uint32_t CAROUSEL_CACHE_MAGIC = 0x43434152;  // "CCAR"
@@ -1415,6 +1417,33 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
+bool HomeActivity::openSkerbCockpit() {
+  if (!isSkerbTheme()) return false;
+  // Home key on Skerb Home: bring the hidden books back, else show or hide the icon row.
+  if (skerbBooksHidden) {
+    skerbBooksHidden = false;
+  } else {
+    skerbIconsShown = !skerbIconsShown;
+  }
+  requestUpdate();
+  return true;
+}
+
+bool HomeActivity::handleSkerbHiddenBooks() {
+  if (!skerbBooksHidden) return false;
+  // While the sigil hides the books nothing else reacts: no cover opens and no page flips. A tap or any button
+  // brings Home back and is used up doing so.
+  int x = 0;
+  int y = 0;
+  const bool swiped = mappedInput.wasSwipe() != MappedInputManager::SwipeDir::None;
+  if (mappedInput.wasScreenTapped(x, y) || mappedInput.wasAnyReleased() || swiped) {
+    mappedInput.suppressCurrentTouchContact();
+    skerbBooksHidden = false;
+    requestUpdate();
+  }
+  return true;
+}
+
 bool HomeActivity::handleHomeGesture() {
   // Home key on Home: close the drawer and go back to the first page (the current book).
   const bool changed = minimalMenuOpen || skerbShelfPage != 0;
@@ -1460,6 +1489,17 @@ void HomeActivity::loop() {
   }
 
   if (quickActionsPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+
+  // Skerb Home: holding the Home key hides the books behind the full-screen sigil (an empty Home already shows it).
+  if (isSkerbTheme() && !minimalMenuOpen && mappedInput.wasReaderMenuHold()) {
+    if (!recentBooks.empty() && !skerbBooksHidden) {
+      skerbBooksHidden = true;
+      skerbIconsShown = false;
+      requestUpdate();
+    }
+    return;
+  }
+  if (isSkerbTheme() && handleSkerbHiddenBooks()) return;
 
   // Holding the Home key on Home opens the menu drawer, like the reader's hold opens its menu.
   if (usesMinimalHomeInteraction() && !minimalMenuOpen && mappedInput.wasReaderMenuHold()) {
@@ -2205,6 +2245,13 @@ void HomeActivity::render(RenderLock&&) {
   if (usesMinimalHomeInteraction()) {
     renderer.clearScreen();
 
+    if (isSkerbTheme() && skerbBooksHidden) {
+      // Books hidden: only the sigil, no header, covers, progress or page diamonds.
+      SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
+      displayHomeBuffer();
+      return;
+    }
+
     if (minimalMenuOpen && isSkerbTheme()) {
       // Drawer over a dimmed Home: the snapshot (or a blank page) above, the menu panel along the bottom.
       const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
@@ -2252,10 +2299,13 @@ void HomeActivity::render(RenderLock&&) {
                                 : metrics.homeCoverTileHeight;
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
+    // Empty Skerb Home: the full-screen sigil sits behind the header and the icon row.
+    if (isSkerbTheme() && recentBooks.empty()) SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
     GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
     if (isSkerbTheme()) {
+      SkerbTheme::setHomeIconsShown(skerbIconsShown);
       // Skerb's shelf draws one page of covers; the theme sees that page only.
       skerbShelfPage = std::clamp(skerbShelfPage, 0, skerbShelfPageCount() - 1);
       const size_t first = std::min(recentBooks.size(), static_cast<size_t>(skerbShelfPage * kSkerbShelfPageSize));
@@ -2516,6 +2566,21 @@ bool HomeActivity::handleSkerbCoverTouch() {
     if (icon == SkerbTheme::kHomeIconGetBooks) {
       // Get books: the File Transfer page (Calibre Wireless, Wi-Fi page, hotspot, USB Drive).
       onFileTransferOpen();
+      return true;
+    }
+    if (icon == SkerbTheme::kHomeIconTools) {
+      // Tools app in the other slot; without it, Settings (System holds the SD card update and Tools restore).
+      if (!tools_slot::switchToTools()) onSettingsOpen();
+      return true;
+    }
+  }
+  if (skerbIconsShown) {
+    // A tap anywhere off the icon row tucks the icons away again; it does not open a book.
+    int x = 0;
+    int y = 0;
+    if (mappedInput.wasScreenTapped(x, y)) {
+      skerbIconsShown = false;
+      requestUpdate();
       return true;
     }
   }

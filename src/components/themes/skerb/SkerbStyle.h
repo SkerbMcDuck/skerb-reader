@@ -23,4 +23,8 @@ void drawDiamondRow(const GfxRenderer& renderer, int centerX, int y, int count, 
 void drawProgress(const GfxRenderer& renderer, int x, int y, int width, int percent);
 // Four small riveted brackets just outside a cover's corners (Home only; the Library stays clean).
 void drawCoverCorners(const GfxRenderer& renderer, int x, int y, int width, int height);
+// A finished 480x800 1-bit picture stored in the panel's portrait byte layout (byte = (479 - x) * 100 + (y >> 3),
+// mask 0x80 >> (y & 7), set = white). Portrait on the 800x480 panel is one 48 KB copy from flash; any other
+// orientation draws pixel by pixel, centred. Covers the whole screen.
+void drawFullScreenArt(const GfxRenderer& renderer, const uint8_t* art);
 }  // namespace SkerbStyle

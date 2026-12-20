@@ -106,6 +106,11 @@ class HomeActivity final : public Activity {
   static constexpr int kSkerbTapTravelPx = 30;
   static constexpr int kSkerbMenuStripPx = 72;  // bottom icon row (Library, Settings, Stats)
   bool skerbTouchHeld = false;
+  // Skerb Home (Dec 19): the icon row (Library, Get books, Settings, Tools) shows only after a Home key press;
+  // holding the Home key hides the books behind the full-screen sigil until the next tap or press.
+  bool skerbIconsShown = false;
+  bool skerbBooksHidden = false;
+  bool handleSkerbHiddenBooks();
   bool skerbTouchTracked = false;
   int skerbTouchStartX = 0;
   int skerbTouchStartY = 0;
@@ -180,6 +185,8 @@ class HomeActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool isHomeActivity() const override { return true; }
+  // Skerb Home: the Home key shows or hides the icon row instead of opening a panel.
+  bool openSkerbCockpit() override;
   bool handleHomeGesture() override;
   bool allowPowerAsConfirmInReaderMode() const override { return quickActionsPopup.isActive(); }
   bool blocksGlobalInput() const override { return quickActionsPopup.isActive(); }
