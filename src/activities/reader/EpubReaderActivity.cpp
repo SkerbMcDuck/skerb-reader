@@ -2639,18 +2639,7 @@ void EpubReaderActivity::onEnter() {
       }
     }
   }
-  // Only a first open follows the guide; a saved position in spine 0 is intentional.
-  if (!progressLoaded && currentSpineIndex == 0 && !pendingPercentJump) {
-    int textSpineIndex = epub->getSpineIndexForTextReference();
-    if (textSpineIndex != 0) {
-      currentSpineIndex = textSpineIndex;
-    }
-    // Land on the book's one real cover; the first forward turn then skips extra cover copies.
-    const auto coverPlan = epub->planFirstOpenCover(currentSpineIndex);
-    currentSpineIndex = coverPlan.landingSpine;
-    coverSkipFromSpine = coverPlan.skipToSpine >= 0 ? coverPlan.landingSpine : -1;
-    coverSkipToSpine = coverPlan.skipToSpine;
-  }
+  // Skerb (Dec 19): a first open starts at spine 0, the book exactly as made. No guide jump, no cover skips.
 
   if (resumePageBuildAfterRestart) {
     if (static_cast<int>(restartPageBuildSpine) < epub->getSpineItemsCount()) {
@@ -2812,6 +2801,7 @@ bool EpubReaderActivity::openSkerbCockpit() {
     RenderLock lock(*this);
     info.percent = getCurrentBookProgressPercent();
     if (section && section->pageCount > 0) info.pagesLeftInChapter = section->pageCount - section->currentPage - 1;
+    info.canReturnToPage = canReturnToPage();
   }
   auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, std::move(info));
   if (!cockpit) {
@@ -2860,6 +2850,9 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       break;
     case SkerbPanelAction::Jump:
       openJump();
+      return;
+    case SkerbPanelAction::BackToPage:
+      returnToFirstJumpPage();
       return;
     case SkerbPanelAction::Chapter: {
       if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
@@ -3246,74 +3239,29 @@ void EpubReaderActivity::scanForPendingNotes() {
   }
 }
 
-int EpubReaderActivity::nextSpineAfter(const int spineIndex) {
-  // One-shot: only the first forward turn off a first-open cover skips the extra cover copies.
-  const bool skip = spineIndex == coverSkipFromSpine && coverSkipToSpine > spineIndex;
-  const int next = skip ? coverSkipToSpine : spineIndex + 1;
-  coverSkipFromSpine = -1;
-  coverSkipToSpine = -1;
-  return next;
-}
-
 void EpubReaderActivity::pushJumpReturnPosition() {
-  // Same return stack as a footnote link. It is not touched by page turns, so the reader can flip freely
-  // after a jump and "Back to page" (or Back) still returns to exactly where the jump started.
+  // Skerb (Dec 19): one saved spot only, the page before the FIRST jump. Later jumps (and footnote links
+  // already on the stack) never overwrite it, so the reader can jump around freely and still get back.
   int depth = footnoteDepth.load(std::memory_order_relaxed);
+  if (depth > 0) return;
   EpubLinkReturnState::push(savedPositions, depth,
                             {currentSpineIndex, section ? section->currentPage : nextPageNumber});
   footnoteDepth.store(depth, std::memory_order_relaxed);
 }
 
-bool EpubReaderActivity::backToPageVisible() const {
-  return mappedInput.hasHomeKey() && footnoteDepth.load(std::memory_order_relaxed) > 0 && !activeFootnotePreview;
+bool EpubReaderActivity::canReturnToPage() const {
+  return footnoteDepth.load(std::memory_order_relaxed) > 0 && !activeFootnotePreview;
 }
 
-void EpubReaderActivity::backToPageRect(int& x, int& y, int& w, int& h) const {
-  // Left half of the jump bar: back to where the last jump started.
-  w = 164;
-  h = 32;
-  x = renderer.getScreenWidth() / 2 - w - 4;
-  y = renderer.getScreenHeight() - h - 2;  // sits in the status bar row, below the last text line
-}
-
-void EpubReaderActivity::jumpForwardRect(int& x, int& y, int& w, int& h) const {
-  // Right half of the jump bar: open Jump again.
-  w = 132;
-  h = 32;
-  x = renderer.getScreenWidth() / 2 + 4;
-  y = renderer.getScreenHeight() - h - 2;  // sits in the status bar row, below the last text line
-}
-
-void EpubReaderActivity::drawBackToPage() const {
-  if (!backToPageVisible()) return;
-  const bool black = ReaderUtils::readerForegroundBlack();
-  const auto drawPill = [&](const int x, const int y, const int w, const int h, const char* label,
-                            const bool arrowLeft) {
-    renderer.fillRoundedRect(x, y, w, h, h / 2, black ? Color::Black : Color::White);
-    const int textW = renderer.getTextWidth(UI_10_FONT_ID, label);
-    constexpr int kArrow = 8;
-    constexpr int kGap = 8;
-    const int contentW = textW + kArrow + kGap;
-    const int left = x + (w - contentW) / 2;
-    const int textX = arrowLeft ? left + kArrow + kGap : left;
-    const int arrowX = arrowLeft ? left : left + textW + kGap;
-    const int midY = y + h / 2;
-    // A small solid arrow drawn with lines, so it needs no glyph in the UI font.
-    for (int i = 0; i < kArrow; ++i) {
-      const int ax = arrowLeft ? arrowX + i : arrowX + kArrow - 1 - i;
-      renderer.drawLine(ax, midY - i, ax, midY + i, !black);
-    }
-    renderer.drawText(UI_10_FONT_ID, textX, y + (h - renderer.getTextHeight(UI_10_FONT_ID)) / 2, label, !black);
-  };
-  int x = 0, y = 0, w = 0, h = 0;
-  backToPageRect(x, y, w, h);
-  // Blank the middle of the status bar (chapter title) behind the bar; battery and progress stay visible.
-  int fx = 0, fy = 0, fw = 0, fh = 0;
-  jumpForwardRect(fx, fy, fw, fh);
-  renderer.fillRect(x - 3, y - 2, fx + fw - x + 6, h + 4, !black);
-  drawPill(x, y, w, h, tr(STR_SKERB_BACK_TO_PAGE), true);
-  jumpForwardRect(x, y, w, h);
-  drawPill(x, y, w, h, tr(STR_JUMP), false);
+void EpubReaderActivity::returnToFirstJumpPage() {
+  {
+    RenderLock lock(*this);
+    if (footnoteDepth.load(std::memory_order_relaxed) <= 0) return;
+    // Drop everything above the oldest spot; restoreSavedPosition then returns there and empties the stack.
+    footnoteDepth.store(1, std::memory_order_relaxed);
+    pendingNotesPrefix.clear();
+  }
+  restoreSavedPosition();
 }
 
 void EpubReaderActivity::predrawNextPageWhenIdle() {
@@ -3834,25 +3782,6 @@ void EpubReaderActivity::loop() {
     return;
   }
 #endif
-  if (touch.tapped && backToPageVisible() && !RenderLock::peek()) {
-    int bx = 0, by = 0, bw = 0, bh = 0;
-    backToPageRect(bx, by, bw, bh);
-    constexpr int kSlop = 12;  // a finger-sized margin around each pill
-    const auto inside = [&](const int x, const int y, const int w, const int h) {
-      return touch.x >= x - kSlop && touch.x < x + w + kSlop && touch.y >= y - kSlop && touch.y < y + h + kSlop;
-    };
-    if (inside(bx, by, bw, bh)) {
-      // Steps back through the jump history one start point at a time.
-      pendingNotesPrefix.clear();
-      restoreSavedPosition();
-      return;
-    }
-    jumpForwardRect(bx, by, bw, bh);
-    if (inside(bx, by, bw, bh)) {
-      openJump();
-      return;
-    }
-  }
 
   // Lazily resume a partial's extension build once the reader nears its watermark. Far from it the
   // rebuild is all cost (whole-chapter re-layout from page 0) and no benefit this session.
@@ -4205,7 +4134,7 @@ void EpubReaderActivity::loop() {
             RenderLock lock(*this);
             nextPageNumber = 0;
             if (next)
-              currentSpineIndex = nextSpineAfter(currentSpineIndex);
+              currentSpineIndex++;
             else if (currentSpineIndex > 0)
               currentSpineIndex--;
             section.reset();
@@ -6990,7 +6919,7 @@ void EpubReaderActivity::pageTurn(bool isForwardTurn, const char* source) {
       }
 
       nextPageNumber = 0;
-      currentSpineIndex = nextSpineAfter(currentSpineIndex);
+      currentSpineIndex++;
       section.reset();
     }
     hasStableTextPosition = false;
@@ -7917,9 +7846,7 @@ void EpubReaderActivity::silentIndexNextChapterIfNeeded(const uint16_t viewportW
     return;
   }
 
-  const int nextSpineIndex = currentSpineIndex == coverSkipFromSpine && coverSkipToSpine > currentSpineIndex
-                                 ? coverSkipToSpine
-                                 : currentSpineIndex + 1;
+  const int nextSpineIndex = currentSpineIndex + 1;
   if (nextSpineIndex < 0 || nextSpineIndex >= epub->getSpineItemsCount()) {
     return;
   }
@@ -8564,7 +8491,6 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     composePageBuffer();
     renderStatusBar();
   }
-  drawBackToPage();
   timing.bwDone = millis();
   // Only pages that reach the screen are timed; silent-index restores redraw the buffer without a panel update.
   timing.composed = updatePanel;

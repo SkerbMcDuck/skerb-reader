@@ -188,8 +188,8 @@ void ReaderCockpitActivity::loop() {
     case kWarmthUp:
       stepLight(hit(buttons, x, y), kLightStep);
       return;
-    case kDone:
-      close();
+    case kBackToPage:
+      close(SkerbPanelAction::BackToPage);
       return;
     case kSearch:
       close(SkerbPanelAction::Search);
@@ -326,8 +326,10 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       drawButton(renderer, left, first, firstOn);
       buttons.push_back({left, firstId});
     }
-    drawButton(renderer, right, second, secondOn);
-    buttons.push_back({right, secondId});
+    if (second) {
+      drawButton(renderer, right, second, secondOn);
+      buttons.push_back({right, secondId});
+    }
     y += kButtonH + kGap;
   };
   if (info.displayOnly) {
@@ -358,7 +360,9 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, kSide, y + 28, left);
     }
     y += progressH;
-    drawRow("Book settings", kBook, "Resume", kDone);
+    // No Resume button: tapping outside the panel or the Home key already closes it. The slot only shows
+    // "Back to page" while a jump has saved a page to return to.
+    drawRow("Book settings", kBook, info.canReturnToPage ? tr(STR_SKERB_BACK_TO_PAGE) : nullptr, kBackToPage);
     drawRow(tr(STR_JUMP), kJump, tr(STR_CLIPS), kClips);
     drawRow(tr(STR_DICTIONARY_LABEL), kDictionary, tr(STR_HOME), kHome);
   } else if (info.atHome) {

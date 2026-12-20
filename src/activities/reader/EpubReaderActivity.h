@@ -254,18 +254,12 @@ class EpubReaderActivity final : public Activity {
   // Skerb Notes button: after jumping to a back-of-book Notes chapter, the first line starting with this
   // prefix ("4.") is looked up page by page as the chapter lays out. Empty when nothing is pending.
   std::string pendingNotesPrefix;
-  // First open only: forward from the cover page jumps past extra cover copies to the reading start.
-  int coverSkipFromSpine = -1;
-  int coverSkipToSpine = -1;
-  int nextSpineAfter(int spineIndex);
   uint16_t notesScanPage = 0;
   void scanForPendingNotes();
-  // Jump bar (Back to page | Jump) shown while a jump can return (footnoteDepth > 0).
-  bool backToPageVisible() const;
+  // Panel "Back to page": one saved spot, the page before the first jump (footnoteDepth > 0).
+  bool canReturnToPage() const;
   void pushJumpReturnPosition();
-  void backToPageRect(int& x, int& y, int& w, int& h) const;
-  void jumpForwardRect(int& x, int& y, int& w, int& h) const;
-  void drawBackToPage() const;
+  void returnToFirstJumpPage();
   // The status bar's page total changes while a chapter is still being laid out; a frame drawn with an
   // older total must not be shown. Negative while the total is still an estimate.
   int predrawStatusBarPages() const {

@@ -2,10 +2,14 @@
 
 ### Removed
 
+- First-open cover handling is gone: a book you have never opened starts at its first spine document, exactly as the EPUB is made. No guide "start reading" jump, no cover-only page probes, no forward skip past cover copies (supersedes the earlier cover entries below).
+- The on-page "Back to page | Jump" bar after a jump is gone, and so is the reading panel's Resume button (tapping outside the panel or the Home key closes it).
 - Scalable-font boards (X4 Pro) no longer bundle Lexend Deca; Bitter is the only built-in reading family. Saved Lexend Deca selections read in Bitter, and Bitter's font IDs are pinned (scalableFonts/fingerprint.txt) so existing layout caches stay valid. The font pickers list Bitter plus SD fonts. ESP32-C3 builds keep both bitmap families.
 
 ### Changed
 
+- The default boot screen is the approved Conduit art (480 x 800, 1-bit, version v420.69.03 drawn in the art), copied straight into the framebuffer in portrait. It replaces the Skerb logo, "Booting" text and version line. Custom boot pictures still come first.
+- Jumps save one return spot only: the page before the first jump. Later jumps leave it alone. While it exists the reading panel shows "Back to page" in Resume's old slot; one tap returns there and clears it.
 - A book's first open lands on its one real cover page (the page showing the cover Calibre set); the first forward turn then skips extra cover copies and old publisher covers to where reading starts. Books with no page showing that cover start at the reading start, with nothing skipped.
 - X4 Pro books: the middle third of the page ignores taps, swipe up does nothing (the Home key opens the reading panel), and a left-edge swipe is an ordinary back page turn instead of Back.
 - Devices with a Home key no longer have a swipe-up Home shortcut or the swipe-up drawer on Home. Home's icon row gains a plus for Get books, which opens File Transfer.

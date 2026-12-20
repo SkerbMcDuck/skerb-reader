@@ -25,7 +25,8 @@ enum class SkerbPanelAction : int {
   Search,
   Sort,
   BookSettings,
-  Notes,  // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
+  BackToPage,  // return to the page saved before the first jump, then forget it
+  Notes,       // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
 };
 
 struct CockpitInfo {
@@ -35,6 +36,7 @@ struct CockpitInfo {
   bool displayOnly = false;
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
+  bool canReturnToPage = false;  // a jump saved a page to go back to
 };
 
 namespace SkerbPanels {
@@ -75,7 +77,7 @@ class ReaderCockpitActivity final : public Activity {
     kSort,
     kBook,
     kTools,
-    kDone
+    kBackToPage
   };
   void stepLight(int id, int step);
   int heldLightButton = 0;

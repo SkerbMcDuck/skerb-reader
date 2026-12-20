@@ -231,15 +231,6 @@ class Epub {
   bool isNavigationDocumentSpine(int spineIndex, bool* scanSucceeded = nullptr) const;
   size_t getCumulativeSpineItemSize(int spineIndex) const;
   int getSpineIndexForTextReference() const;
-  // Skerb: true when the spine document only shows the book's cover image (no text).
-  // acceptAnyImage: any single picture counts, not only the cover image or a same-size copy.
-  bool isCoverOnlySpine(int spineIndex, bool acceptAnyImage) const;
-  // Skerb: first spine index at or after startSpineIndex that is not a cover-only page.
-  struct FirstOpenCoverPlan {
-    int landingSpine = 0;  // where a first open lands: the real cover page, else the text start
-    int skipToSpine = -1;  // >= 0: the first forward turn off the cover goes here, past extra copies
-  };
-  FirstOpenCoverPlan planFirstOpenCover(int textStartSpineIndex) const;
 
   size_t getBookSize() const;
   bool hasXLocations() const { return xLocationsLoaded; }

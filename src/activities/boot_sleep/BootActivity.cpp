@@ -4,20 +4,16 @@
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
-#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "AppVersion.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
-#include "components/UITheme.h"
-#include "fontIds.h"
-#include "images/SkerbLogo256.h"
+#include "images/SkerbConduitBoot.h"
 
 namespace {
 
@@ -126,17 +122,31 @@ bool tryDrawRotatingBootImage(const GfxRenderer& renderer) {
 }
 
 void drawDefaultBootLogo(const GfxRenderer& renderer) {
-  const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
+  // Conduit art is one finished 480x800 picture (version text baked in), stored
+  // in the panel's own byte layout for portrait. In portrait on the 800x480
+  // panel it is a straight 48 KB copy from flash; any other orientation or panel
+  // falls back to per-pixel drawing through the normal rotation.
+  constexpr int kArtWidth = 480;
+  constexpr int kArtHeight = 800;
+  constexpr int kBytesPerPanelRow = kArtHeight / 8;
+  uint8_t* frameBuffer = renderer.getFrameBuffer();
+  if (frameBuffer != nullptr && renderer.getOrientation() == GfxRenderer::Portrait &&
+      renderer.getDisplayWidth() == kArtHeight && renderer.getDisplayHeight() == kArtWidth &&
+      renderer.getBufferSize() == sizeof(SkerbConduitBoot)) {
+    memcpy(frameBuffer, SkerbConduitBoot, sizeof(SkerbConduitBoot));
+    return;
+  }
 
   renderer.clearScreen();
-  // Skerb Reader lockup: the eyeball and stacked "SKERB READER" wordmark are one bitmap.
-  constexpr int kLogoSize = 256;
-  const int logoY = (pageHeight - kLogoSize) / 2 - 20;
-  renderer.drawImage(SkerbLogo256, (pageWidth - kLogoSize) / 2, logoY, kLogoSize, kLogoSize);
-  renderer.drawCenteredText(SMALL_FONT_ID, logoY + kLogoSize + 24, tr(STR_BOOTING));
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer);
-  GUI.drawHelpText(renderer, Rect{safe.x, safe.y + safe.height - 30, safe.width, 30}, AppVersion::version());
+  const int offsetX = (renderer.getScreenWidth() - kArtWidth) / 2;
+  const int offsetY = (renderer.getScreenHeight() - kArtHeight) / 2;
+  for (int x = 0; x < kArtWidth; x++) {
+    const uint8_t* column = SkerbConduitBoot + (kArtWidth - 1 - x) * kBytesPerPanelRow;
+    for (int y = 0; y < kArtHeight; y++) {
+      const bool white = (column[y >> 3] & (0x80 >> (y & 7))) != 0;
+      if (!white) renderer.drawPixel(offsetX + x, offsetY + y, true);
+    }
+  }
 }
 
 }  // namespace
