@@ -2,6 +2,7 @@
 
 #include "activities/Activity.h"
 #include "activities/ScreenTransitionRefresh.h"
+#include "components/themes/BaseTheme.h"
 
 class UsbDriveActivity final : public Activity {
  public:
@@ -33,8 +34,12 @@ class UsbDriveActivity final : public Activity {
   bool startFailed = false;
   bool restartRequested = false;
   bool forcedDisconnectRequested = false;
+  bool userExitRequested = false;  // Skerb: Exit tapped while the computer holds the card
   unsigned long hostWaitStartedAt = 0;
   unsigned long startFailureStartedAt = 0;
   unsigned long forcedDisconnectRequestedAt = 0;
+  // Skerb: Exit button shown while connected, so the reader can leave USB Drive without the computer.
+  Rect exitButtonRect() const;
+  void requestUserExit();
   ScreenTransitionRefresh screenTransitionRefresh;
 };

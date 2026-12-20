@@ -831,6 +831,10 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
   }
 }
 
+namespace {
+bool skerbStartHiddenPending = false;
+}  // namespace
+
 void HomeActivity::onEnter() {
   {
     RenderLock lock(*this);
@@ -874,6 +878,15 @@ void HomeActivity::onEnter() {
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
   gridHasContinueReading = !recentBooks.empty();
+  // Skerb: after a cold boot or wake the books start hidden behind the sigil; a Home key hold shows them.
+  if (skerbStartHiddenPending) {
+    skerbStartHiddenPending = false;
+    if (isSkerbTheme() && !recentBooks.empty()) {
+      skerbBooksHidden = true;
+      skerbBooksHiddenAt = millis();
+      skerbIconsShown = false;
+    }
+  }
 
   const auto selectInitialBook = [this, &metrics](const std::string& path) {
     if (path.empty()) {
@@ -1417,29 +1430,35 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
+void HomeActivity::requestStartHidden() { skerbStartHiddenPending = true; }
+
+unsigned long HomeActivity::skerbHiddenSleepMs() {
+  static constexpr uint8_t kMinutes[] = {3, 5, 10, 15};
+  const uint8_t index = SETTINGS.skerbHiddenSleep < sizeof(kMinutes) ? SETTINGS.skerbHiddenSleep : 1;
+  return static_cast<unsigned long>(kMinutes[index]) * 60UL * 1000UL;
+}
+
 bool HomeActivity::openSkerbCockpit() {
   if (!isSkerbTheme()) return false;
-  // Home key on Skerb Home: bring the hidden books back, else show or hide the icon row.
-  if (skerbBooksHidden) {
-    skerbBooksHidden = false;
-  } else {
-    skerbIconsShown = !skerbIconsShown;
-  }
+  // Home key press on Skerb Home shows or hides the icon row. While the books are hidden only a hold undoes it, so a
+  // press is used up and changes nothing.
+  if (skerbBooksHidden) return true;
+  skerbIconsShown = !skerbIconsShown;
   requestUpdate();
   return true;
 }
 
 bool HomeActivity::handleSkerbHiddenBooks() {
   if (!skerbBooksHidden) return false;
-  // While the sigil hides the books nothing else reacts: no cover opens and no page flips. A tap or any button
-  // brings Home back and is used up doing so.
+  // While the sigil hides the books nothing else reacts: no cover opens and no page flips. Only another Home key hold
+  // brings them back (handled before this). Left hidden for a few minutes, the reader goes to sleep.
   int x = 0;
   int y = 0;
-  const bool swiped = mappedInput.wasSwipe() != MappedInputManager::SwipeDir::None;
-  if (mappedInput.wasScreenTapped(x, y) || mappedInput.wasAnyReleased() || swiped) {
-    mappedInput.suppressCurrentTouchContact();
+  if (mappedInput.wasScreenTapped(x, y)) mappedInput.suppressCurrentTouchContact();
+  if (millis() - skerbBooksHiddenAt >= skerbHiddenSleepMs()) {
+    LOG_INF("HOME", "Books hidden for %lu ms; going to sleep", skerbHiddenSleepMs());
     skerbBooksHidden = false;
-    requestUpdate();
+    enterDeepSleep(true);
   }
   return true;
 }
@@ -1490,10 +1509,15 @@ void HomeActivity::loop() {
 
   if (quickActionsPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
 
-  // Skerb Home: holding the Home key hides the books behind the full-screen sigil (an empty Home already shows it).
+  // Skerb Home: holding the Home key hides the books behind the full-screen sigil (an empty Home already shows it);
+  // holding it again brings them back. Nothing else undoes it.
   if (isSkerbTheme() && !minimalMenuOpen && mappedInput.wasReaderMenuHold()) {
-    if (!recentBooks.empty() && !skerbBooksHidden) {
+    if (skerbBooksHidden) {
+      skerbBooksHidden = false;
+      requestUpdate();
+    } else if (!recentBooks.empty()) {
       skerbBooksHidden = true;
+      skerbBooksHiddenAt = millis();
       skerbIconsShown = false;
       requestUpdate();
     }

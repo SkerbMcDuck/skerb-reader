@@ -1,5 +1,13 @@
 ## [Unreleased] - Skerb Reader
 
+### Added
+
+- USB Drive shows an Exit USB Drive button while connected (Back and Power also leave); the reader lets go of the computer and returns Home.
+
+### Changed
+
+- Hidden books (Home key hold on Home) now come back only with another Home key hold; taps and buttons are ignored, books start hidden after a boot or wake, and after 5 minutes hidden (Settings > System > Device > Hidden books sleep: 3/5/10/15 min) the reader goes to sleep.
+
 ### Removed
 
 - Settings cleanup (Home-key devices): the Home button submenu, next/previous page tap modes, two-finger rotation and swipes, edge gestures, side-button long-press remaps, Orientation, Indexing method, Focus/Guide reading, Ruled lines, SD font size range, sleep cover mode/filter and quick resume are no longer listed. Saved values are kept. Wi-Fi transmit power, Download languages and the file browser options moved to System > Advanced; clock rows show only while a clock is shown.

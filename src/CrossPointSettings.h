@@ -690,6 +690,15 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // File browser display row style (0 = one-line theme list, 1 = two-line compact display)
   uint8_t fileBrowserDisplay = FILE_BROWSER_DISPLAY_1_LINE;
   // Remove a book from the Recent Books list when its End-of-Book screen is reached (0 = off, 1 = on)
+  // Skerb: minutes the Home sigil (hidden books) stays up before the reader sleeps. Index into 3/5/10/15 min.
+  enum SKERB_HIDDEN_SLEEP {
+    HIDDEN_SLEEP_3_MIN = 0,
+    HIDDEN_SLEEP_5_MIN,
+    HIDDEN_SLEEP_10_MIN,
+    HIDDEN_SLEEP_15_MIN,
+    HIDDEN_SLEEP_COUNT
+  };
+  uint8_t skerbHiddenSleep = HIDDEN_SLEEP_5_MIN;
   uint8_t removeReadBooksFromRecents = 0;
   // Move epub to /Read/ folder on SD card when marked as finished (0 = disabled, 1 = enabled)
   uint8_t moveFinishedToReadFolder = 0;

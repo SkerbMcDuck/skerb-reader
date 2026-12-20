@@ -23,6 +23,8 @@ struct Rect;
 
 class HomeActivity final : public Activity {
  public:
+  // Skerb: the next Home opens with the books hidden behind the sigil (set at cold boot and wake).
+  static void requestStartHidden();
   // Keep one rendered carousel frame in RAM. Additional frames remain available
   // through the SD snapshot cache and are paged in on demand.
   static constexpr int kCarouselFrameCount = 1;
@@ -107,9 +109,11 @@ class HomeActivity final : public Activity {
   static constexpr int kSkerbMenuStripPx = 72;  // bottom icon row (Library, Settings, Stats)
   bool skerbTouchHeld = false;
   // Skerb Home (Dec 19): the icon row (Library, Get books, Settings, Tools) shows only after a Home key press;
-  // holding the Home key hides the books behind the full-screen sigil until the next tap or press.
+  // holding the Home key hides the books behind the full-screen sigil until the Home key is held again.
   bool skerbIconsShown = false;
   bool skerbBooksHidden = false;
+  unsigned long skerbBooksHiddenAt = 0;
+  static unsigned long skerbHiddenSleepMs();  // Settings > System > Device > Hidden books sleep
   bool handleSkerbHiddenBooks();
   bool skerbTouchTracked = false;
   int skerbTouchStartX = 0;
