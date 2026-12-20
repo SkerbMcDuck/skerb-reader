@@ -1447,9 +1447,11 @@ bool HomeActivity::openSkerbCockpit() {
 bool HomeActivity::handleSkerbSecretTap(const int x, const int y) {
   // Skerb's secret: a double tap on the thickest square of the sigil (the core in its big ray-filled section) opens
   // the Tools app. Nothing on screen hints at it. The sigil art is a fixed 480x800 portrait picture.
-  constexpr Rect kCore{249, 332, 80, 80};
+  constexpr int kCoreX = 249;
+  constexpr int kCoreY = 332;
+  constexpr int kCoreSize = 80;
   constexpr unsigned long kDoubleTapMs = 600;
-  const bool inCore = x >= kCore.x && x < kCore.x + kCore.width && y >= kCore.y && y < kCore.y + kCore.height;
+  const bool inCore = x >= kCoreX && x < kCoreX + kCoreSize && y >= kCoreY && y < kCoreY + kCoreSize;
   if (!inCore) {
     skerbCoreTapAt = 0;
     return false;
