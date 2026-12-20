@@ -884,7 +884,6 @@ void HomeActivity::onEnter() {
     if (isSkerbTheme() && !recentBooks.empty()) {
       skerbBooksHidden = true;
       skerbBooksHiddenAt = millis();
-      skerbIconsShown = false;
     }
   }
 
@@ -1440,11 +1439,29 @@ unsigned long HomeActivity::skerbHiddenSleepMs() {
 
 bool HomeActivity::openSkerbCockpit() {
   if (!isSkerbTheme()) return false;
-  // Home key press on Skerb Home shows or hides the icon row. While the books are hidden only a hold undoes it, so a
-  // press is used up and changes nothing.
-  if (skerbBooksHidden) return true;
-  skerbIconsShown = !skerbIconsShown;
-  requestUpdate();
+  // Skerb Home: the Home key only locks and unlocks (a hold, both ways, so a bump can't unlock). A press is used up
+  // and changes nothing.
+  return true;
+}
+
+bool HomeActivity::handleSkerbSecretTap(const int x, const int y) {
+  // Skerb's secret: a double tap on the thickest square of the sigil (the core in its big ray-filled section) opens
+  // the Tools app. Nothing on screen hints at it. The sigil art is a fixed 480x800 portrait picture.
+  constexpr Rect kCore{249, 332, 80, 80};
+  constexpr unsigned long kDoubleTapMs = 600;
+  const bool inCore = x >= kCore.x && x < kCore.x + kCore.width && y >= kCore.y && y < kCore.y + kCore.height;
+  if (!inCore) {
+    skerbCoreTapAt = 0;
+    return false;
+  }
+  const unsigned long now = millis();
+  if (skerbCoreTapAt != 0 && now - skerbCoreTapAt <= kDoubleTapMs) {
+    skerbCoreTapAt = 0;
+    LOG_INF("HOME", "Sigil core double tap: switching to Tools");
+    tools_slot::switchToTools();
+    return true;
+  }
+  skerbCoreTapAt = now;
   return true;
 }
 
@@ -1454,7 +1471,10 @@ bool HomeActivity::handleSkerbHiddenBooks() {
   // brings them back (handled before this). Left hidden for a few minutes, the reader goes to sleep.
   int x = 0;
   int y = 0;
-  if (mappedInput.wasScreenTapped(x, y)) mappedInput.suppressCurrentTouchContact();
+  if (mappedInput.wasScreenTapped(x, y)) {
+    mappedInput.suppressCurrentTouchContact();
+    handleSkerbSecretTap(x, y);
+  }
   if (millis() - skerbBooksHiddenAt >= skerbHiddenSleepMs()) {
     LOG_INF("HOME", "Books hidden for %lu ms; going to sleep", skerbHiddenSleepMs());
     skerbBooksHidden = false;
@@ -1518,7 +1538,6 @@ void HomeActivity::loop() {
     } else if (!recentBooks.empty()) {
       skerbBooksHidden = true;
       skerbBooksHiddenAt = millis();
-      skerbIconsShown = false;
       requestUpdate();
     }
     return;
@@ -2329,7 +2348,7 @@ void HomeActivity::render(RenderLock&&) {
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
     if (isSkerbTheme()) {
-      SkerbTheme::setHomeIconsShown(skerbIconsShown);
+      SkerbTheme::setHomeIconsShown(!skerbBooksHidden);
       // Skerb's shelf draws one page of covers; the theme sees that page only.
       skerbShelfPage = std::clamp(skerbShelfPage, 0, skerbShelfPageCount() - 1);
       const size_t first = std::min(recentBooks.size(), static_cast<size_t>(skerbShelfPage * kSkerbShelfPageSize));
@@ -2592,23 +2611,14 @@ bool HomeActivity::handleSkerbCoverTouch() {
       onFileTransferOpen();
       return true;
     }
-    if (icon == SkerbTheme::kHomeIconTools) {
-      // Tools app in the other slot; without it, Settings (System holds the SD card update and Tools restore).
-      if (!tools_slot::switchToTools()) onSettingsOpen();
-      return true;
-    }
   }
-  if (skerbIconsShown) {
-    // A tap anywhere off the icon row tucks the icons away again; it does not open a book.
+  if (recentBooks.empty()) {
+    // Empty Home shows the sigil too, so the secret double tap works here as well.
     int x = 0;
     int y = 0;
-    if (mappedInput.wasScreenTapped(x, y)) {
-      skerbIconsShown = false;
-      requestUpdate();
-      return true;
-    }
+    if (mappedInput.wasScreenTapped(x, y)) return handleSkerbSecretTap(x, y);
+    return false;
   }
-  if (recentBooks.empty()) return false;
   int touchedBookIndex = -1;
   int longPressX = 0;
   int longPressY = 0;

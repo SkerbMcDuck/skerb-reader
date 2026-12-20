@@ -53,20 +53,18 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
 
 bool homeIconsShown = false;  // set by Home before each draw
 
-// The icon row along the bottom of Home: Library, Get books (plus), Settings and Tools in Skerb's pixel icons. No
-// words. Only drawn after a Home key press (Skerb: the buttons stay hidden until asked for).
+// The tray along the bottom of Home: Library, Get books (plus) and Settings in Skerb's pixel icons. No words. Always
+// shown while the books are showing. Tools has no icon on purpose (Skerb: it stays a secret, see HomeActivity).
 void drawIconRow(const GfxRenderer& renderer) {
   if (!homeIconsShown) return;
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kIconRowHeight;
   renderer.fillRect(0, top, w, kIconRowHeight, false);
-  // Home is between books: Library, Get books, Settings and the Tools app. Reading tools live inside the book.
+  // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
   renderer.fillRect(0, top, w, 2, true);
-  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings,
-                                      &skerb_style::Bluetooth};
-  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings,
-                         SkerbTheme::kHomeIconTools};
-  constexpr int kIcons = 4;
+  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings};
+  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
+  constexpr int kIcons = 3;
   auto& touch = TouchRegistry::getInstance();
   for (int i = 0; i < kIcons; ++i) {
     const int cellX = w * i / kIcons;
