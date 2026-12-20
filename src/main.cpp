@@ -1812,8 +1812,21 @@ void setup() {
 
   if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
   // Holding Down while waking opens the SD firmware recovery picker (no hidden jump to Tools; switch from the menu).
+  // Skerb: holding BOTH page buttons once the device is starting also opens it. Up is a boot strap pin, so this is
+  // read here, after the chip has started, and never at the moment of the power press.
+  bool openSdRecovery = recoveryFirmwareMode;
+#ifndef SIMULATOR
+  if (!openSdRecovery && BoardConfig::isX4Pro()) {
+    gpio.update();
+    delay(6);  // two reads past the input debounce, so a held key reads as held
+    gpio.update();
+    openSdRecovery = mappedInputManager.isPressed(MappedInputManager::Button::Up) &&
+                     mappedInputManager.isPressed(MappedInputManager::Button::Down);
+    if (openSdRecovery) LOG_INF("MAIN", "Recovery firmware mode (both page buttons held during startup)");
+  }
+#endif
 
-  if (recoveryFirmwareMode) {
+  if (openSdRecovery) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
         std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInputManager, /*recoveryMode=*/true));

@@ -2852,7 +2852,8 @@ void EpubReaderDrawerActivity::loop() {
     return;
   }
 #endif
-  if (mappedInput.wasBottomEdgeUpSwipe()) {
+  // Skerb: devices with a Home key have no swipe-up Home shortcut.
+  if (!mappedInput.hasHomeKey() && mappedInput.wasBottomEdgeUpSwipe()) {
     closeAndReturn(false, EpubReaderMenuAction::GO_HOME, false);
     return;
   }

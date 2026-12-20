@@ -901,8 +901,9 @@ bool ActivityManager::handleGlobalHomeGesture() {
   // Outside the open book, the bottom edge remains a Home shortcut even on
   // boards with a Home key. Keep swipe intent separate from the key's Back
   // behavior, and let drawers/dialogs retain their own dismissal handling.
-  if (!currentActivity->isBookReaderActivity() && currentActivity->allowGlobalHomeSwipeGesture() &&
-      mappedInput.wasBottomEdgeUpSwipe()) {
+  // Skerb: with a Home key there is no swipe-up Home shortcut; the key already goes Home (via the panel).
+  if (!mappedInput.hasHomeKey() && !currentActivity->isBookReaderActivity() &&
+      currentActivity->allowGlobalHomeSwipeGesture() && mappedInput.wasBottomEdgeUpSwipe()) {
     if (!currentActivity->handleHomeGesture()) goHome();
     return true;
   }

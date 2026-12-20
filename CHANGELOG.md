@@ -2,6 +2,15 @@
 
 ### Changed
 
+- A book's first open lands on its one real cover page (the page showing the cover Calibre set); the first forward turn then skips extra cover copies and old publisher covers to where reading starts. Books with no page showing that cover start at the reading start, with nothing skipped.
+- X4 Pro books: the middle third of the page ignores taps, swipe up does nothing (the Home key opens the reading panel), and a left-edge swipe is an ordinary back page turn instead of Back.
+- Devices with a Home key no longer have a swipe-up Home shortcut or the swipe-up drawer on Home. Home's icon row gains a plus for Get books, which opens File Transfer.
+- File Transfer shows only Join a Network, Calibre Wireless, Create Hotspot and USB Drive; OPDS, the sync-server rows and the reader-to-reader rows are hidden.
+
+### Added
+
+- X4 Pro: holding both page buttons while the device starts opens the SD firmware recovery picker, alongside Down at wake.
+
 - X4 Pro books: swipe up opens the reading panel and a middle tap turns the page forward (the middle tap used to open the panel). Outside a book swipe up still goes Home; the Home key goes Home everywhere.
 - Jump gains a Notes button when the book has a back-of-book Notes chapter. It opens Notes and finds the first note for the Book you are in (for example 4.x while in Book 4), laying the chapter out ahead as needed.
 - Every Jump (Notes, chapter, percent) remembers where it started. While any return point is saved, a bar in the status bar row shows "Back to page" (returns one jump at a time, page turns in between are fine) and "Jump" (opens Jump again).

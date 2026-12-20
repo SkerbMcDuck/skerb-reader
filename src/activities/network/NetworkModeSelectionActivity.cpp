@@ -56,15 +56,16 @@ constexpr int MENU_ENTRY_COUNT = sizeof(MENU_ENTRIES) / sizeof(MENU_ENTRIES[0]);
 static_assert(MENU_ENTRY_COUNT <= NetworkModeSelectionActivity::MAX_MENU_ROWS, "Raise MAX_MENU_ROWS");
 
 bool entryVisible(const NetworkMode mode) {
+  // Skerb (Dec 19): only the ways he actually uses: Calibre Wireless, the Wi-Fi page (home network or
+  // hotspot) and USB Drive. OPDS, the sync-server rows (no server) and reader-to-reader rows are hidden.
   switch (mode) {
-    case NetworkMode::NEARBY_STATS_SYNC:
-      return SETTINGS.shouldTrackReadingStats();
-    case NetworkMode::SYNC_READING_STATS:
-      return ReadingSyncUpload::canSyncReadingStats();
-    case NetworkMode::SYNC_CLIPPINGS:
-      return ReadingSyncUpload::canSyncClippings();
-    default:
+    case NetworkMode::JOIN_NETWORK:
+    case NetworkMode::CONNECT_CALIBRE:
+    case NetworkMode::CREATE_HOTSPOT:
+    case NetworkMode::USB_DRIVE:
       return true;
+    default:
+      return false;
   }
 }
 

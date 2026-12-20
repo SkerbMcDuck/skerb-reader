@@ -32,6 +32,7 @@ class SkerbTheme : public LyraTheme {
   // Touch ids of the Home icons, in order.
   static constexpr int kHomeIconLibrary = 10;
   static constexpr int kHomeIconSettings = 11;
+  static constexpr int kHomeIconGetBooks = 12;
 
   // The screen-height cover thumbnail of the book Home shows; empty draws the small thumbnail instead.
   static void setHomeCoverThumb(std::string path);

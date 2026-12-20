@@ -1643,6 +1643,8 @@ void HomeActivity::loop() {
         onMinimalBrowseOpen();
         return;
       case MappedInputManager::SwipeDir::Up:
+        // Skerb: no swipe-up drawer; Library, Get books and Settings are icons on Home.
+        if (isSkerbTheme()) return;
         minimalHomeNavIndex = 0;
         minimalMenuOpen = true;
         minimalMenuIndex = 0;
@@ -2509,6 +2511,11 @@ bool HomeActivity::handleSkerbCoverTouch() {
     }
     if (icon == SkerbTheme::kHomeIconSettings) {
       onSettingsOpen();
+      return true;
+    }
+    if (icon == SkerbTheme::kHomeIconGetBooks) {
+      // Get books: the File Transfer page (Calibre Wireless, Wi-Fi page, hotspot, USB Drive).
+      onFileTransferOpen();
       return true;
     }
   }

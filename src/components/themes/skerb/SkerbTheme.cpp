@@ -51,22 +51,22 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
   renderer.drawRect(x, y, w, h, 1, true);
 }
 
-// The icon row along the bottom of Home: Library and Settings in Skerb's pixel icons. No words; swipe up still opens
-// the menu.
+// The icon row along the bottom of Home: Library, Get books (plus) and Settings in Skerb's pixel icons. No words.
 void drawIconRow(const GfxRenderer& renderer) {
   const int w = renderer.getScreenWidth();
   const int top = renderer.getScreenHeight() - kIconRowHeight;
   renderer.fillRect(0, top, w, kIconRowHeight, false);
-  // Home is between books: just the Library and Settings. Reading tools live inside the book.
-  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Settings};
-  constexpr int kIcons = 2;
+  // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
+  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings};
+  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
+  constexpr int kIcons = 3;
   auto& touch = TouchRegistry::getInstance();
   for (int i = 0; i < kIcons; ++i) {
     const int cellX = w * i / kIcons;
     const int cellW = w / kIcons;
     SkerbStyle::drawIcon(renderer, *icons[i], cellX + (cellW - icons[i]->w) / 2,
                          top + (kIconRowHeight - icons[i]->h) / 2);
-    touch.add(Rect{cellX, top, cellW, kIconRowHeight}, SkerbTheme::kHomeIconLibrary + i, TouchRegistry::Item);
+    touch.add(Rect{cellX, top, cellW, kIconRowHeight}, ids[i], TouchRegistry::Item);
   }
 }
 

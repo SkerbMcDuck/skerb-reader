@@ -2622,23 +2622,34 @@ bool Epub::isCoverOnlySpine(const int spineIndex, const bool acceptAnyImage) con
          identities[0].uncompressedSize == identities[1].uncompressedSize;
 }
 
-int Epub::firstSpineIndexPastCoverPages(const int startSpineIndex) const {
-  // Skerb shows its own cover page before the book opens, so a first open skips the book's
-  // cover-only pages. Only the opening few documents are probed, and only while they keep matching.
-  // A picture-only page in the first three spine documents, or right after a skipped cover, also counts:
-  // when a new cover is picked in Calibre, Kindle conversions keep the publisher's old cover as a
-  // separate picture page, and that page would otherwise greet the reader instead of the new cover.
-  constexpr int kMaxCoverPagesToSkip = 3;
-  // Books whose "start reading" mark points at spine 1 or 2 often land on the publisher's old cover there.
+Epub::FirstOpenCoverPlan Epub::planFirstOpenCover(const int textStartSpineIndex) const {
+  // Skerb (Dec 19): a first open shows the book's one real cover (the picture Calibre set as the cover),
+  // then the next turn goes to where reading starts. Extra cover copies and the publisher's old cover,
+  // which Kindle conversions keep as separate picture-only pages, are skipped. Only the opening run of
+  // picture-only documents is probed, and only on a book's first open.
+  constexpr int kMaxCoverRun = 4;
+  // A picture-only page in the first three documents counts as part of the cover run.
   constexpr int kAnyPictureSpineLimit = 2;
-  int index = startSpineIndex;
+  FirstOpenCoverPlan plan;
+  plan.landingSpine = textStartSpineIndex;
   const int count = getSpineItemsCount();
-  while (index < count - 1 && index - startSpineIndex < kMaxCoverPagesToSkip &&
-         isCoverOnlySpine(index, index <= kAnyPictureSpineLimit || index > startSpineIndex)) {
-    LOG_INF("EBP", "Skipping cover-only page at spine %d on first open", index);
-    ++index;
+  int runEnd = 0;
+  int realCover = -1;
+  while (runEnd < count - 1 && runEnd < kMaxCoverRun &&
+         isCoverOnlySpine(runEnd, runEnd <= kAnyPictureSpineLimit || runEnd > 0)) {
+    if (realCover < 0 && isCoverOnlySpine(runEnd, false)) realCover = runEnd;
+    ++runEnd;
   }
-  return index;
+  if (realCover < 0) {
+    LOG_DBG("EBP", "No page shows the book's cover; first open starts at spine %d", textStartSpineIndex);
+    return plan;
+  }
+  plan.landingSpine = realCover;
+  const int readingStart = std::max(runEnd, textStartSpineIndex);
+  if (readingStart > realCover + 1) plan.skipToSpine = readingStart;
+  LOG_INF("EBP", "First open: cover at spine %d, next turn goes to spine %d", realCover,
+          plan.skipToSpine >= 0 ? plan.skipToSpine : realCover + 1);
+  return plan;
 }
 
 float Epub::calculateSizeProgress(const int currentSpineIndex, const float currentSpineRead) const {

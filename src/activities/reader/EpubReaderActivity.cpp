@@ -2645,8 +2645,11 @@ void EpubReaderActivity::onEnter() {
     if (textSpineIndex != 0) {
       currentSpineIndex = textSpineIndex;
     }
-    // Skerb's cover page already showed the cover; don't show it again (or twice more) inside the book.
-    currentSpineIndex = epub->firstSpineIndexPastCoverPages(currentSpineIndex);
+    // Land on the book's one real cover; the first forward turn then skips extra cover copies.
+    const auto coverPlan = epub->planFirstOpenCover(currentSpineIndex);
+    currentSpineIndex = coverPlan.landingSpine;
+    coverSkipFromSpine = coverPlan.skipToSpine >= 0 ? coverPlan.landingSpine : -1;
+    coverSkipToSpine = coverPlan.skipToSpine;
   }
 
   if (resumePageBuildAfterRestart) {
@@ -3243,6 +3246,15 @@ void EpubReaderActivity::scanForPendingNotes() {
   }
 }
 
+int EpubReaderActivity::nextSpineAfter(const int spineIndex) {
+  // One-shot: only the first forward turn off a first-open cover skips the extra cover copies.
+  const bool skip = spineIndex == coverSkipFromSpine && coverSkipToSpine > spineIndex;
+  const int next = skip ? coverSkipToSpine : spineIndex + 1;
+  coverSkipFromSpine = -1;
+  coverSkipToSpine = -1;
+  return next;
+}
+
 void EpubReaderActivity::pushJumpReturnPosition() {
   // Same return stack as a footnote link. It is not touched by page turns, so the reader can flip freely
   // after a jump and "Back to page" (or Back) still returns to exactly where the jump started.
@@ -3764,7 +3776,10 @@ void EpubReaderActivity::loop() {
   // the first result instead of consuming the suppression twice.
   std::optional<bool> backRelease;
   const auto wasBackReleased = [&] {
-    if (!backRelease) backRelease = mappedInput.wasReleased(MappedInputManager::Button::Back);
+    // Skerb (Home-key devices): a left-edge swipe is just a back page turn in a book, never Back.
+    if (!backRelease)
+      backRelease = mappedInput.wasReleased(MappedInputManager::Button::Back) &&
+                    !(mappedInput.hasHomeKey() && mappedInput.wasLeftEdgeGesture());
     return *backRelease;
   };
   const bool userInputPending = rawReaderInput || touch.tapped || touch.prev || touch.next;
@@ -4190,7 +4205,7 @@ void EpubReaderActivity::loop() {
             RenderLock lock(*this);
             nextPageNumber = 0;
             if (next)
-              currentSpineIndex++;
+              currentSpineIndex = nextSpineAfter(currentSpineIndex);
             else if (currentSpineIndex > 0)
               currentSpineIndex--;
             section.reset();
@@ -6975,7 +6990,7 @@ void EpubReaderActivity::pageTurn(bool isForwardTurn, const char* source) {
       }
 
       nextPageNumber = 0;
-      currentSpineIndex++;
+      currentSpineIndex = nextSpineAfter(currentSpineIndex);
       section.reset();
     }
     hasStableTextPosition = false;
@@ -7902,7 +7917,9 @@ void EpubReaderActivity::silentIndexNextChapterIfNeeded(const uint16_t viewportW
     return;
   }
 
-  const int nextSpineIndex = currentSpineIndex + 1;
+  const int nextSpineIndex = currentSpineIndex == coverSkipFromSpine && coverSkipToSpine > currentSpineIndex
+                                 ? coverSkipToSpine
+                                 : currentSpineIndex + 1;
   if (nextSpineIndex < 0 || nextSpineIndex >= epub->getSpineItemsCount()) {
     return;
   }
