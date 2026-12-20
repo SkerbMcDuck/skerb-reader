@@ -9,6 +9,7 @@
 
 ### Added
 
+- Empty Home shows the approved offset Ward sigil (WardHome-Offset, 192 x 240) in place of the earlier Ward.
 - X4 Pro: holding both page buttons while the device starts opens the SD firmware recovery picker, alongside Down at wake.
 
 - X4 Pro books: swipe up opens the reading panel and a middle tap turns the page forward (the middle tap used to open the panel). Outside a book swipe up still goes Home; the Home key goes Home everywhere.
