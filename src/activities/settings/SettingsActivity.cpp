@@ -394,12 +394,12 @@ void SettingsActivity::rebuildSettingsLists() {
   systemGlobalStatsSettings = buildSystemGlobalStatsSettingsList(allSettings);
   // Skerb Sleep tile: the sleep picture rows plus the timers from System > Device, on one page.
   skerbSleepSettings = displaySleepSettings;
-  for (const auto& setting : systemDeviceSettings) {
-    if (setting.nameId == StrId::STR_TIME_TO_SLEEP || setting.nameId == StrId::STR_HIDDEN_BOOKS_SLEEP ||
-        setting.nameId == StrId::STR_SKERB_RESUME_WINDOW || setting.nameId == StrId::STR_CUSTOM_BOOTSCREEN) {
-      skerbSleepSettings.push_back(setting);
-    }
-  }
+  std::copy_if(systemDeviceSettings.begin(), systemDeviceSettings.end(), std::back_inserter(skerbSleepSettings),
+               [](const SettingInfo& setting) {
+                 return setting.nameId == StrId::STR_TIME_TO_SLEEP || setting.nameId == StrId::STR_HIDDEN_BOOKS_SLEEP ||
+                        setting.nameId == StrId::STR_SKERB_RESUME_WINDOW ||
+                        setting.nameId == StrId::STR_CUSTOM_BOOTSCREEN;
+               });
   // Skerb Updates tile: wireless update first, the SD card update always beside it.
   skerbUpdatesSettings.clear();
   skerbUpdatesSettings.reserve(4);
