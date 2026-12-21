@@ -3338,6 +3338,17 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   if (!self->embeddedStyle || requestedAlign != CssTextAlign::None) {
     userAlignmentBlockStyle.textAlignDefined = true;
     userAlignmentBlockStyle.alignment = requestedAlign == CssTextAlign::None ? CssTextAlign::Justify : requestedAlign;
+    // Skerb: left alignment only replaces justified or unset prose (the stretched gaps). Text the book deliberately
+    // centres or right-aligns, such as headings, epigraphs and verse, keeps its own alignment.
+    if (requestedAlign == CssTextAlign::Left && self->embeddedStyle) {
+      const CssTextAlign publisher = cssStyle.hasTextAlign() ? cssStyle.textAlign
+                                     : self->blockStyleCount_ > 0
+                                         ? self->blockStyleBuf_[self->blockStyleCount_ - 1].publisherAlignment
+                                         : CssTextAlign::None;
+      if (publisher == CssTextAlign::Center || publisher == CssTextAlign::Right) {
+        userAlignmentBlockStyle.alignment = publisher;
+      }
+    }
   }
 
   // A heading group's subtitle follows the group's alignment even when prose has a reader override.

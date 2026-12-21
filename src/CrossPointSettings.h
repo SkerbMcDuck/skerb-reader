@@ -481,7 +481,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t xtcStatusBarMode = XTC_STATUS_BAR_HIDE;
   uint8_t displayStatusBarTextSize = 0;  // Global header status strip, independent of reader text.
   uint8_t statusBarTextSize = 0;         // Small (Inter 8), Medium (Inter 10), Large (Inter 12).
-  ReaderStatusBarConfig topReaderStatusBar{};
+  ReaderStatusBarConfig topReaderStatusBar = [] {
+    ReaderStatusBarConfig config;
+    config.hidden = true;  // Skerb: clean reading pages by default
+    return config;
+  }();
   ReaderStatusBarConfig bottomReaderStatusBar = [] {
     ReaderStatusBarConfig config;
     config.slots = {ReaderStatusBarItem::Battery,
@@ -491,6 +495,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
                     ReaderStatusBarItem::ChapterPageCount,
                     ReaderStatusBarItem::BookProgressPercentage,
                     ReaderStatusBarItem::Empty};
+    config.hidden = true;  // Skerb: clean reading pages by default
     return config;
   }();
   uint8_t legacyXtcTopUsesBottom = 0;

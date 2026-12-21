@@ -53,7 +53,7 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
 
 bool homeIconsShown = false;  // set by Home before each draw
 
-// The tray along the bottom of Home: Library, Get books (plus) and Settings in Skerb's pixel icons. No words. Always
+// The tray along the bottom of Home: Books, Connections and Settings in Skerb's pixel icons. No words. Always
 // shown while the books are showing. Tools has no icon on purpose (Skerb: it stays a secret, see HomeActivity).
 void drawIconRow(const GfxRenderer& renderer) {
   if (!homeIconsShown) return;
@@ -62,7 +62,7 @@ void drawIconRow(const GfxRenderer& renderer) {
   renderer.fillRect(0, top, w, kIconRowHeight, false);
   // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
   renderer.fillRect(0, top, w, 2, true);
-  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Plus, &skerb_style::Settings};
+  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Wifi, &skerb_style::Settings};
   constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
   constexpr int kIcons = 3;
   auto& touch = TouchRegistry::getInstance();
@@ -140,7 +140,6 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
           drawn = renderer.drawBitmap(bitmap, x, y, w, h);
           if (drawn) {
             renderer.drawRect(x, y, w, h, 1, true);
-            SkerbStyle::drawCoverCorners(renderer, x, y, w, h);
             coverBottom = y + h;
           }
         }
@@ -151,7 +150,6 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       const int h = boxH;
       const int w = std::min(boxW, h * 2 / 3);
       drawCoverBox(renderer, book, boxX + (boxW - w) / 2, boxY, w, h);
-      SkerbStyle::drawCoverCorners(renderer, boxX + (boxW - w) / 2, boxY, w, h);
     }
     const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
                                                                   : RecentBookProgress::loadPercent(book);

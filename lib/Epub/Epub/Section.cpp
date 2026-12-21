@@ -53,7 +53,7 @@ constexpr uint32_t SECTION_CACHE_MAGIC = 0x535843FF;  // bytes: 0xFF, "CXS"
 // v115: Center the main letter body between rules independently of descenders.
 // v118: Block spans affect pagination and word sizes carry inline paint flags.
 // v119: Skerb: page-sized pictures grow to fit the page; hyphenated paragraphs use balanced line breaks.
-constexpr uint8_t SECTION_FILE_VERSION = 119;
+constexpr uint8_t SECTION_FILE_VERSION = 120;
 // Suspended incremental build: valid pages plus LUTs and a parse-watermark trailer.
 // Change this with layout or payload changes so stale partial pages cannot resume
 // under a different layout contract.

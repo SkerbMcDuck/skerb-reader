@@ -679,7 +679,7 @@ void EpubReaderDrawerActivity::discoverDictionaries() {
   dictionaryPaths.clear();
   dictionaryLabels.reserve(dictionaryRegistry.getEntries().size() + 1);
   dictionaryPaths.reserve(dictionaryRegistry.getEntries().size() + 1);
-  dictionaryLabels.emplace_back(tr(STR_DICT_AUTO_MODERN));
+  dictionaryLabels.emplace_back(tr(STR_DICT_USE_GLOBAL));
   dictionaryPaths.emplace_back();
   for (const auto& entry : dictionaryRegistry.getEntries()) {
     dictionaryLabels.push_back(entry.name);
@@ -3439,7 +3439,7 @@ const char* EpubReaderDrawerActivity::rowValue(const RowId row, char* buffer, co
     case RowId::BookWordHoldAction:
       return I18N.get(WORD_HOLD_LABELS[bookWordHoldAction]);
     case RowId::BookDictionary:
-      if (bookDictionaryPath.empty()) return tr(STR_DICT_AUTO_MODERN);
+      if (bookDictionaryPath.empty()) return tr(STR_DICT_USE_GLOBAL);
       for (size_t i = 1; i < dictionaryPaths.size(); ++i) {
         if (dictionaryPaths[i] == bookDictionaryPath) return dictionaryLabels[i].c_str();
       }

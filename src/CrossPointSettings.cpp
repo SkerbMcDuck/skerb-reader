@@ -1060,6 +1060,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     // Skerb (Dec 20): left-aligned body text by default. Justified publisher text left stretched gaps on the narrow
     // panel. Books with their own alignment choice keep it.
     paragraphAlignment = LEFT_ALIGN;
+    // Skerb (Dec 21): clean reading pages, no status bar unless turned back on in Settings.
+    topReaderStatusBar.hidden = true;
+    bottomReaderStatusBar.hidden = true;
   }
   if (skerbDefaultsVersion < 5) {
     // Rotate is gone from Skerb Reader. An older build's quick Rotate could leave the global orientation sideways,

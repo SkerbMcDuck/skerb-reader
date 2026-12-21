@@ -27,6 +27,7 @@ enum class SkerbPanelAction : int {
   BookSettings,
   BackToPage,  // return to the page saved before the first jump, then forget it
   Notes,       // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
+  BookInfo,    // the book's title, author, chapter and progress
 };
 
 struct CockpitInfo {
@@ -77,7 +78,8 @@ class ReaderCockpitActivity final : public Activity {
     kSort,
     kBook,
     kTools,
-    kBackToPage
+    kBackToPage,
+    kBookInfo
   };
   void stepLight(int id, int step);
   int heldLightButton = 0;
@@ -101,7 +103,7 @@ class ReaderCockpitActivity final : public Activity {
 class JumpActivity final : public Activity {
  public:
   JumpActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub, int currentTocIndex,
-               float currentPercent);
+               float currentPercent, bool canReturnToPage = false);
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -109,8 +111,9 @@ class JumpActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kClose = 1, kGo, kNotes, kRowBase = 100 };
+  enum Id : int { kClose = 1, kGo, kNotes, kBack, kRowBase = 100 };
   std::shared_ptr<Epub> epub;
+  bool canReturnToPage = false;  // Seek offers "Back to page" while a jump saved one
   int currentTocIndex;
   int notesTocIndex = -1;  // the book's own Notes chapter, when it has one
   int bookNumber = 0;      // "Book 4" -> 4, so Notes can open at that Book's notes
@@ -120,4 +123,29 @@ class JumpActivity final : public Activity {
   int tocCount = 0;
   Rect scrubber{};
   std::vector<SkerbPanels::Button> buttons;
+};
+
+// Book Info: the book's title, author, current chapter and how far in. Read only; any tap or Back closes it.
+class BookInfoActivity final : public Activity {
+ public:
+  BookInfoActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title, std::string author,
+                   std::string chapter, float percent, int pagesLeftInChapter)
+      : Activity("BookInfo", renderer, mappedInput),
+        title(std::move(title)),
+        author(std::move(author)),
+        chapter(std::move(chapter)),
+        percent(percent),
+        pagesLeftInChapter(pagesLeftInChapter) {}
+  void onEnter() override;
+  void loop() override;
+  void render(RenderLock&&) override;
+  bool isReaderActivity() const override { return true; }
+  bool allowFrontlightPanelGesture() const override { return false; }
+
+ private:
+  std::string title;
+  std::string author;
+  std::string chapter;
+  float percent;
+  int pagesLeftInChapter;
 };

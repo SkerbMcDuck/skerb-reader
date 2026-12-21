@@ -1,5 +1,14 @@
 ## [Unreleased] - Skerb Reader
 
+### Changed (Dec 21 big build)
+
+- Home: Books, Connections and Settings always show in the tray under the cover; the Home key press does nothing on Home and a hold locks or unlocks the books. The Tools icon is gone: two taps on the sigil's core show a crest, and a tap on the crest opens Tools ("Preparing..." with progress when Tools has to be put back first).
+- In-book panel is a 2x3 grid: Page, Seek (chapters, go to a point, Back after a jump), Book Info, Quotes, Books, Home.
+- Body text is left-aligned by default, replacing publisher justification; text the book centres or right-aligns keeps its alignment. The reading status bar is off by default.
+- Dictionary: new books use the default dictionary (Settings > Reader > Dictionary, first set to Modern); a book whose chosen dictionary is deleted is left unassigned; lookup shows "Dictionary: name" and tapping it switches.
+- Wake back to page only applies after an automatic (idle) sleep; a power-button sleep wakes to Home.
+- Boot screen is Conduit B+C in light and dark. File Transfer is now Connections (Join Wi-Fi, Hotspot, USB, Calibre); the web page is called Skerbie Manager. About lists what Skerbie Reader is built on. Cover corner brackets are gone from Home.
+
 ### Added
 
 - USB Drive shows an Exit USB Drive button while connected (Back and Power also leave); the reader lets go of the computer and returns Home.

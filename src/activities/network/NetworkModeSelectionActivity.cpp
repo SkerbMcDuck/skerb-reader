@@ -33,14 +33,15 @@ struct MenuEntry {
 // Display order. A section heading precedes the first visible row of its section.
 constexpr MenuEntry MENU_ENTRIES[] = {
     {NetworkMode::OPDS_BROWSER, StrId::STR_OPDS_BROWSER, StrId::STR_OPDS_SERVERS, UIIcon::Opds, MenuSection::None},
+    // Skerb Connections order (Dec 21): Join Wi-Fi, Hotspot, USB, Calibre.
     {NetworkMode::JOIN_NETWORK, StrId::STR_JOIN_NETWORK, StrId::STR_JOIN_DESC, UIIcon::Wifi, MenuSection::None},
-    {NetworkMode::CONNECT_CALIBRE, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CALIBRE_DESC, UIIcon::Library,
-     MenuSection::None},
     {NetworkMode::CREATE_HOTSPOT, StrId::STR_CREATE_HOTSPOT, StrId::STR_HOTSPOT_DESC, UIIcon::Hotspot,
      MenuSection::None},
 #if CROSSINK_APP_CAP_USB_DRIVE
     {NetworkMode::USB_DRIVE, StrId::STR_USB_DRIVE, StrId::STR_USB_DRIVE_DESC, UIIcon::Transfer, MenuSection::None},
 #endif
+    {NetworkMode::CONNECT_CALIBRE, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CALIBRE_DESC, UIIcon::Library,
+     MenuSection::None},
     {NetworkMode::SYNC_BOOKS, StrId::STR_SYNC_BOOKS, StrId::STR_SYNC_BOOKS_DESC, UIIcon::Transfer,
      MenuSection::SyncServer},
     {NetworkMode::SYNC_READING_STATS, StrId::STR_SYNC_READING_STATS, StrId::STR_SYNC_READING_STATS_DESC, UIIcon::Chart,
@@ -292,9 +293,9 @@ void NetworkModeSelectionActivity::render(RenderLock&&) {
     // before drawing the corrected list, including its section headings.
     renderer.clearScreen();
     if (mappedInput.hasTouchHardware()) {
-      TouchHeaderBackButton::draw(renderer, ui.target, header, tr(STR_FILE_TRANSFER), false);
+      TouchHeaderBackButton::draw(renderer, ui.target, header, tr(STR_SKERB_CONNECTIONS), false);
     } else {
-      GUI.drawHeader(renderer, header, tr(STR_FILE_TRANSFER));
+      GUI.drawHeader(renderer, header, tr(STR_SKERB_CONNECTIONS));
     }
     ui.render();
     if (!listNav.consumeRebuildNeeded()) break;

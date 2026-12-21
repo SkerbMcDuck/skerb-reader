@@ -15,8 +15,9 @@ namespace BookIdentity {
 namespace {
 constexpr char kIndexPath[] = "/.crosspoint/book-index.txt";
 // Everything that belongs to "my place in this book". Path-bound files (progress-path.bin) and caches are left out.
-constexpr const char* kPlaceFiles[] = {"progress.bin",        "progress.bin.bak",  "progress_percent.bin",
-                                       "reader_settings.bin", "dictionary.manual", "dictionary.bin"};
+constexpr const char* kPlaceFiles[] = {"progress.bin",         "progress.bin.bak",  "progress_percent.bin",
+                                       "reader_settings.bin",  "dictionary.manual", "dictionary.bin",
+                                       "dictionary.unassigned"};
 constexpr uint32_t kEocdSignature = 0x06054b50;
 constexpr uint32_t kCentralSignature = 0x02014b50;
 constexpr size_t kEocdMinSize = 22;

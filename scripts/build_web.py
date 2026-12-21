@@ -31,11 +31,11 @@ JS_OUT = os.path.join(OUT, "js")
 
 # slug -> (generated identifier, <title>, active nav, extra <head> markup)
 PAGES = {
-    "runner": ("RunnerPageHtml", "Plugins - Skerbie Reader", "settings", '<script src="/plugin-host.js"></script>'),
-    "home":     ("HomePageHtml",     "Skerbie Reader",                   "home",     ""),
-    "files":    ("FilesPageHtml",    "Files - Skerbie Reader",           "files",    '  <script src="/js/jszip.min.js"></script><script src="/plugin-host.js"></script>'),
-    "settings": ("SettingsPageHtml", "Settings - Skerbie Reader", "settings", '<script src="/plugin-host.js"></script>'),
-    "fonts":    ("FontsPageHtml",    "Fonts - Skerbie Reader",           "fonts",    ""),
+    "runner": ("RunnerPageHtml", "Plugins - Skerbie Manager", "settings", '<script src="/plugin-host.js"></script>'),
+    "home":     ("HomePageHtml",     "Skerbie Manager",                   "home",     ""),
+    "files":    ("FilesPageHtml",    "Files - Skerbie Manager",           "files",    '  <script src="/js/jszip.min.js"></script><script src="/plugin-host.js"></script>'),
+    "settings": ("SettingsPageHtml", "Settings - Skerbie Manager", "settings", '<script src="/plugin-host.js"></script>'),
+    "fonts":    ("FontsPageHtml",    "Fonts - Skerbie Manager",           "fonts",    ""),
 }
 
 PRESERVE_TAGS = "pre|code|textarea|script|style"

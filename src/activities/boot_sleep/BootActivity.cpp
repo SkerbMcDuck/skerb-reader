@@ -15,6 +15,7 @@
 #include "ImageFolderIndex.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "images/SkerbConduitBoot.h"
+#include "images/SkerbConduitBootDark.h"
 
 namespace {
 
@@ -123,8 +124,9 @@ bool tryDrawRotatingBootImage(const GfxRenderer& renderer) {
 }
 
 void drawDefaultBootLogo(const GfxRenderer& renderer) {
-  // Conduit art is one finished 480x800 picture with the version baked in.
-  SkerbStyle::drawFullScreenArt(renderer, SkerbConduitBoot);
+  // Conduit B+C art is one finished 480x800 picture with the version baked in, light and dark. Dark mode inverts the
+  // whole panel, so the dark picture is stored pre-inverted and comes out as drawn.
+  SkerbStyle::drawFullScreenArt(renderer, SETTINGS.screenInverted ? SkerbConduitBootDark : SkerbConduitBoot);
 }
 
 }  // namespace

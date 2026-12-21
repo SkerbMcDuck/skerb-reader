@@ -2822,13 +2822,38 @@ void EpubReaderActivity::openJump() {
     if (section) tocIndex = section->getTocIndexForPage(section->currentPage);
     percent = getCurrentBookProgressPercent();
   }
-  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent);
+  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent, canReturnToPage());
   if (!jump) {
     LOG_ERR("ERE", "OOM: jump");
     requestUpdate();
     return;
   }
   startActivityForResult(std::move(jump), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
+}
+
+void EpubReaderActivity::openBookInfo() {
+  if (!epub) return;
+  std::string chapter;
+  float percent = -1.0f;
+  int pagesLeft = -1;
+  {
+    RenderLock lock(*this);
+    int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+    if (section) {
+      tocIndex = section->getTocIndexForPage(section->currentPage);
+      if (section->pageCount > 0) pagesLeft = section->pageCount - section->currentPage - 1;
+    }
+    if (tocIndex >= 0 && tocIndex < epub->getTocItemsCount()) chapter = epub->getTocItem(tocIndex).title;
+    percent = getCurrentBookProgressPercent();
+  }
+  auto info = makeUniqueNoThrow<BookInfoActivity>(renderer, mappedInput, epub->getTitle(), epub->getAuthor(),
+                                                  std::move(chapter), percent, pagesLeft);
+  if (!info) {
+    LOG_ERR("ERE", "OOM: book info");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(info), [this](const ActivityResult& result) { handleSkerbPanelResult(result); });
 }
 
 void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
@@ -2850,6 +2875,9 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       break;
     case SkerbPanelAction::Jump:
       openJump();
+      return;
+    case SkerbPanelAction::BookInfo:
+      openBookInfo();
       return;
     case SkerbPanelAction::BackToPage:
       returnToFirstJumpPage();

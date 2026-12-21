@@ -1444,9 +1444,96 @@ bool HomeActivity::openSkerbCockpit() {
   return true;
 }
 
+namespace {
+// Where the crest appears after the secret double tap: a 64 px crest centred in the clear area low on the sigil page,
+// away from the core that was tapped.
+constexpr int kCrestSize = 64;
+constexpr int kCrestPad = 10;
+Rect skerbCrestRect(const GfxRenderer& renderer) {
+  const int box = kCrestSize + 2 * kCrestPad;
+  return Rect{(renderer.getScreenWidth() - box) / 2, renderer.getScreenHeight() - box - 6, box, box};
+}
+
+// The Tools crest, drawn in code until the final bitmap exists: two crossed swords (handles up) behind a shield that
+// carries the open eye.
+void drawSkerbCrest(const GfxRenderer& renderer, const Rect& box) {
+  renderer.fillRect(box.x, box.y, box.width, box.height, false);
+  SkerbTheme::drawPixelButton(renderer, box.x, box.y, box.width, box.height, false);
+  const int x0 = box.x + kCrestPad;
+  const int y0 = box.y + kCrestPad;
+  const int s = kCrestSize;
+  // Swords: blades run from the top corners' opposite sides down past the shield; handles and guards sit up top.
+  renderer.drawLine(x0 + 8, y0 + 10, x0 + s - 6, y0 + s - 4, 3, true);
+  renderer.drawLine(x0 + s - 8, y0 + 10, x0 + 6, y0 + s - 4, 3, true);
+  renderer.drawLine(x0 + 2, y0 + 14, x0 + 14, y0 + 6, 3, true);          // left guard
+  renderer.drawLine(x0 + s - 2, y0 + 14, x0 + s - 14, y0 + 6, 3, true);  // right guard
+  renderer.fillRect(x0 + 2, y0, 6, 6, true);                             // left pommel
+  renderer.fillRect(x0 + s - 8, y0, 6, 6, true);                         // right pommel
+  // Shield: flat top, straight sides, pointed bottom; white inside with a thick outline.
+  const int sx[] = {x0 + 14, x0 + s - 14, x0 + s - 14, x0 + s / 2, x0 + 14};
+  const int sy[] = {y0 + 14, y0 + 14, y0 + 40, y0 + s - 2, y0 + 40};
+  renderer.fillPolygon(sx, sy, 5, true);
+  const int ix[] = {x0 + 18, x0 + s - 18, x0 + s - 18, x0 + s / 2, x0 + 18};
+  const int iy[] = {y0 + 18, y0 + 18, y0 + 39, y0 + s - 8, y0 + 39};
+  renderer.fillPolygon(ix, iy, 5, false);
+  // The open eye: an almond outline with a solid pupil.
+  const int ex = x0 + s / 2;
+  const int ey = y0 + 32;
+  renderer.drawLine(ex - 11, ey, ex - 4, ey - 5, 2, true);
+  renderer.drawLine(ex - 4, ey - 5, ex + 4, ey - 5, 2, true);
+  renderer.drawLine(ex + 4, ey - 5, ex + 11, ey, 2, true);
+  renderer.drawLine(ex - 11, ey, ex - 4, ey + 5, 2, true);
+  renderer.drawLine(ex - 4, ey + 5, ex + 4, ey + 5, 2, true);
+  renderer.drawLine(ex + 4, ey + 5, ex + 11, ey, 2, true);
+  renderer.fillRect(ex - 3, ey - 3, 6, 6, true);
+}
+}  // namespace
+
+void HomeActivity::openSkerbTools() {
+  skerbCrestShownAt = 0;
+  if (tools_slot::switchToTools()) return;  // restarts into Tools
+  if (tools_slot::restoreNeeded()) {
+    // Tools has to be put back from the card first: "Preparing..." with real progress, then switch.
+    RenderLock lock(*this);
+    struct Progress {
+      GfxRenderer* gfx;
+      Rect popup;
+      int shownTenth;
+    } progress{&renderer, GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
+    const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
+      auto* p = static_cast<Progress*>(ctx);
+      const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
+      if (tenth == p->shownTenth) return;
+      p->shownTenth = tenth;
+      GUI.fillPopupProgress(*p->gfx, p->popup, tenth * 10);
+    };
+    if (tools_slot::restore(onProgress, &progress) == firmware_flash::Result::OK && tools_slot::switchToTools()) {
+      return;
+    }
+    LOG_ERR("HOME", "Tools could not be prepared");
+    GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
+    delay(1800);
+  } else {
+    LOG_ERR("HOME", "No Tools app to switch to");
+  }
+  requestUpdate();
+}
+
 bool HomeActivity::handleSkerbSecretTap(const int x, const int y) {
-  // Skerb's secret: a double tap on the thickest square of the sigil (the core in its big ray-filled section) opens
-  // the Tools app. Nothing on screen hints at it. The sigil art is a fixed 480x800 portrait picture.
+  // Skerb's secret: two quick taps on the thickest square of the sigil (the core in its big ray-filled section) show
+  // a small crest lower down. Only a separate tap on that crest opens Tools; a tap anywhere else puts it away, and it
+  // fades after 5 seconds. Nothing on screen hints at it. The sigil art is a fixed 480x800 portrait picture.
+  if (skerbCrestShownAt != 0) {
+    const Rect crest = skerbCrestRect(renderer);
+    skerbCrestShownAt = 0;
+    if (x >= crest.x && x < crest.x + crest.width && y >= crest.y && y < crest.y + crest.height) {
+      LOG_INF("HOME", "Crest tapped: opening Tools");
+      openSkerbTools();
+    } else {
+      requestUpdate();
+    }
+    return true;
+  }
   constexpr int kCoreX = 249;
   constexpr int kCoreY = 332;
   constexpr int kCoreSize = 80;
@@ -1459,16 +1546,30 @@ bool HomeActivity::handleSkerbSecretTap(const int x, const int y) {
   const unsigned long now = millis();
   if (skerbCoreTapAt != 0 && now - skerbCoreTapAt <= kDoubleTapMs) {
     skerbCoreTapAt = 0;
-    LOG_INF("HOME", "Sigil core double tap: switching to Tools");
-    tools_slot::switchToTools();
+    skerbCrestShownAt = now;
+    LOG_INF("HOME", "Sigil core double tap: crest shown");
+    requestUpdate();
     return true;
   }
   skerbCoreTapAt = now;
   return true;
 }
 
+void HomeActivity::expireSkerbCrest() {
+  constexpr unsigned long kCrestShowMs = 5000;
+  if (skerbCrestShownAt != 0 && millis() - skerbCrestShownAt >= kCrestShowMs) {
+    skerbCrestShownAt = 0;
+    requestUpdate();
+  }
+}
+
+void HomeActivity::drawSkerbCrestIfShown() const {
+  if (skerbCrestShownAt != 0) drawSkerbCrest(renderer, skerbCrestRect(renderer));
+}
+
 bool HomeActivity::handleSkerbHiddenBooks() {
   if (!skerbBooksHidden) return false;
+  expireSkerbCrest();
   // While the sigil hides the books nothing else reacts: no cover opens and no page flips. Only another Home key hold
   // brings them back (handled before this). Left hidden for a few minutes, the reader goes to sleep.
   int x = 0;
@@ -2293,6 +2394,7 @@ void HomeActivity::render(RenderLock&&) {
     if (isSkerbTheme() && skerbBooksHidden) {
       // Books hidden: only the sigil, no header, covers, progress or page diamonds.
       SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
+      drawSkerbCrestIfShown();
       displayHomeBuffer();
       return;
     }
@@ -2345,7 +2447,10 @@ void HomeActivity::render(RenderLock&&) {
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
     // Empty Skerb Home: the full-screen sigil sits behind the header and the icon row.
-    if (isSkerbTheme() && recentBooks.empty()) SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
+    if (isSkerbTheme() && recentBooks.empty()) {
+      SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
+      drawSkerbCrestIfShown();
+    }
     GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
@@ -2616,6 +2721,7 @@ bool HomeActivity::handleSkerbCoverTouch() {
   }
   if (recentBooks.empty()) {
     // Empty Home shows the sigil too, so the secret double tap works here as well.
+    expireSkerbCrest();
     int x = 0;
     int y = 0;
     if (mappedInput.wasScreenTapped(x, y)) return handleSkerbSecretTap(x, y);

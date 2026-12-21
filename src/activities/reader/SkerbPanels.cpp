@@ -33,6 +33,7 @@ using SkerbPanels::Button;
 
 constexpr int kSide = 16;
 constexpr int kButtonH = 52;
+constexpr int kTileH = 76;  // the in-book grid: icon over a short label
 
 constexpr int kGap = 10;
 constexpr int kLightStep = 1;
@@ -234,6 +235,9 @@ void ReaderCockpitActivity::loop() {
     case kJump:
       close(SkerbPanelAction::Jump);
       return;
+    case kBookInfo:
+      close(SkerbPanelAction::BookInfo);
+      return;
     case kClips:
       close(SkerbPanelAction::Marks);
       return;
@@ -258,8 +262,8 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     // cppcheck-suppress knownConditionTrueFalse
     panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
   else if (info.inBook)
-    panelBottom += progressH + kButtonH + kGap;
-  if (!info.displayOnly && (info.inBook || info.atHome || info.library)) panelBottom += kButtonH + kGap;
+    panelBottom += progressH + 2 * kTileH + kGap - kButtonH;  // the 2x3 grid replaces the button rows
+  if (!info.displayOnly && (info.atHome || info.library)) panelBottom += kButtonH + kGap;
   panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);
   panelBottom += panelTop;
@@ -360,12 +364,39 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       renderer.drawText(UI_10_FONT_ID, kSide, y + 28, left);
     }
     y += progressH;
-    // No Resume button: tapping outside the panel or the Home key already closes it. The slot only shows
-    // "Back to page" while a jump has saved a page to return to.
-    drawRow(tr(STR_SKERB_READ_SETTINGS), kBook, info.canReturnToPage ? tr(STR_SKERB_BACK_TO_PAGE) : nullptr,
-            kBackToPage);
-    drawRow(tr(STR_JUMP), kJump, tr(STR_CLIPS), kClips);
-    drawRow(tr(STR_DICTIONARY_LABEL), kDictionary, tr(STR_HOME), kHome);
+    // Skerb panel (Dec 21, style C): a fixed 2x3 grid of labeled icons in reading order. Page (reading settings),
+    // Seek (chapters, go to a point, back to the page before a jump), Book Info, then Quotes, Books and Home.
+    struct Tile {
+      const skerb_style::Icon* icon;
+      const char* label;
+      Id id;
+    };
+    const Tile tiles[] = {
+        {&skerb_style::Font, tr(STR_SKERB_PANEL_PAGE), kBook},
+        {&skerb_style::Contents, tr(STR_SKERB_PANEL_SEEK), kJump},
+        {&skerb_style::Opening, tr(STR_SKERB_PANEL_BOOK_INFO), kBookInfo},
+        {&skerb_style::Clips, tr(STR_SKERB_PANEL_QUOTES), kClips},
+        {&skerb_style::Library, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
+        {&skerb_style::Home, tr(STR_HOME), kHome},
+    };
+    constexpr int kCols = 3;
+    const int tileW = (innerW - (kCols - 1) * kGap) / kCols;
+    for (int i = 0; i < 6; ++i) {
+      const int col = i % kCols;
+      const int row = i / kCols;
+      const Rect r{kSide + col * (tileW + kGap), y + row * (kTileH + kGap), tileW, kTileH};
+      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
+      const auto& icon = *tiles[i].icon;
+      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+      const int contentH = icon.h + 6 + lineH;
+      const int iconY = r.y + (r.height - contentH) / 2;
+      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY);
+      const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 8);
+      const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label.c_str());
+      renderer.drawText(UI_10_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon.h + 6, label.c_str());
+      buttons.push_back({r, tiles[i].id});
+    }
+    y += 2 * kTileH + kGap;
   } else if (info.atHome) {
     drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_SETTINGS_TITLE), kSettings);
     drawRow("File Transfer", kTransfer, "Tools", kTools);
@@ -387,9 +418,10 @@ void ReaderCockpitActivity::render(RenderLock&&) {
 // ---------------------------------------------------------------------------------------------------------------
 
 JumpActivity::JumpActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub,
-                           const int currentTocIndex, const float currentPercent)
+                           const int currentTocIndex, const float currentPercent, const bool canReturnToPage)
     : Activity("Jump", renderer, mappedInput),
       epub(std::move(epub)),
+      canReturnToPage(canReturnToPage),
       currentTocIndex(currentTocIndex),
       targetPercent(std::clamp(currentPercent, 0.0f, 100.0f)) {}
 
@@ -456,6 +488,8 @@ void JumpActivity::loop() {
   const int id = hit(buttons, x, y);
   if (id == kClose) {
     finishWith(*this, SkerbPanelAction::None);
+  } else if (id == kBack && canReturnToPage) {
+    finishWith(*this, SkerbPanelAction::BackToPage);
   } else if (id == kNotes && notesTocIndex >= 0) {
     finishWith(*this, SkerbPanelAction::Notes, static_cast<float>(bookNumber), notesTocIndex);
   } else if (id == kGo) {
@@ -473,14 +507,22 @@ void JumpActivity::render(RenderLock&&) {
   renderer.clearScreen();
 
   // Header: the title and a close button.
-  renderer.drawText(UI_12_FONT_ID, kSide, 24, tr(STR_JUMP), true, EpdFontFamily::BOLD);
+  renderer.drawText(UI_12_FONT_ID, kSide, 24, tr(STR_SKERB_PANEL_SEEK), true, EpdFontFamily::BOLD);
   const Rect closeRect{w - kSide - 90, 12, 90, 44};
   drawButton(renderer, closeRect, tr(STR_DONE));
   buttons.push_back({closeRect, kClose});
+  int headerX = closeRect.x;
   if (notesTocIndex >= 0) {
-    const Rect notesRect{closeRect.x - 12 - 100, 12, 100, 44};
+    const Rect notesRect{headerX - 12 - 100, 12, 100, 44};
     drawButton(renderer, notesRect, tr(STR_SKERB_BOOK_NOTES));
     buttons.push_back({notesRect, kNotes});
+    headerX = notesRect.x;
+  }
+  if (canReturnToPage) {
+    // Back to the page before the first jump (one saved spot). Tapping it returns there and forgets it.
+    const Rect backRect{headerX - 12 - 100, 12, 100, 44};
+    drawButton(renderer, backRect, tr(STR_SKERB_BACK_SHORT));
+    buttons.push_back({backRect, kBack});
   }
   renderer.fillRect(kSide, 66, innerW, 2, true);
 
@@ -522,6 +564,58 @@ void JumpActivity::render(RenderLock&&) {
     char pos[24];
     snprintf(pos, sizeof(pos), "%d-%d / %d", topIndex + 1, std::min(tocCount, topIndex + visibleRows), tocCount);
     drawSmallCentered(renderer, listBottom, pos);
+  }
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Book Info
+// ---------------------------------------------------------------------------------------------------------------
+
+void BookInfoActivity::onEnter() {
+  Activity::onEnter();
+  requestUpdate();
+}
+
+void BookInfoActivity::loop() {
+  int x = 0;
+  int y = 0;
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
+    finishWith(*this, SkerbPanelAction::None);
+  }
+}
+
+void BookInfoActivity::render(RenderLock&&) {
+  const int w = renderer.getScreenWidth();
+  const int innerW = w - 2 * kSide;
+  renderer.clearScreen();
+  renderer.drawText(UI_12_FONT_ID, kSide, 24, tr(STR_SKERB_PANEL_BOOK_INFO), true, EpdFontFamily::BOLD);
+  renderer.fillRect(kSide, 66, innerW, 2, true);
+  int y = 90;
+  const auto field = [&](const char* label, const std::string& value) {
+    if (value.empty()) return;
+    renderer.drawText(UI_10_FONT_ID, kSide, y, label);
+    y += renderer.getLineHeight(UI_10_FONT_ID) + 4;
+    const auto lines = renderer.wrappedText(UI_12_FONT_ID, value.c_str(), innerW, 3, EpdFontFamily::BOLD);
+    for (const auto& line : lines) {
+      renderer.drawText(UI_12_FONT_ID, kSide, y, line.c_str(), true, EpdFontFamily::BOLD);
+      y += renderer.getLineHeight(UI_12_FONT_ID);
+    }
+    y += 18;
+  };
+  field(tr(STR_SKERB_INFO_TITLE), title);
+  field(tr(STR_SKERB_INFO_AUTHOR), author);
+  field(tr(STR_SKERB_INFO_CHAPTER), chapter);
+  if (percent >= 0.0f) {
+    renderer.drawText(UI_10_FONT_ID, kSide, y, tr(STR_SKERB_INFO_PROGRESS));
+    y += renderer.getLineHeight(UI_10_FONT_ID) + 8;
+    SkerbTheme::drawProgressLine(renderer, y, percent, kSide, innerW);
+    y += 40;
+  }
+  if (pagesLeftInChapter >= 0) {
+    char left[48];
+    snprintf(left, sizeof(left), tr(STR_PAGES_LEFT_IN_CHAPTER_FORMAT), pagesLeftInChapter);
+    renderer.drawText(UI_10_FONT_ID, kSide, y, left);
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

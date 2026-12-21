@@ -110,8 +110,12 @@ class HomeActivity final : public Activity {
   bool skerbTouchHeld = false;
   // Skerb Home (Dec 19): the icon row (Library, Get books, Settings, Tools) shows only after a Home key press;
   // holding the Home key hides the books behind the full-screen sigil until the Home key is held again.
-  unsigned long skerbCoreTapAt = 0;  // first tap of the secret sigil double tap
+  unsigned long skerbCoreTapAt = 0;     // first tap of the secret sigil double tap
+  unsigned long skerbCrestShownAt = 0;  // the Tools crest is up (0 = hidden)
   bool handleSkerbSecretTap(int x, int y);
+  void expireSkerbCrest();
+  void drawSkerbCrestIfShown() const;
+  void openSkerbTools();
   bool skerbBooksHidden = false;
   unsigned long skerbBooksHiddenAt = 0;
   static unsigned long skerbHiddenSleepMs();  // Settings > System > Device > Hidden books sleep

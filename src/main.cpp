@@ -401,15 +401,16 @@ using BootResume = SleepWakePolicy::Resume;
 static bool skerbWakeToHome() { return SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME; }
 
 // Skerb resume window: when the reader went to sleep inside a book and wakes again within the chosen minutes, it goes
-// straight back to the page instead of the hidden-books Home. The sleep time is kept in RTC memory, which survives
-// deep sleep but not power loss, so a real power-up always lands on Home.
+// straight back to the page instead of the hidden-books Home. Only after an automatic (idle) sleep. The sleep time is
+// kept in RTC memory, which survives deep sleep but not power loss, so a real power-up always lands on Home.
 RTC_NOINIT_ATTR uint32_t skerbSleptAtMagic;
 RTC_NOINIT_ATTR uint32_t skerbSleptAtSeconds;
 constexpr uint32_t SKERB_SLEPT_AT_MAGIC = 0x5EEB51EE;
 
-static void noteSkerbSleepTime() {
+static void noteSkerbSleepTime(const bool fromTimeout) {
+  // Only an automatic sleep (the idle timer) can resume; a deliberate power-button sleep always wakes to Home.
   skerbSleptAtSeconds = static_cast<uint32_t>(time(nullptr));
-  skerbSleptAtMagic = SKERB_SLEPT_AT_MAGIC;
+  skerbSleptAtMagic = fromTimeout ? SKERB_SLEPT_AT_MAGIC : 0;
 }
 
 static bool skerbWakeInsideResumeWindow() {
@@ -925,7 +926,7 @@ void restoreToolsSlot() {
   struct Progress {
     Rect popup;
     int shownTenth;
-  } progress{GUI.drawPopup(renderer, "Installing Tools..."), 0};
+  } progress{GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
   const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
     auto* p = static_cast<Progress*>(ctx);
     const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
@@ -1290,7 +1291,7 @@ void enterDeepSleep(bool fromTimeout) {
 #endif
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
-  noteSkerbSleepTime();
+  noteSkerbSleepTime(fromTimeout);
 
   const bool isQuickResumeSleep = SETTINGS.usesQuickResumeSleep(fromTimeout);
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep

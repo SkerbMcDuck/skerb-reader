@@ -607,6 +607,7 @@ class EpubReaderActivity final : public Activity {
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();
   void openJump();
+  void openBookInfo();
   void handleSkerbPanelResult(const ActivityResult& result);
   unsigned long openingStartedAt = 0;
   void applyOrientation(uint8_t orientation);
