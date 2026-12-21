@@ -4,20 +4,17 @@
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
-#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "AppVersion.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
-#include "components/UITheme.h"
-#include "fontIds.h"
-#include "images/Logo120.h"
+#include "components/themes/skerb/SkerbStyle.h"
+#include "images/SkerbConduitBootDark.h"
 
 namespace {
 
@@ -126,15 +123,10 @@ bool tryDrawRotatingBootImage(const GfxRenderer& renderer) {
 }
 
 void drawDefaultBootLogo(const GfxRenderer& renderer) {
-  const auto pageWidth = renderer.getScreenWidth();
-  const auto pageHeight = renderer.getScreenHeight();
-
-  renderer.clearScreen();
-  renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSINK), true, EpdFontFamily::BOLD);
-  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_BOOTING));
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer);
-  GUI.drawHelpText(renderer, Rect{safe.x, safe.y + safe.height - 30, safe.width, 30}, AppVersion::version());
+  // Conduit B+C art is one finished 480x800 picture with the version baked in, light and dark. Dark mode inverts the
+  // whole panel, so the dark picture is stored pre-inverted and comes out as drawn.
+  SkerbStyle::drawFullScreenArt(renderer,
+                                SETTINGS.screenInverted ? SkerbConduitBootDark : SkerbStyle::conduitBootLight());
 }
 
 }  // namespace

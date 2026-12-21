@@ -31,6 +31,7 @@
 #include "StablePageSelectionModel.h"
 #include "activities/reader/ControlsOptionsActivity.h"
 #include "activities/settings/StatusBarSettingsActivity.h"
+#include "util/DictionaryEraPick.h"
 #include "util/ImageDisplayMode.h"
 #if CROSSINK_SCALABLE_FONTS
 #include "BookFontSystem.h"
@@ -54,6 +55,12 @@
 #include "util/ReaderBookProgress.h"
 
 namespace fui = freeink::ui;
+
+#if CROSSINK_SCALABLE_FONTS
+constexpr bool kBitterOnlyBuiltin = true;  // Skerb: Bitter is the only bundled reading family
+#else
+constexpr bool kBitterOnlyBuiltin = false;
+#endif
 
 namespace {
 constexpr std::array<StrId, 4> WORD_HOLD_LABELS = {StrId::STR_LOOKUP_SHORT, StrId::STR_CLIP, StrId::STR_ASK,
@@ -579,9 +586,12 @@ void EpubReaderDrawerActivity::discoverFonts() {
   fontLabels.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + families.size());
   fontSettingIndexes.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + families.size());
   constexpr auto builtinRange = BUILTIN_FONT_POINT_SIZE_RANGE;
+#if !CROSSINK_SCALABLE_FONTS
   fontLabels.push_back(fontFamilyLabel(tr(STR_LEXEND_DECA), builtinRange));
-  fontLabels.push_back(fontFamilyLabel(tr(STR_BITTER), builtinRange));
   fontSettingIndexes.push_back(0);
+#endif
+  // Skerb: Bitter is the only bundled reading family on scalable-font boards.
+  fontLabels.push_back(fontFamilyLabel(tr(STR_BITTER), builtinRange));
   fontSettingIndexes.push_back(1);
   for (size_t i = 0; i < families.size(); ++i) {
     fontLabels.push_back(fontFamilyLabel(families[i].name, fontFamilyPointSizeRange(families[i])));
@@ -675,7 +685,9 @@ void EpubReaderDrawerActivity::discoverDictionaries() {
     dictionaryLabels.push_back(entry.name);
     dictionaryPaths.push_back(entry.basePath);
   }
-  bookDictionaryPath = epub ? Dictionary::readDictPath(epub->getCachePath().c_str()) : std::string{};
+  bookDictionaryPath = epub && DictionaryEraPick::isManual(epub->getCachePath())
+                           ? Dictionary::readDictPath(epub->getCachePath().c_str())
+                           : std::string{};
 }
 
 void EpubReaderDrawerActivity::commitSettings() {
@@ -1525,8 +1537,12 @@ int EpubReaderDrawerActivity::currentFontSelectionIndex() const {
         return family.name == draft.sdFontFamilyName.data();
       });
       if (selected != families.end()) {
-        selectedFontIndex =
-            static_cast<int>(CrossPointSettings::BUILTIN_FONT_COUNT + std::distance(families.begin(), selected));
+        const auto settingIndex =
+            static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + std::distance(families.begin(), selected));
+        const auto row = std::find(fontSettingIndexes.begin(), fontSettingIndexes.end(), settingIndex);
+        if (row != fontSettingIndexes.end()) {
+          selectedFontIndex = static_cast<int>(std::distance(fontSettingIndexes.begin(), row));
+        }
       }
     } else {
       const auto selected = std::find(fontSettingIndexes.begin(), fontSettingIndexes.end(), draft.fontFamily);
@@ -1737,7 +1753,7 @@ void EpubReaderDrawerActivity::activateListIndex(const int index) {
   if (state.pane == ReaderDrawerPane::Dictionary) {
     if (index < 0 || index >= static_cast<int>(dictionaryPaths.size())) return;
     if (saveBookDictionary(dictionaryPaths[static_cast<size_t>(index)])) {
-      bookDictionaryPath = dictionaryPaths[static_cast<size_t>(index)];
+      bookDictionaryPath = index == 0 ? std::string{} : dictionaryPaths[static_cast<size_t>(index)];
       state.tab = ReaderDrawerTab::Settings;
       state.pane = ReaderDrawerPane::Root;
       state.selectedIndex = 1;
@@ -2621,17 +2637,9 @@ void EpubReaderDrawerActivity::scrollBy(const int delta) {
 
 bool EpubReaderDrawerActivity::saveBookDictionary(const std::string& path) {
   if (!epub) return false;
-  HalFile file;
-  const std::string target = epub->getCachePath() + "/dictionary.bin";
-  if (!Storage.openFileForWrite("ERDM", target, file)) {
-    LOG_ERR("ERDM", "Could not save per-book dictionary");
-    return false;
-  }
-  const bool ok =
-      path.empty() || file.write(reinterpret_cast<const uint8_t*>(path.c_str()), path.size()) == path.size();
-  file.close();
-  if (!ok) LOG_ERR("ERDM", "Short write saving per-book dictionary");
-  return ok;
+  // An empty path is "Use default"; anything else is the reader's own pick and sticks.
+  DictionaryEraPick::setBookChoice(epub->getCachePath(), path);
+  return true;
 }
 
 void EpubReaderDrawerActivity::renderPreviewContents(const ReaderSettingsDraft& previewSettings,
@@ -2644,9 +2652,10 @@ void EpubReaderDrawerActivity::renderPreviewContents(const ReaderSettingsDraft& 
     const int labelTextHeight = renderer.getTextHeight(UI_10_FONT_ID);
     const bool showAaNote = showsSamplePreviewAaNote(previewSettings);
     const int noteHeight = showAaNote ? labelTextHeight + 2 : 0;
-    const char* name = previewSettings.sdFontFamilyName[0]
-                           ? previewSettings.sdFontFamilyName.data()
-                           : (previewSettings.fontFamily == 0 ? tr(STR_LEXEND_DECA) : tr(STR_BITTER));
+    const char* name =
+        previewSettings.sdFontFamilyName[0]
+            ? previewSettings.sdFontFamilyName.data()
+            : (previewSettings.fontFamily == 0 && !kBitterOnlyBuiltin ? tr(STR_LEXEND_DECA) : tr(STR_BITTER));
     char label[128];
     std::snprintf(label, sizeof(label), "%s \"%s\", %upt", tr(STR_PREVIEW), name, previewSettings.readerFontPointSize);
     const int labelY = preview.bottom() - metrics.previewPadding - labelTextHeight - noteHeight;
@@ -2857,7 +2866,8 @@ void EpubReaderDrawerActivity::loop() {
     return;
   }
 #endif
-  if (mappedInput.wasBottomEdgeUpSwipe()) {
+  // Skerb: devices with a Home key have no swipe-up Home shortcut.
+  if (!mappedInput.hasHomeKey() && mappedInput.wasBottomEdgeUpSwipe()) {
     closeAndReturn(false, EpubReaderMenuAction::GO_HOME, false);
     return;
   }
@@ -3367,6 +3377,7 @@ const char* EpubReaderDrawerActivity::rowValue(const RowId row, char* buffer, co
       static constexpr std::array<StrId, CrossPointSettings::BUILTIN_FONT_COUNT> labels = {StrId::STR_LEXEND_DECA,
                                                                                            StrId::STR_BITTER};
       if (draft.fontFamily >= labels.size()) return tr(STR_UNAVAILABLE);
+      if (kBitterOnlyBuiltin) return tr(STR_BITTER);
       return I18N.get(labels[draft.fontFamily]);
     }
     case RowId::RuledLines: {

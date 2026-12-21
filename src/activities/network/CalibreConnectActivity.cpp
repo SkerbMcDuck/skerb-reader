@@ -13,6 +13,8 @@
 #include "WifiSelectionActivity.h"
 #include "components/CompactHeader.h"
 #include "components/UITheme.h"
+#include "components/icons/SkerbieArt.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 
 namespace {
@@ -182,6 +184,8 @@ void CalibreConnectActivity::render(RenderLock&&) {
   if (state == CalibreConnectState::SERVER_STARTING) {
     renderer.drawCenteredText(UI_12_FONT_ID, top, tr(STR_CALIBRE_STARTING));
   } else if (state == CalibreConnectState::ERROR) {
+    SkerbStyle::drawIcon(renderer, skerbie_art::Failed64, (renderer.getScreenWidth() - skerbie_art::Failed64.w) / 2,
+                         top - skerbie_art::Failed64.h - 16);
     renderer.drawCenteredText(UI_12_FONT_ID, top, tr(STR_CONNECTION_FAILED), true, EpdFontFamily::BOLD);
   } else if (state == CalibreConnectState::SERVER_RUNNING) {
     const int subHeaderTop = CompactHeader::contentTop(renderer);

@@ -187,7 +187,10 @@ std::string Dictionary::readConfiguredDictPath(const char* cachePath) {
         f.close();
       }
     }
-    // Per-book file absent or empty ("Use Global") — fall through to global.
+    // Per-book file absent or empty ("Use Global") — fall through to global, unless the book's own dictionary
+    // was deleted: then it stays unassigned until the reader picks one (Skerb: no silent replacement).
+    snprintf(binPath, sizeof(binPath), "%s/%s", cachePath, "dictionary.unassigned");
+    if (Storage.exists(binPath)) return "";
   }
 
   snprintf(binPath, sizeof(binPath), "%s/%s", GLOBAL_DICT_DIR, DICT_BIN);

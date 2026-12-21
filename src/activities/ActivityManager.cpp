@@ -55,6 +55,7 @@
 #include "reader/EpubReaderActivity.h"
 #include "reader/GlobalReadingStats.h"
 #include "reader/ReaderActivity.h"
+#include "reader/SkerbPanels.h"
 #include "settings/OpdsServerListActivity.h"
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
@@ -174,6 +175,35 @@ bool openFrontlightPanel(Activity& activity, GfxRenderer& renderer, MappedInputM
   activity.startActivityForResult(std::move(panel), [&activity](const ActivityResult& result) {
     const auto* panelResult = std::get_if<FrontlightPanelResult>(&result.data);
     if (panelResult) activity.handleFrontlightPanelResult(*panelResult);
+  });
+  return true;
+}
+
+// Skerb Reader replaces the stock light panel with its own cockpit. The open book fills in its rows itself.
+bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputManager& mappedInput,
+                         const bool displayOnly = false) {
+  if (!displayOnly && activity.openSkerbCockpit()) return true;
+  CockpitInfo info;
+  info.displayOnly = displayOnly;
+  info.library = activity.isSkerbLibrary();
+  info.atHome = activity.isHomeActivity();
+  info.canRotate = displayOnly && activity.isBookReaderActivity();
+  auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, info);
+  if (!cockpit) {
+    LOG_ERR("ACT", "OOM opening cockpit");
+    return openFrontlightPanel(activity, renderer, mappedInput);
+  }
+  activity.startActivityForResult(std::move(cockpit), [&activity](const ActivityResult& result) {
+    const auto* menu = std::get_if<MenuResult>(&result.data);
+    if (menu && !result.isCancelled) {
+      const auto action = static_cast<SkerbPanelAction>(menu->action);
+      if (action == SkerbPanelAction::Search || action == SkerbPanelAction::Sort) {
+        activity.libraryShortcut(action == SkerbPanelAction::Search);
+        return;
+      }
+      if (action == SkerbPanelAction::Rotate && activity.handleTwoFingerRotation(true)) return;
+    }
+    activity.requestUpdate();
   });
   return true;
 }
@@ -616,10 +646,12 @@ void ActivityManager::loop() {
       const bool lightPanelGesture = currentActivity->usesFullScreenReaderVerticalSwipes()
                                          ? mappedInput.wasReaderLightPanelGesture()
                                          : mappedInput.wasLightPanelGesture();
-      if (supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
-                                  currentActivity->isReaderActivity()) &&
-          currentActivity->name != "FrontlightPanel" && currentActivity->allowFrontlightPanelGesture() &&
-          lightPanelGesture && openFrontlightPanel(*currentActivity, renderer, mappedInput)) {
+      if ((mappedInput.hasHomeKey() || supportsReaderTopDrawer(mappedInput.hasTouchHardware(), Frontlight.present(),
+                                                               currentActivity->isReaderActivity())) &&
+          currentActivity->name != "FrontlightPanel" &&
+          (currentActivity->allowFrontlightPanelGesture() ||
+           (mappedInput.hasHomeKey() && currentActivity->name != "ReaderCockpit")) &&
+          lightPanelGesture && openSkerbCockpitFor(*currentActivity, renderer, mappedInput, true)) {
         return;
       }
       // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed
@@ -805,19 +837,7 @@ void ActivityManager::processPendingActivities() {
     pushActivity(std::make_unique<AlertActivity>(renderer, mappedInput));
   }
 
-  // One-time What's New, only over Home so a wake into a book or a silent reboot into a network screen
-  // never shows it. The flag is set when the screen actually enters, so a push that Home's own navigation
-  // replaces before it applies is retried on the next visit to Home.
-  if (!releaseNotesShown && APP_STATE.releaseNotesSeen < RELEASE_NOTES_REVISION &&
-      pendingAction == PendingAction::None && currentActivity && currentActivity->isHomeActivity()) {
-    if (auto notes =
-            makeUniqueNoThrow<ReleaseNotesActivity>(renderer, mappedInput, ReleaseNotesActivity::Mode::FirstRun)) {
-      pushActivity(std::move(notes));
-    } else {
-      releaseNotesShown = true;  // Don't retry every loop; it shows again next boot.
-      LOG_ERR("ACT", "OOM: What's New activity; showing it next boot");
-    }
-  }
+  // Skerb (Dec 21): no What's New popup at all; the update screen shows what a build is.
 
   if (currentActivity && mappedInput.isMenuMode() != currentActivity->usesMenuButtonOrientation()) {
     RenderLock lock;
@@ -859,16 +879,21 @@ bool ActivityManager::restoreBackdropBehindCurrentOverlay() {
 }
 
 bool ActivityManager::handleGlobalHomeGesture() {
-  if (!currentActivity || pendingAction != PendingAction::None || currentActivity->isHomeActivity() ||
-      !currentActivity->allowGlobalHomeGesture() || (!mappedInput.hasTouch() && !mappedInput.hasHomeKey())) {
+  if (!currentActivity || pendingAction != PendingAction::None || !currentActivity->allowGlobalHomeGesture() ||
+      (!mappedInput.hasTouch() && !mappedInput.hasHomeKey())) {
     return false;
+  }
+  if (currentActivity->isHomeActivity()) {
+    // Only the Home key reaches Home here; Home handles its own swipes.
+    return mappedInput.hasHomeKey() && mappedInput.wasHomeGesture() && handleHomeButtonBackOrHome();
   }
 
   // Outside the open book, the bottom edge remains a Home shortcut even on
   // boards with a Home key. Keep swipe intent separate from the key's Back
   // behavior, and let drawers/dialogs retain their own dismissal handling.
-  if (!currentActivity->isBookReaderActivity() && currentActivity->allowGlobalHomeSwipeGesture() &&
-      mappedInput.wasBottomEdgeUpSwipe()) {
+  // Skerb: with a Home key there is no swipe-up Home shortcut; the key already goes Home (via the panel).
+  if (!mappedInput.hasHomeKey() && !currentActivity->isBookReaderActivity() &&
+      currentActivity->allowGlobalHomeSwipeGesture() && mappedInput.wasBottomEdgeUpSwipe()) {
     if (!currentActivity->handleHomeGesture()) goHome();
     return true;
   }
@@ -892,24 +917,32 @@ bool ActivityManager::handleGlobalHomeGesture() {
 }
 
 bool ActivityManager::handleHomeButtonBackOrHome() {
-  if (!currentActivity || pendingAction != PendingAction::None || currentActivity->isHomeActivity()) {
+  if (!currentActivity || pendingAction != PendingAction::None) {
     return false;
   }
 
-  if (currentActivity->handleHomeGesture()) {
-    return true;
+  // Skerb Reader: the Home key works like a phone's. From anywhere it goes straight Home; on Home it jumps back to
+  // the first page (the current book). The left-edge swipe and the Back button still step back one screen.
+  if (currentActivity->isHomeActivity()) {
+    return currentActivity->handleHomeGesture();
   }
 
-  if (!stackActivities.empty()) {
-    ActivityResult result;
-    result.isCancelled = true;
-    currentActivity->setResult(std::move(result));
-    popActivity();
-    return true;
-  }
+  // Settings saves when it is closed normally; going straight Home skips that, so save here.
+  bool settingsOpen = currentActivity->name == "Settings";
+  for (const auto& activity : stackActivities) settingsOpen = settingsOpen || activity->name == "Settings";
+  if (settingsOpen) SETTINGS.saveToFile();
 
   goHome();
   return true;
+}
+
+bool ActivityManager::toggleSkerbHomeMenu() {
+  if (!currentActivity || pendingAction != PendingAction::None) return false;
+  if (currentActivity->name == "ReaderCockpit") {
+    static_cast<ReaderCockpitActivity*>(currentActivity.get())->dismissFromHomeKey();
+    return true;
+  }
+  return openSkerbCockpitFor(*currentActivity, renderer, mappedInput);
 }
 
 bool ActivityManager::openReaderMenuFromShortcut() {
@@ -1215,6 +1248,7 @@ void ActivityManager::goToFullScreenMessage(StrId title, StrId message) {
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::RefreshMode initialRefreshMode) {
   std::string initialBookPath;
+  returnToLibraryOnBack = false;
   if (returningHomeThroughSettings) {
     initialBookPath = std::move(preferredHomeBookPath);
   }

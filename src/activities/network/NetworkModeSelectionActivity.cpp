@@ -9,9 +9,12 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/syncIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 #include "network/ReadingSyncUpload.h"
 
@@ -33,14 +36,15 @@ struct MenuEntry {
 // Display order. A section heading precedes the first visible row of its section.
 constexpr MenuEntry MENU_ENTRIES[] = {
     {NetworkMode::OPDS_BROWSER, StrId::STR_OPDS_BROWSER, StrId::STR_OPDS_SERVERS, UIIcon::Opds, MenuSection::None},
+    // Skerb Connections order (Dec 21): Join Wi-Fi, Hotspot, USB, Calibre.
     {NetworkMode::JOIN_NETWORK, StrId::STR_JOIN_NETWORK, StrId::STR_JOIN_DESC, UIIcon::Wifi, MenuSection::None},
-    {NetworkMode::CONNECT_CALIBRE, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CALIBRE_DESC, UIIcon::Library,
-     MenuSection::None},
     {NetworkMode::CREATE_HOTSPOT, StrId::STR_CREATE_HOTSPOT, StrId::STR_HOTSPOT_DESC, UIIcon::Hotspot,
      MenuSection::None},
 #if CROSSINK_APP_CAP_USB_DRIVE
     {NetworkMode::USB_DRIVE, StrId::STR_USB_DRIVE, StrId::STR_USB_DRIVE_DESC, UIIcon::Transfer, MenuSection::None},
 #endif
+    {NetworkMode::CONNECT_CALIBRE, StrId::STR_CALIBRE_WIRELESS, StrId::STR_CALIBRE_DESC, UIIcon::Library,
+     MenuSection::None},
     {NetworkMode::SYNC_BOOKS, StrId::STR_SYNC_BOOKS, StrId::STR_SYNC_BOOKS_DESC, UIIcon::Transfer,
      MenuSection::SyncServer},
     {NetworkMode::SYNC_READING_STATS, StrId::STR_SYNC_READING_STATS, StrId::STR_SYNC_READING_STATS_DESC, UIIcon::Chart,
@@ -56,15 +60,16 @@ constexpr int MENU_ENTRY_COUNT = sizeof(MENU_ENTRIES) / sizeof(MENU_ENTRIES[0]);
 static_assert(MENU_ENTRY_COUNT <= NetworkModeSelectionActivity::MAX_MENU_ROWS, "Raise MAX_MENU_ROWS");
 
 bool entryVisible(const NetworkMode mode) {
+  // Skerb (Dec 19): only the ways he actually uses: Calibre Wireless, the Wi-Fi page (home network or
+  // hotspot) and USB Drive. OPDS, the sync-server rows (no server) and reader-to-reader rows are hidden.
   switch (mode) {
-    case NetworkMode::NEARBY_STATS_SYNC:
-      return SETTINGS.shouldTrackReadingStats();
-    case NetworkMode::SYNC_READING_STATS:
-      return ReadingSyncUpload::canSyncReadingStats();
-    case NetworkMode::SYNC_CLIPPINGS:
-      return ReadingSyncUpload::canSyncClippings();
-    default:
+    case NetworkMode::JOIN_NETWORK:
+    case NetworkMode::CONNECT_CALIBRE:
+    case NetworkMode::CREATE_HOTSPOT:
+    case NetworkMode::USB_DRIVE:
       return true;
+    default:
+      return false;
   }
 }
 
@@ -144,6 +149,21 @@ void NetworkModeSelectionActivity::loop() {
     mappedInput.suppressNextConfirmRelease();
     selectCurrent();
     return;
+  }
+
+  if (useSkerbGrid()) {
+    int x = 0;
+    int y = 0;
+    if (mappedInput.wasScreenTapped(x, y)) {
+      for (int i = 0; i < 4; ++i) {
+        const Rect& r = skerbTiles[i];
+        if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) {
+          selectedIndex = i;
+          selectCurrent();
+          return;
+        }
+      }
+    }
   }
 
   // Touch goes through the FreeInkApp: render() registered the row hit rects;
@@ -281,6 +301,53 @@ void NetworkModeSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
   topIndex = listNav.top;
 }
 
+bool NetworkModeSelectionActivity::useSkerbGrid() const {
+  return menuCount == 4 && mappedInput.hasTouchHardware() &&
+         static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
+}
+
+void NetworkModeSelectionActivity::renderSkerbGrid() {
+  // Join Wi-Fi, Hotspot, USB, Calibre: big icon tiles with a short label, two across.
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int top = TouchHeaderBackButton::contentTop(renderer, mappedInput) + 24;
+  constexpr int kSide = 16;
+  constexpr int kGap = 14;
+  const int tileW = (safe.width - 2 * kSide - kGap) / 2;
+  const int tileH = tileW;
+  for (int i = 0; i < 4; ++i) {
+    const auto& entry = MENU_ENTRIES[menuEntries[i]];
+    const Rect r{safe.x + kSide + (i % 2) * (tileW + kGap), top + (i / 2) * (tileH + kGap), tileW, tileH};
+    skerbTiles[i] = r;
+    const bool selected = buttonSelectionActive && i == selectedIndex;
+    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, selected);
+    const skerb_style::Icon* icon = &skerbie_art::Join64;
+    const char* label = tr(STR_SKERB_CONN_WIFI);
+    switch (entry.mode) {
+      case NetworkMode::CREATE_HOTSPOT:
+        icon = &skerbie_art::Hotspot64;
+        label = tr(STR_SKERB_CONN_HOTSPOT);
+        break;
+      case NetworkMode::USB_DRIVE:
+        icon = &skerbie_art::USB64;
+        label = tr(STR_SKERB_CONN_USB);
+        break;
+      case NetworkMode::CONNECT_CALIBRE:
+        icon = &skerbie_art::Calibre64;
+        label = tr(STR_SKERB_CONN_CALIBRE);
+        break;
+      default:
+        break;
+    }
+    const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+    const int contentH = icon->h + 12 + lineH;
+    const int iconY = r.y + (r.height - contentH) / 2;
+    SkerbStyle::drawIcon(renderer, *icon, r.x + (r.width - icon->w) / 2, iconY, selected);
+    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon->h + 12, label, !selected,
+                      EpdFontFamily::BOLD);
+  }
+}
+
 void NetworkModeSelectionActivity::render(RenderLock&&) {
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
@@ -291,9 +358,13 @@ void NetworkModeSelectionActivity::render(RenderLock&&) {
     // before drawing the corrected list, including its section headings.
     renderer.clearScreen();
     if (mappedInput.hasTouchHardware()) {
-      TouchHeaderBackButton::draw(renderer, ui.target, header, tr(STR_FILE_TRANSFER), false);
+      TouchHeaderBackButton::draw(renderer, ui.target, header, tr(STR_SKERB_CONNECTIONS), false);
     } else {
-      GUI.drawHeader(renderer, header, tr(STR_FILE_TRANSFER));
+      GUI.drawHeader(renderer, header, tr(STR_SKERB_CONNECTIONS));
+    }
+    if (useSkerbGrid()) {
+      renderSkerbGrid();
+      break;
     }
     ui.render();
     if (!listNav.consumeRebuildNeeded()) break;

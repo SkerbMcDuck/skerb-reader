@@ -36,6 +36,10 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
                               CrossPointSettings::REFRESH_30, CrossPointSettings::REFRESH_NEVER}));
   add(SettingInfo::Toggle(StrId::STR_READER_DARK_MODE, &CrossPointSettings::screenInverted, "screenInverted",
                           StrId::STR_CAT_DISPLAY));
+  add(SettingInfo::Toggle(StrId::STR_SKERB_HOME_SHOW_INFO, &CrossPointSettings::skerbHomeShowInfo, "skerbHomeShowInfo",
+                          StrId::STR_CAT_DISPLAY));
+  add(SettingInfo::Toggle(StrId::STR_SKERB_HOME_SHOW_PROGRESS, &CrossPointSettings::skerbHomeShowProgress,
+                          "skerbHomeShowProgress", StrId::STR_CAT_DISPLAY));
   add(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme,
                         {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_MINIMAL, StrId::STR_THEME_DASHBOARD,
                          StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_LYRA_CAROUSEL,
@@ -70,8 +74,15 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   // --- Reader ---
   // Built-in font-family entry. Replaced per-call with a registry-aware
   // version when SD fonts are installed.
+#if CROSSINK_SCALABLE_FONTS
+  // Skerb: Bitter is the only bundled reading family.
+  add(SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily, {StrId::STR_BITTER}, "fontFamily",
+                        StrId::STR_CAT_READER)
+          .withEnumRawValues({CrossPointSettings::BITTER}));
+#else
   add(SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily,
                         {StrId::STR_LEXEND_DECA, StrId::STR_BITTER}, "fontFamily", StrId::STR_CAT_READER));
+#endif
   add(buildBuiltinFontSizeSetting());
   add(SettingInfo::Enum(StrId::STR_SD_FONT_SIZE_RANGE, &CrossPointSettings::sdFontSizeRange,
                         {StrId::STR_FONT_RANGE_TEENSY, StrId::STR_FONT_RANGE_TINY, StrId::STR_FONT_RANGE_XLARGE,
@@ -311,6 +322,12 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
       StrId::STR_TIME_TO_SLEEP, &CrossPointSettings::sleepTimeoutMinutes,
       {CrossPointSettings::MIN_SLEEP_TIMEOUT_MINUTES, CrossPointSettings::MAX_SLEEP_TIMEOUT_MINUTES, 1},
       "sleepTimeoutMinutes", StrId::STR_CAT_SYSTEM));
+  add(SettingInfo::Enum(StrId::STR_HIDDEN_BOOKS_SLEEP, &CrossPointSettings::skerbHiddenSleep,
+                        {StrId::STR_MIN_3, StrId::STR_MIN_5, StrId::STR_MIN_10, StrId::STR_MIN_15}, "skerbHiddenSleep",
+                        StrId::STR_CAT_SYSTEM));
+  add(SettingInfo::Enum(StrId::STR_SKERB_RESUME_WINDOW, &CrossPointSettings::skerbResumeWindow,
+                        {StrId::STR_SKERB_OFF, StrId::STR_MIN_1, StrId::STR_MIN_5, StrId::STR_MIN_15},
+                        "skerbResumeWindow", StrId::STR_CAT_SYSTEM));
   add(SettingInfo::Toggle(StrId::STR_CUSTOM_BOOTSCREEN, &CrossPointSettings::customBootscreenEnabled,
                           "customBootscreenEnabled", StrId::STR_CAT_SYSTEM));
   add(SettingInfo::Toggle(StrId::STR_SHOW_HIDDEN_FILES, &CrossPointSettings::showHiddenFiles, "showHiddenFiles",
@@ -333,12 +350,13 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   // Persisted here, but edited from the nearby receive screen's folder picker.
   add(SettingInfo::String(StrId::STR_NEARBY_RECEIVE_FOLDER, SETTINGS.nearbyReceiveFolder,
                           sizeof(SETTINGS.nearbyReceiveFolder), "nearbyReceiveFolder"));
+  // Only reading stats used the idle threshold; with stats gone it stays off the Settings screen.
   add(SettingInfo::Value(StrId::STR_IDLE_TIME_THRESHOLD, &CrossPointSettings::readingIdleTimeThresholdUnits,
                          {CrossPointSettings::MIN_READING_IDLE_TIME_THRESHOLD_UNITS,
                           CrossPointSettings::MAX_READING_IDLE_TIME_THRESHOLD_UNITS, 1},
-                         "readingIdleTimeThresholdUnits", StrId::STR_CAT_SYSTEM));
-  add(SettingInfo::Toggle(StrId::STR_TRACK_READING_STATS, &CrossPointSettings::trackReadingStats, "trackReadingStats",
-                          StrId::STR_CAT_SYSTEM));
+                         "readingIdleTimeThresholdUnits"));
+  // Skerb Reader keeps no reading stats: no category, so the toggle stays off the Settings screen.
+  add(SettingInfo::Toggle(StrId::STR_TRACK_READING_STATS, &CrossPointSettings::trackReadingStats, "trackReadingStats"));
 
   // Frontlight quick-panel state: persisted + web-exposed, category-less so
   // it stays off the Settings screen (edited from the swipe-down panel).

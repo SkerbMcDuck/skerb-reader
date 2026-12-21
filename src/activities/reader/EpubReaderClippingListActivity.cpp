@@ -2,6 +2,8 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -486,6 +488,11 @@ void EpubReaderClippingListActivity::onRowEvent(const fui::ActionEvent& event, v
     return;
   }
   self->app.clearTapFlash();
+  // Skerb (Dec 21 spec): a tap on a passage goes straight back to it in the book; a hold offers Delete.
+  if (self->mappedInput.hasTouchHardware()) {
+    self->jumpToSelectedClipping();
+    return;
+  }
   self->openSelectedDetail();
 }
 

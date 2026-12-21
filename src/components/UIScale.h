@@ -29,5 +29,7 @@ inline UIScaleSpec uiScaleSpec() {
       break;
   }
   spec.smallFontId = spec.bodyFontId;
+  // Skerb theme (the old Lyra slot): Bungee headings.
+  if (SETTINGS.uiTheme == CrossPointSettings::UI_THEME::LYRA) spec.titleFontId = SKERB_TITLE_FONT_ID;
   return spec;
 }

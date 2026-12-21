@@ -1,4 +1,7 @@
 #pragma once
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+#include <esp_wifi.h>
+#endif
 
 #include <CrossInkHalFrontlight.h>
 #include <HalClock.h>
@@ -616,9 +619,9 @@ inline SettingInfo buildSideButtonActionSetting(const StrId nameId, uint8_t Cros
 // UI consumers own their descriptors; persistence visits and releases each entry.
 // Counts include conditional publisher-font, touch and slide-switch entries.
 #if CROSSINK_SCALABLE_FONTS
-inline constexpr size_t BASE_SETTINGS_CAPACITY = 113 + (CROSSINK_APP_CAP_TOUCH ? 5 : 0);
+inline constexpr size_t BASE_SETTINGS_CAPACITY = 117 + (CROSSINK_APP_CAP_TOUCH ? 5 : 0);
 #else
-inline constexpr size_t BASE_SETTINGS_CAPACITY = 112 + (CROSSINK_APP_CAP_TOUCH ? 5 : 0);
+inline constexpr size_t BASE_SETTINGS_CAPACITY = 116 + (CROSSINK_APP_CAP_TOUCH ? 5 : 0);
 #endif
 
 #if FREEINK_DEVICE_PICCO
@@ -883,8 +886,8 @@ inline std::vector<SettingInfo> buildReaderFontSettingsList(const std::vector<Se
 
 inline std::vector<SettingInfo> buildReaderPageLayoutSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(7);
-  addSettingByName(settings, allSettings, StrId::STR_ORIENTATION);
+  settings.reserve(6);
+  // Skerb: portrait only, so no Orientation row.
   addSettingByName(settings, allSettings, StrId::STR_SCREEN_MARGIN);
   addSettingByName(settings, allSettings, StrId::STR_PARA_ALIGNMENT);
   addSettingByName(settings, allSettings, StrId::STR_HYPHENATION);
@@ -934,9 +937,9 @@ inline std::vector<SettingInfo> buildControlsSettingsParentList(const std::vecto
                    (hasTiltPageTurnSetting ? 1u : 0u) + (hasTiltPageTurnDirectionSetting ? 1u : 0u) +
                    (hasTiltNextPageOnlySetting ? 1u : 0u) + (hasTiltSensitivitySetting ? 1u : 0u) +
                    (hasTapsGestures ? 1u : 0u));
-  if (hasHomeKey) {
-    settings.push_back(SettingInfo::Submenu(StrId::STR_HOME_BUTTON, SettingAction::ControlsHomeButton));
-  }
+  // Skerb: the Home key is fixed (press = panel or Home icons, hold = book panel or hide books), so it has no
+  // remapping submenu.
+  (void)hasHomeKey;
   settings.push_back(SettingInfo::Submenu(StrId::STR_POWER_BUTTON, SettingAction::ControlsPowerButton));
   if (hasFrontButtons) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_FRONT_BUTTONS, SettingAction::ControlsFrontButtons));
@@ -965,16 +968,21 @@ inline std::vector<SettingInfo> buildControlsTapsGesturesSettingsList(const std:
   const bool hasEdgeGestures = hasSettingByName(allSettings, StrId::STR_LEFT_EDGE_UP);
   settings.reserve(5 + (hasPinch ? 1u : 0u) + (hasRotation ? 1u : 0u) + (hasTwoFingerSwipe ? 1u : 0u) +
                    (hasEdgeGestures ? 1u : 0u));
-  addSettingByName(settings, allSettings, StrId::STR_NEXT_PAGE);
-  addSettingByName(settings, allSettings, StrId::STR_PREV_PAGE);
+  // Skerb (Dec 19 settings cleanup): page turns are fixed on Home-key devices (side-third taps and swipes), so the
+  // next/previous page modes, two-finger rotation, two-finger swipes and edge gestures are not offered there.
+  const bool fixedControls = gpio.hasHomeKey();
+  if (!fixedControls) {
+    addSettingByName(settings, allSettings, StrId::STR_NEXT_PAGE);
+    addSettingByName(settings, allSettings, StrId::STR_PREV_PAGE);
+  }
   addSettingByName(settings, allSettings, StrId::STR_WORD_HOLD_ACTION);
   if (hasPinch) addSettingByName(settings, allSettings, StrId::STR_PINCH_FONT_RESIZE);
-  if (hasRotation) addSettingByName(settings, allSettings, StrId::STR_TWO_FINGER_ROTATION);
+  if (hasRotation && !fixedControls) addSettingByName(settings, allSettings, StrId::STR_TWO_FINGER_ROTATION);
   addSettingByName(settings, allSettings, StrId::STR_TAP_HIDE_STATUS_BAR);
-  if (hasTwoFingerSwipe) {
+  if (hasTwoFingerSwipe && !fixedControls) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_TWO_FINGER_SWIPE, SettingAction::ControlsTwoFingerSwipe));
   }
-  if (hasEdgeGestures) {
+  if (hasEdgeGestures && !fixedControls) {
     settings.push_back(SettingInfo::Submenu(StrId::STR_EDGE_GESTURES, SettingAction::ControlsEdgeGestures));
   }
   return settings;
@@ -1079,12 +1087,15 @@ inline std::vector<SettingInfo> buildGroupedDisplaySettingsList(const std::vecto
   displaySettings.push_back(SettingInfo::Action(StrId::STR_SCREEN_CALIBRATION, SettingAction::ScreenCalibration));
   addDisplaySetting(StrId::STR_REFRESH_FREQ);
   addDisplaySetting(StrId::STR_READER_DARK_MODE);
-  addDisplaySetting(StrId::STR_UI_THEME);
+  // Skerb Reader has one look, so there is no theme choice.
   if (SETTINGS.supportsLibraryFileBrowserSwap()) {
     addDisplaySetting(StrId::STR_SWAP_LIBRARY_FILE_BROWSER);
   }
   addDisplaySetting(StrId::STR_UI_SCALE);
   addDisplaySetting(StrId::STR_SUNLIGHT_FADING_FIX);
+  // Skerb Home choices (Dec 21): title/author line and reading progress under the Home cover.
+  addDisplaySetting(StrId::STR_SKERB_HOME_SHOW_INFO);
+  addDisplaySetting(StrId::STR_SKERB_HOME_SHOW_PROGRESS);
 
   return displaySettings;
 }
@@ -1134,42 +1145,65 @@ inline std::vector<SettingInfo> buildSystemSettingsParentList(const std::vector<
   systemSettings.reserve(12);
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_DEVICE, SettingAction::SystemDevice));
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_FILES_CACHE, SettingAction::SystemFilesCache));
-  systemSettings.push_back(SettingInfo::Submenu(StrId::STR_READING_STATS, SettingAction::SystemReadingStats));
+  // Skerb Reader: no reading stats, sync server, OPDS or plugins rows. USB Drive and the Tools app live here.
   systemSettings.push_back(SettingInfo::Submenu(StrId::STR_SYSTEM_ADVANCED, SettingAction::SystemAdvanced));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_WIFI_NETWORKS, SettingAction::Network));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_SYNC_SERVER, SettingAction::KOReaderSync));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser));
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_PLUGINS, SettingAction::Plugins));
+#if CROSSINK_APP_CAP_USB_DRIVE
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_USB_DRIVE, SettingAction::UsbDrive));
+#endif
+  // Skerb (Dec 21): Switch to Tools lives in System > Advanced now; the secret crest on Home is the usual way in.
+#ifdef SKERB_ENABLE_UPSTREAM_OTA
+  // Skerb wireless updates: Reader and Tools builds from the public skerb-reader releases.
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
+#endif
 #if !FREEINK_DEVICE_PICCO
   // Picco retains the vendor recovery slot and has no spare application slot.
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
 #endif
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   return systemSettings;
 }
 
 inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(1);
+  settings.reserve(5);
   addSettingByKey(settings, allSettings, "wifiTransmitPower");
+  if (!settings.empty()) {
+    std::string label = "Default (radio limit)";
+#if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
+    int8_t limit = 0;
+    if (SETTINGS.wifiTransmitPower == 0 && esp_wifi_get_max_tx_power(&limit) == ESP_OK && limit > 0) {
+      char caption[40];
+      snprintf(caption, sizeof(caption), "Default (%g dBm)", limit * 0.25);
+      label = caption;
+    }
+#endif
+    settings.back().enumStringValues = {label, "15 dBm", "8.5 dBm", "5 dBm", "2 dBm"};
+  }
+  // Skerb (Dec 19 settings cleanup): rarely used rows gathered here.
+  settings.push_back(SettingInfo::Action(StrId::STR_SWITCH_TO_TOOLS, SettingAction::SwitchToTools));
+  settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_LANGUAGES, SettingAction::DownloadLanguages));
+  addSettingByName(settings, allSettings, StrId::STR_SHOW_HIDDEN_FILES);
+  addSettingByName(settings, allSettings, StrId::STR_HIDE_FILE_EXTENSION);
+  addSettingByName(settings, allSettings, StrId::STR_FILE_BROWSER_DISPLAY);
   return settings;
 }
 
 inline std::vector<SettingInfo> buildSystemDeviceSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(11);
+  settings.reserve(13);
   addSettingByName(settings, allSettings, StrId::STR_DEVICE_NAME);
   addSettingByName(settings, allSettings, StrId::STR_TIME_TO_SLEEP);
+  addSettingByName(settings, allSettings, StrId::STR_HIDDEN_BOOKS_SLEEP);
+  addSettingByName(settings, allSettings, StrId::STR_SKERB_RESUME_WINDOW);
   addSettingByName(settings, allSettings, StrId::STR_CUSTOM_BOOTSCREEN);
   settings.push_back(SettingInfo::Action(StrId::STR_LANGUAGE, SettingAction::Language));
-  settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_LANGUAGES, SettingAction::DownloadLanguages));
 #if CROSSINK_SCALABLE_FONTS
   settings.push_back(SettingInfo::Action(StrId::STR_FILENAME_FALLBACK_FONT, SettingAction::FilenameFallbackFont));
 #endif
   settings.push_back(SettingInfo::Action(StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts));
-  if (halClock.isAvailable()) {
+  // Skerb: the clock rows only matter while a clock is shown somewhere.
+  if (halClock.isAvailable() && SETTINGS.hideClock != CrossPointSettings::HIDE_CLOCK_ALWAYS) {
     addSettingByName(settings, allSettings, StrId::STR_CLOCK_FORMAT);
     addSettingByName(settings, allSettings, StrId::STR_CLOCK_UTC_OFFSET);
     addSettingByName(settings, allSettings, StrId::STR_DATE_FORMAT);
@@ -1181,10 +1215,8 @@ inline std::vector<SettingInfo> buildSystemDeviceSettingsList(const std::vector<
 
 inline std::vector<SettingInfo> buildSystemFilesCacheSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(6);
-  addSettingByName(settings, allSettings, StrId::STR_SHOW_HIDDEN_FILES);
-  addSettingByName(settings, allSettings, StrId::STR_HIDE_FILE_EXTENSION);
-  addSettingByName(settings, allSettings, StrId::STR_FILE_BROWSER_DISPLAY);
+  settings.reserve(3);
+  // Skerb (Dec 19 settings cleanup): file browser preferences moved to System > Advanced.
   addSettingByName(settings, allSettings, StrId::STR_REMOVE_READ_FROM_RECENTS);
   addSettingByName(settings, allSettings, StrId::STR_MOVE_FINISHED_TO_READ);
   settings.push_back(SettingInfo::Action(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache));

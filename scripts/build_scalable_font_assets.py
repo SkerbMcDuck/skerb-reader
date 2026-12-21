@@ -14,7 +14,13 @@ def generate(root):
         lines.append(f'alignas(4) static const uint8_t {name}Outline[] = {{')
         lines.extend(','.join(f'0x{b:02x}' for b in data[i:i+24])+',' for i in range(0,len(data),24))
         lines.append('};')
-    lines.append(f'static constexpr uint32_t OutlineFingerprint = 0x{identity.hexdigest()[:8]}u;')
+    fingerprint = identity.hexdigest()[:8]
+    # A pinned fingerprint keeps built-in font IDs (and so every book's layout cache) stable when a family is
+    # dropped but the remaining outlines are byte-identical.
+    pinned = source / 'fingerprint.txt'
+    if pinned.exists():
+        fingerprint = pinned.read_text().split()[0]
+    lines.append(f'static constexpr uint32_t OutlineFingerprint = 0x{fingerprint}u;')
     content='\n'.join(lines)+'\n'
     if not output.exists() or output.read_text()!=content: output.write_text(content)
 

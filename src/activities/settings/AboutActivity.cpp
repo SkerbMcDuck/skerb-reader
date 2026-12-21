@@ -22,6 +22,7 @@ enum Row {
   Uid,
 #endif
   Firmware,
+  BasedOn,
   Build,
   FreeInkSdk,
   Chip,
@@ -51,6 +52,7 @@ constexpr StrId labels[] = {StrId::STR_ABOUT_DEVICE,
                             StrId::STR_ABOUT_UID,
 #endif
                             StrId::STR_ABOUT_FIRMWARE,
+                            StrId::STR_ABOUT_BASED_ON,
                             StrId::STR_ABOUT_BUILD,
                             StrId::STR_ABOUT_FREEINK_SDK,
                             StrId::STR_ABOUT_CHIP,
@@ -232,6 +234,10 @@ void AboutActivity::provideRow(void* user, uint16_t index, fui::ListItem& item) 
 #endif
     case Firmware:
       item.subtitle = AppVersion::version();
+      break;
+    case BasedOn:
+      // Skerbie Reader is built on CrossInk, which builds on CrossPoint Reader.
+      item.subtitle = tr(STR_ABOUT_BASED_ON_VALUE);
       break;
     case Build:
       snprintf(buf, size, "%s / %s / %s", CROSSINK_FIRMWARE_DEVICE_TYPE, AppVersion::gitSha(),

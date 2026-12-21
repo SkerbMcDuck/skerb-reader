@@ -1,0 +1,92 @@
+name: Skerb Reader build (X4 Pro)
+
+# Builds the X4 Pro firmware on every push and on demand, and uploads the
+# app image to flash at 0x10000 with the web flasher.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skerb-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x4-pro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-platformio
+        with:
+          cache-scope: x4-pro
+
+      - name: Build x4-pro firmware
+        run: |
+          set -euo pipefail
+          pio run -j2 -e x4-pro | tee pio-x4-pro.log
+          {
+            echo "## X4 Pro firmware build stats"
+            grep -E "RAM:\s|Flash:\s" pio-x4-pro.log | while read -r line; do echo "- ${line}"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name the firmware file
+        run: |
+          set -euo pipefail
+          short=$(git rev-parse --short HEAD)
+          cp .pio/build/x4-pro/firmware.bin "skerb-reader-x4-pro-${short}.bin"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: skerb-reader-x4-pro
+          path: skerb-reader-x4-pro-*.bin
+          if-no-files-found: error
+
+      # Publish the build as a prerelease per branch so it can be downloaded
+      # directly (Actions artifacts need a signed-in browser and an unzip).
+      - name: Publish branch build as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_REF_NAME//\//-}"
+          tag="build-${branch}"
+          short=$(git rev-parse --short HEAD)
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" skerb-reader-x4-pro-*.bin \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Skerb Reader ${branch} (${short})" \
+            --notes "X4 Pro build of ${branch} at ${short}. Install with Settings > System > SD Card Firmware Update."
+
+      # Skerb wireless updates (Dec 21): publish a full release v2.0.0.<build> that the Reader's
+      # "Check for updates" finds through /releases/latest (prereleases are skipped there).
+      # Only for the Skerb dev branch and main, once per RELEASE_NOTES_REVISION. Assets:
+      # firmware-x4-pro.bin (this build) and skerb-tools.bin (release/skerb-tools.bin in the repo).
+      # GitHub adds a sha256 digest per asset, which the Reader checks before installing.
+      - name: Publish wireless update release
+        if: github.ref_name == 'claude/project-thread-gr3nh2' || github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rev=$(sed -n 's/.*RELEASE_NOTES_REVISION *= *\([0-9][0-9]*\).*/\1/p' src/ReleaseNotes.h | head -1)
+          if [ -z "$rev" ]; then echo "No RELEASE_NOTES_REVISION"; exit 1; fi
+          tag="v2.0.0.${rev}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already published; bump RELEASE_NOTES_REVISION for a new one."
+            exit 0
+          fi
+          mkdir -p upload
+          cp .pio/build/x4-pro/firmware.bin upload/firmware-x4-pro.bin
+          if [ -f release/skerb-tools.bin ]; then cp release/skerb-tools.bin upload/skerb-tools.bin; fi
+          notes=release/NOTES.md
+          [ -f "$notes" ] || { echo "Build ${rev}" > /tmp/notes.md; notes=/tmp/notes.md; }
+          gh release create "$tag" upload/*.bin \
+            --target "$GITHUB_SHA" --latest \
+            --title "Skerb Reader build ${rev}" \
+            --notes-file "$notes"

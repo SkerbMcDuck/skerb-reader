@@ -24,7 +24,7 @@ void copyGithubSha256Digest(char* dst, size_t dstSize, const char* value, size_t
 
 ReleaseJsonParser::ReleaseJsonParser(AssetMatcher assetMatcher)
     : parser(JsonCallbacks{this, sOnKey, sOnString, sOnNumber, sOnBool, sOnNull, sOnObjectStart, sOnObjectEnd,
-                           sOnArrayStart, sOnArrayEnd}),
+                           sOnArrayStart, sOnArrayEnd, sOnStringPrefix}),
       assetMatcher(assetMatcher) {
   reset();
 }
@@ -41,6 +41,12 @@ void ReleaseJsonParser::reset() {
   firmwareSize = 0;
   tagFound = false;
   firmwareFound = false;
+  extraUrl[0] = '\0';
+  extraSha256[0] = '\0';
+  extraSize = 0;
+  extraFound = false;
+  body[0] = '\0';
+  publishedAt[0] = '\0';
   currentAssetName[0] = '\0';
   currentAssetUrl[0] = '\0';
   currentAssetSha256[0] = '\0';
@@ -65,6 +71,12 @@ void ReleaseJsonParser::commitAsset() {
     firmwareSize = currentAssetSize;
     firmwareFound = true;
   }
+  if (!extraFound && extraAssetName != nullptr && strcmp(currentAssetName, extraAssetName) == 0) {
+    memcpy(extraUrl, currentAssetUrl, sizeof(extraUrl));
+    memcpy(extraSha256, currentAssetSha256, sizeof(extraSha256));
+    extraSize = currentAssetSize;
+    extraFound = true;
+  }
   currentAssetName[0] = '\0';
   currentAssetUrl[0] = '\0';
   currentAssetSha256[0] = '\0';
@@ -81,6 +93,10 @@ void ReleaseJsonParser::sOnKey(void* ctx, const char* key, size_t len) {
       if (self->depth == 1) {
         if (len == 8 && memcmp(key, "tag_name", 8) == 0)
           self->lastKey = LastKey::TAG_NAME;
+        else if (len == 4 && memcmp(key, "body", 4) == 0)
+          self->lastKey = LastKey::BODY;
+        else if (len == 12 && memcmp(key, "published_at", 12) == 0)
+          self->lastKey = LastKey::PUBLISHED_AT;
         else if (len == 6 && memcmp(key, "assets", 6) == 0)
           self->lastKey = LastKey::ASSETS;
         else
@@ -91,7 +107,9 @@ void ReleaseJsonParser::sOnKey(void* ctx, const char* key, size_t len) {
       if (self->assetDepth == 1) {
         if (len == 4 && memcmp(key, "name", 4) == 0)
           self->lastKey = LastKey::ASSET_NAME;
-        else if (len == 20 && memcmp(key, "browser_download_url", 20) == 0)
+        else if (!self->useApiAssetUrl && len == 20 && memcmp(key, "browser_download_url", 20) == 0)
+          self->lastKey = LastKey::ASSET_URL;
+        else if (self->useApiAssetUrl && len == 3 && memcmp(key, "url", 3) == 0)
           self->lastKey = LastKey::ASSET_URL;
         else if (len == 4 && memcmp(key, "size", 4) == 0)
           self->lastKey = LastKey::ASSET_SIZE;
@@ -118,6 +136,14 @@ void ReleaseJsonParser::sOnString(void* ctx, const char* value, size_t len) {
         self->tagFound = true;
       }
       break;
+    case LastKey::BODY:
+      if (self->position == Position::TOP_LEVEL && self->depth == 1)
+        safeCopy(self->body, sizeof(self->body), value, len);
+      break;
+    case LastKey::PUBLISHED_AT:
+      if (self->position == Position::TOP_LEVEL && self->depth == 1)
+        safeCopy(self->publishedAt, sizeof(self->publishedAt), value, len);
+      break;
     case LastKey::ASSET_NAME:
       if (self->position == Position::IN_ASSET_OBJECT && self->assetDepth == 1)
         safeCopy(self->currentAssetName, sizeof(self->currentAssetName), value, len);
@@ -136,6 +162,15 @@ void ReleaseJsonParser::sOnString(void* ctx, const char* value, size_t len) {
       break;
     default:
       break;
+  }
+  self->lastKey = LastKey::NONE;
+}
+
+// Only release notes may be cut short; any other over-long string (a URL) is dropped as before.
+void ReleaseJsonParser::sOnStringPrefix(void* ctx, const char* value, size_t len) {
+  auto* self = static_cast<ReleaseJsonParser*>(ctx);
+  if (self->lastKey == LastKey::BODY && self->position == Position::TOP_LEVEL && self->depth == 1) {
+    safeCopy(self->body, sizeof(self->body), value, len);
   }
   self->lastKey = LastKey::NONE;
 }

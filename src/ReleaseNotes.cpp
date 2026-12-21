@@ -4,30 +4,33 @@
 
 #include <cstring>
 
-namespace {
-constexpr StrId LANGUAGES_PATH[] = {StrId::STR_SETTINGS_TITLE, StrId::STR_CAT_SYSTEM, StrId::STR_SYSTEM_DEVICE,
-                                    StrId::STR_DOWNLOAD_LANGUAGES};
-constexpr StrId HYPHENATION_PATH[] = {StrId::STR_SETTINGS_TITLE, StrId::STR_CAT_READER, StrId::STR_READER_PAGE_LAYOUT,
-                                      StrId::STR_HYPHENATION_PACKS};
-constexpr StrId PLUGINS_PATH[] = {StrId::STR_SETTINGS_TITLE, StrId::STR_CAT_SYSTEM, StrId::STR_PLUGINS};
-constexpr StrId SYNC_PATH[] = {StrId::STR_SETTINGS_TITLE, StrId::STR_CAT_SYSTEM, StrId::STR_SYNC_SERVER};
-static_assert(sizeof(PLUGINS_PATH) / sizeof(StrId) <= RELEASE_NOTES_MAX_PATH);
-static_assert(sizeof(SYNC_PATH) / sizeof(StrId) <= RELEASE_NOTES_MAX_PATH);
-static_assert(sizeof(LANGUAGES_PATH) / sizeof(StrId) <= RELEASE_NOTES_MAX_PATH);
-static_assert(sizeof(HYPHENATION_PATH) / sizeof(StrId) <= RELEASE_NOTES_MAX_PATH);
-}  // namespace
-
+// Skerb build log: newest build first, "Test these first" always on top. Replace the test list each build.
 const ReleaseNoteItem RELEASE_NOTES[] = {
-    {StrId::STR_NOTES_2_0_0_LANGUAGES_TITLE, StrId::STR_NOTES_2_0_0_LANGUAGES_BODY, LANGUAGES_PATH,
-     sizeof(LANGUAGES_PATH) / sizeof(StrId), nullptr},
-    {StrId::STR_NOTES_2_0_0_HYPHENATION_TITLE, StrId::STR_NOTES_2_0_0_HYPHENATION_BODY, HYPHENATION_PATH,
-     sizeof(HYPHENATION_PATH) / sizeof(StrId), nullptr},
-    {StrId::STR_NOTES_2_0_0_BOOKS_TITLE, StrId::STR_NOTES_2_0_0_BOOKS_BODY, nullptr, 0, nullptr},
-    {StrId::STR_NOTES_2_0_0_PLUGINS_TITLE, StrId::STR_NOTES_2_0_0_PLUGINS_BODY, PLUGINS_PATH,
-     sizeof(PLUGINS_PATH) / sizeof(StrId), nullptr},
-    {StrId::STR_NOTES_2_0_0_SYNC_TITLE, StrId::STR_NOTES_2_0_0_SYNC_BODY, SYNC_PATH, sizeof(SYNC_PATH) / sizeof(StrId),
-     nullptr},
-    {StrId::STR_RELEASE_NOTES_FULL_CHANGELOG, StrId::_COUNT, nullptr, 0, RELEASE_NOTES_CHANGELOG_URL},
+    {StrId::STR_SKERB_NOTES_TEST_TITLE, StrId::STR_SKERB_NOTES_TEST_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_OTA2_TITLE, StrId::STR_SKERB_NOTES_OTA2_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_OTA_TITLE, StrId::STR_SKERB_NOTES_OTA_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_ART1_TITLE, StrId::STR_SKERB_NOTES_ART1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_BIG1_TITLE, StrId::STR_SKERB_NOTES_BIG1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_USB1_TITLE, StrId::STR_SKERB_NOTES_USB1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_HOME1_TITLE, StrId::STR_SKERB_NOTES_HOME1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_BOOT1_TITLE, StrId::STR_SKERB_NOTES_BOOT1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_FNT1_TITLE, StrId::STR_SKERB_NOTES_FNT1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_CTL1_TITLE, StrId::STR_SKERB_NOTES_CTL1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_JMP1_TITLE, StrId::STR_SKERB_NOTES_JMP1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_PRE1_TITLE, StrId::STR_SKERB_NOTES_PRE1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_READ2_TITLE, StrId::STR_SKERB_NOTES_READ2_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_READ1_TITLE, StrId::STR_SKERB_NOTES_READ1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_STYLE1_TITLE, StrId::STR_SKERB_NOTES_STYLE1_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18H_TITLE, StrId::STR_SKERB_NOTES_DEC18H_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18G_TITLE, StrId::STR_SKERB_NOTES_DEC18G_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18F_TITLE, StrId::STR_SKERB_NOTES_DEC18F_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18E_TITLE, StrId::STR_SKERB_NOTES_DEC18E_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18D_TITLE, StrId::STR_SKERB_NOTES_DEC18D_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18C_TITLE, StrId::STR_SKERB_NOTES_DEC18C_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18B_TITLE, StrId::STR_SKERB_NOTES_DEC18B_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC18_TITLE, StrId::STR_SKERB_NOTES_DEC18_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC17B_TITLE, StrId::STR_SKERB_NOTES_DEC17B_BODY, nullptr, 0, nullptr},
+    {StrId::STR_SKERB_NOTES_DEC17A_TITLE, StrId::STR_SKERB_NOTES_DEC17A_BODY, nullptr, 0, nullptr},
 };
 const size_t RELEASE_NOTES_COUNT = sizeof(RELEASE_NOTES) / sizeof(RELEASE_NOTES[0]);
 

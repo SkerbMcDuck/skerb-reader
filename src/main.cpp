@@ -89,6 +89,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include <string>
 
 #ifndef SIMULATOR
+#include <esp_ota_ops.h>
 #include <nvs.h>
 #endif
 
@@ -108,7 +109,9 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
+#include "activities/boot_sleep/SleepActivity.h"
 #include "activities/home/BookActions.h"
+#include "activities/home/HomeActivity.h"
 #include "activities/reader/KOReaderSyncActivity.h"
 #include "activities/reader/ReaderUtils.h"
 #include "activities/reader/ReadingStatsUtils.h"
@@ -120,8 +123,11 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/settings/OtaUpdateActivity.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/tablerFilledIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
+#include "network/ToolsSlot.h"
 #include "network/UsbSerialFileTransfer.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/PluginBundle.h"
@@ -248,13 +254,17 @@ EpdFontFamily smallFontFamily(&smallFont);
 
 const EpdFont uiSymbols10Font(&ui_symbols_10);
 
-EpdFont ui10RegularFont(&inter_10_regular);
-EpdFont ui10BoldFont(&inter_10_bold);
+// Skerb Style v1: Skerb Rune Regular for labels and values, Bold for headings and short emphasis.
+EpdFont ui10RegularFont(&skerbrune_22_regular);
+EpdFont ui10BoldFont(&skerbrune_22_bold);
 EpdFontFamily ui10FontFamily(&ui10RegularFont, &ui10BoldFont, nullptr, nullptr, &uiSymbols10Font);
 
-EpdFont ui12RegularFont(&inter_12_regular);
-EpdFont ui12BoldFont(&inter_12_bold);
+EpdFont ui12RegularFont(&skerbrune_22_regular);
+EpdFont ui12BoldFont(&skerbrune_22_bold);
 EpdFontFamily ui12FontFamily(&ui12RegularFont, &ui12BoldFont, nullptr, nullptr, &uiSymbols10Font);
+// Skerb theme headings: Skerb Rune Bold (titles are drawn bold, so both slots use it).
+EpdFont skerbTitleFont(&skerbrune_22_bold);
+EpdFontFamily skerbTitleFontFamily(&skerbTitleFont, &skerbTitleFont, nullptr, nullptr, &uiSymbols10Font);
 
 const char* resetReasonName(const esp_reset_reason_t reason) {
   switch (reason) {
@@ -387,6 +397,35 @@ constexpr uint32_t READER_RENDER_TASK_STACK_BYTES = FREEINK_MCU_S3 ? 24576 : 163
 // flows suppress the splash and leave the panel holding its pre-boot frame; a
 // plain boot shows the splash. See setup() for the resolution.
 using BootResume = SleepWakePolicy::Resume;
+
+// Skerb Reader: wakes and cold boots open Home (current book shown big) instead of reopening the reader.
+// Quick Resume sleep keeps its own resume-to-page behavior because it shows the retained page on wake.
+static bool skerbWakeToHome() { return SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME; }
+
+// Skerb resume window: when the reader went to sleep inside a book and wakes again within the chosen minutes, it goes
+// straight back to the page instead of the hidden-books Home. Only after an automatic (idle) sleep. The sleep time is
+// kept in RTC memory, which survives deep sleep but not power loss, so a real power-up always lands on Home.
+RTC_NOINIT_ATTR uint32_t skerbSleptAtMagic;
+RTC_NOINIT_ATTR uint32_t skerbSleptAtSeconds;
+constexpr uint32_t SKERB_SLEPT_AT_MAGIC = 0x5EEB51EE;
+
+static void noteSkerbSleepTime(const bool fromTimeout) {
+  // Only an automatic sleep (the idle timer) can resume; a deliberate power-button sleep always wakes to Home.
+  skerbSleptAtSeconds = static_cast<uint32_t>(time(nullptr));
+  skerbSleptAtMagic = fromTimeout ? SKERB_SLEPT_AT_MAGIC : 0;
+}
+
+static bool skerbWakeInsideResumeWindow() {
+  const bool valid = skerbSleptAtMagic == SKERB_SLEPT_AT_MAGIC;
+  skerbSleptAtMagic = 0;  // one use per sleep
+  const uint32_t windowSeconds = SETTINGS.skerbResumeWindowSeconds();
+  if (!valid || windowSeconds == 0) return false;
+  const uint32_t now = static_cast<uint32_t>(time(nullptr));
+  const bool inside = now >= skerbSleptAtSeconds && now - skerbSleptAtSeconds <= windowSeconds;
+  LOG_INF("MAIN", "Resume window %lus, asleep %lus: %s", static_cast<unsigned long>(windowSeconds),
+          static_cast<unsigned long>(now - skerbSleptAtSeconds), inside ? "back to the page" : "Home");
+  return inside;
+}
 
 // Latched true once enterDeepSleep() commits to sleeping, before it tears down
 // the current activity. WiFi activities call silentRestart() in onExit() to
@@ -882,6 +921,30 @@ void putTiltSensorToSleepForDeepSleep() {
   LOG_ERR("MAIN", "Tilt sensor did not confirm sleep before deep sleep");
 }
 
+// A reader SD update writes the other app slot, which is where the Tools app lives. Put Tools back from the card
+// (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
+void restoreToolsSlot() {
+  RenderLock lock;
+  SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
+  struct Progress {
+    Rect popup;
+    int shownTenth;
+  } progress{GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
+  const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
+    auto* p = static_cast<Progress*>(ctx);
+    const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
+    if (tenth == p->shownTenth) return;
+    p->shownTenth = tenth;
+    GUI.fillPopupProgress(renderer, p->popup, tenth * 10);
+  };
+  if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
+    LOG_ERR("MAIN", "Tools app was not restored");
+    SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Failed64);
+    GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
+    delay(1800);
+  }
+}
+
 bool executeX4ProHomeButtonAction(const uint8_t action,
                                   const QuickLockTrigger quickLockTrigger = QuickLockTrigger::None) {
   switch (action) {
@@ -1033,16 +1096,9 @@ bool handleX4ProHomeKeyShortcuts() {
   }
 
   if (!wasX4ProHomeKeyTapped()) return completedPendingTap;
-
-  if (!x4ProHomeKeyTapPending) {
-    lastX4ProHomeKeyTapAt = now;
-    x4ProHomeKeyTapPending = true;
-    return true;
-  }
-
   x4ProHomeKeyTapPending = false;
-  executeX4ProHomeButtonAction(SETTINGS.homeButtonDoubleTapAction, QuickLockTrigger::HomeDoubleTap);
-  return true;
+  mappedInputManager.clearDeferredHomeGesture();
+  return activityManager.toggleSkerbHomeMenu() || completedPendingTap;
 }
 }  // namespace
 constexpr char SLEEP_FRAME_FILE[] = "/.crosspoint/sleep_frame.bin";
@@ -1239,6 +1295,7 @@ void enterDeepSleep(bool fromTimeout) {
 #endif
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  noteSkerbSleepTime(fromTimeout);
 
   const bool isQuickResumeSleep = SETTINGS.usesQuickResumeSleep(fromTimeout);
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
@@ -1368,6 +1425,7 @@ void setupDisplayAndFonts(const bool seamless, const bool loadReaderResources, c
 #endif
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
+  renderer.insertFont(SKERB_TITLE_FONT_ID, skerbTitleFontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
   // Network screens can return Home without another reboot. Keep the lookup
   // callback available for the next reader, without loading font data here.
@@ -1432,7 +1490,7 @@ void setup() {
           resetReasonName(rawResetReason), static_cast<int>(rawWakeupCause), wakeupCauseName(rawWakeupCause));
 
   // Read-and-clear so a panic later in setup() doesn't loop into silent reboot.
-  // Validate the target too — RTC_NOINIT memory is uninitialized on cold boot.
+  // Validate the target too â€” RTC_NOINIT memory is uninitialized on cold boot.
   const bool isSilentReboot = (silentRebootMagic == SILENT_REBOOT_MAGIC);
   const bool hasRestartFrontlight = (silentRebootTarget & SILENT_REBOOT_FRONTLIGHT_VALID) != 0;
   const bool restartFrontlightOn = (silentRebootTarget & SILENT_REBOOT_FRONTLIGHT_ON) != 0;
@@ -1783,7 +1841,23 @@ void setup() {
       break;
   }
 
-  if (recoveryFirmwareMode) {
+  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
+  // Holding Down while waking opens the SD firmware recovery picker (no hidden jump to Tools; switch from the menu).
+  // Skerb: holding BOTH page buttons once the device is starting also opens it. Up is a boot strap pin, so this is
+  // read here, after the chip has started, and never at the moment of the power press.
+  bool openSdRecovery = recoveryFirmwareMode;
+#ifndef SIMULATOR
+  if (!openSdRecovery && BoardConfig::isX4Pro()) {
+    gpio.update();
+    delay(6);  // two reads past the input debounce, so a held key reads as held
+    gpio.update();
+    openSdRecovery = mappedInputManager.isPressed(MappedInputManager::Button::Up) &&
+                     mappedInputManager.isPressed(MappedInputManager::Button::Down);
+    if (openSdRecovery) LOG_INF("MAIN", "Recovery firmware mode (both page buttons held during startup)");
+  }
+#endif
+
+  if (openSdRecovery) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
         std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInputManager, /*recoveryMode=*/true));
@@ -1867,22 +1941,25 @@ void setup() {
              !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath, false, false, cleanImageBaseOnEntry);
   } else if (resume == BootResume::Silent) {
-    // target == home (or reader with no open book): land on home — don't fall
+    // target == home (or reader with no open book): land on home â€” don't fall
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     // X4's HALF refresh is the same single-pass clean transition already used
     // by network screens. Keep X3's existing full refresh behavior unchanged.
     const auto homeRefreshMode = gpio.deviceIsX3() ? HalDisplay::FULL_REFRESH : HalDisplay::HALF_REFRESH;
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
+  } else if ((skerbWakeToHome() && !skerbWakeInsideResumeWindow()) || APP_STATE.openEpubPath.empty() ||
+             !APP_STATE.lastSleepFromReader || mappedInputManager.isPressed(MappedInputManager::Button::Back) ||
+             APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
-    // crashed (indicated by readerActivityLoadCount > 0)
+    // crashed (indicated by readerActivityLoadCount > 0). Skerb Reader always lands on Home after a wake or cold
+    // boot so the current book is shown before reading resumes; Quick Resume keeps the upstream reader resume.
     // Use the first Home paint to clean any retained sleep image without a restored baseline.
     const auto homeRefreshMode = x3WakeNeedsRefresh || (resume == BootResume::SplashlessWake &&
                                                         shouldClearX4WakeGhosting() && !x4WakeCanFastPaint)
                                      ? HalDisplay::HALF_REFRESH
                                      : HalDisplay::FAST_REFRESH;
+    HomeActivity::requestStartHidden();
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
   } else {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load
@@ -2199,7 +2276,7 @@ void loop() {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
-    // In the simulator, deep sleep is a no-op and returns — reset the timer so
+    // In the simulator, deep sleep is a no-op and returns â€” reset the timer so
     // the main loop does not immediately re-trigger auto-sleep.
     lastActivityTime = millis();
     return;

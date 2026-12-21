@@ -5,6 +5,7 @@
 #include "activities/Activity.h"
 #include "activities/ScreenTransitionRefresh.h"
 #include "components/UiAppHost.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 enum class NetworkMode {
@@ -49,6 +50,10 @@ class NetworkModeSelectionActivity final : public Activity {
 
   // Rows hidden by settings (stats tracking, What to Sync) are left out when the
   // screen opens. selectedIndex counts visible rows; section headings are not rows.
+  // Skerb Connections (Dec 21): exactly four ways shown as a 2x2 grid of big icon tiles on touch devices.
+  bool useSkerbGrid() const;
+  void renderSkerbGrid();
+  Rect skerbTiles[4]{};
   uint8_t menuEntries[MAX_MENU_ROWS]{};    // visible row -> MENU_ENTRIES index
   uint8_t menuListIndex[MAX_MENU_ROWS]{};  // visible row -> list index including headings
   int menuCount = 0;

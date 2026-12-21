@@ -136,20 +136,25 @@ struct TouchPageTurn {
   bool prev;
   bool next;
   bool tapped;
+  bool menu;  // Skerb Reader: a tap in the middle third opens the reading menu.
   int x;
   int y;
   unsigned long heldMs;
 };
 
+// A screen tap shorter than this may turn a page; longer holds belong to word lookup (500 ms).
+constexpr unsigned long TAP_PAGE_TURN_MAX_MS = 450;
+
 inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const MappedInputManager& input,
-                                         const bool rtlBook = false) {
+                                         const bool rtlBook = false, const bool swipeOnly = false) {
 #if !CROSSINK_APP_CAP_TOUCH
   (void)renderer;
   (void)input;
   (void)rtlBook;
-  return {false, false, false, 0, 0, 0};
+  (void)swipeOnly;
+  return {false, false, false, false, 0, 0, 0};
 #else
-  TouchPageTurn result{false, false, false, 0, 0, 0};
+  TouchPageTurn result{false, false, false, false, 0, 0, 0};
   if (!input.hasTouch()) {
     return result;
   }
@@ -169,11 +174,13 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
 
   const auto swipe = input.wasSwipe();
   if (swipe != MappedInputManager::SwipeDir::None) {
+    // Skerb (Home-key devices): the Home key opens the reading panel, so vertical swipes do nothing here, and a
+    // left-edge swipe is an ordinary back page turn (no Back gesture inside a book).
     if (SETTINGS.disablePageTurnGestures) return result;
     result.prev = swipe == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
-                  allowsSwipe(SETTINGS.previousPageGesture);
+                  (swipeOnly || allowsSwipe(SETTINGS.previousPageGesture));
     result.next = swipe == (rtlBook ? MappedInputManager::SwipeDir::Right : MappedInputManager::SwipeDir::Left) &&
-                  allowsSwipe(SETTINGS.pageTurnGesture);
+                  (swipeOnly || allowsSwipe(SETTINGS.pageTurnGesture));
     return result;
   }
 
@@ -186,6 +193,19 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.x = x;
   result.y = y;
   result.heldMs = input.getHeldTime();
+  if (swipeOnly) {
+    // Skerb (Home-key devices): a quick tap on the left or right third turns the page on release, so it stays
+    // instant. The middle third does nothing. Word lookup is hold-only everywhere: a hold of
+    // TAP_PAGE_TURN_MAX_MS or more is left to the dictionary and never turns a page.
+    if (result.heldMs >= TAP_PAGE_TURN_MAX_MS) return result;
+    if (SETTINGS.disablePageTurnGestures) return result;
+    const bool leftThird = x < width / 3;
+    const bool rightThird = x >= (width * 2) / 3;
+    if (!leftThird && !rightThird) return result;
+    result.prev = rtlBook ? rightThird : leftThird;
+    result.next = !result.prev;
+    return result;
+  }
   // wasScreenTapped() already rejects swipe motion. Stationary edge taps stay
   // available for page turns; readers reserve only enabled status-bar targets.
 
@@ -196,6 +216,12 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const bool previousTaps = allowsTap(SETTINGS.previousPageGesture);
   const bool invertedTaps = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
                              SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
+  // Like a phone reading app: left third back, right third forward, middle third opens the reading menu. A long
+  // hold in the middle belongs to the dictionary, not the menu.
+  if (nextTaps && previousTaps && x >= width / 3 && x < (width * 2) / 3) {
+    result.menu = result.heldMs < 450;
+    return result;
+  }
   const bool nextZone = invertedTaps ? x < (width * 2) / 3 : x >= width / 3;
   result.next = nextTaps && (!previousTaps || nextZone);
   result.prev = previousTaps && (!nextTaps || !nextZone);

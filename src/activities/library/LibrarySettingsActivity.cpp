@@ -149,13 +149,17 @@ void LibrarySettingsActivity::provideRow(void*, const uint16_t row, fui::ListIte
       StrId::STR_LIBRARY_MARKDOWN};
   item.label = I18N.get(labels[row]);
   item.actionValue = static_cast<int16_t>(row);
+  // Skerb Reader uses this view for every sort, so it is not only about recently opened books there.
+  const bool skerb = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
+  if (row == 2 && skerb) item.label = tr(STR_LIBRARY_BOOK_VIEW);
   if (row == 1) {
     item.value = SETTINGS.libraryListExpanded ? tr(STR_LIBRARY_EXPANDED) : tr(STR_COMPACT);
     return;
   }
   if (row == 2) {
-    item.value =
-        SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID ? tr(STR_GRID_VIEW) : tr(STR_LIST_VIEW);
+    item.value = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID
+                     ? (skerb ? tr(STR_LIBRARY_COVERS_VIEW) : tr(STR_GRID_VIEW))
+                     : tr(STR_LIST_VIEW);
     return;
   }
   item.toggle = true;

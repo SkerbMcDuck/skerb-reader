@@ -47,7 +47,7 @@ static constexpr char kBullet[] = "- ";
 static constexpr const char kEtymologyTreeMarker[] = "Etymology tree";
 static constexpr int kDictionarySwitchTouchHeight = 56;
 #if CROSSINK_APP_CAP_TOUCH
-static constexpr unsigned long kTouchDefinitionLookupHoldMs = 1000;
+static constexpr unsigned long kTouchDefinitionLookupHoldMs = 500;
 static constexpr int kDictionaryCloseTouchSize = 48;
 #endif
 
@@ -1727,11 +1727,24 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
                           modalY_ + modalHeight_ - kDictionarySwitchTouchHeight * (hasClippingRequest_ ? 2 : 1),
                           modalWidth_, kDictionarySwitchTouchHeight};
     renderer.drawLine(buttonRect.x, buttonRect.y, buttonRect.x + buttonRect.width, buttonRect.y, true);
-    const char* label = tr(STR_SWITCH_DICTIONARY);
-    const int labelX =
-        buttonRect.x + (buttonRect.width - renderer.getTextWidth(UI_10_FONT_ID, label, EpdFontFamily::BOLD)) / 2;
+    // Skerb: name the dictionary in use, with a small down arrow: "Dictionary: Modern" (or "Select" when the book has
+    // none). Tapping it switches this book's dictionary.
+    char labelBuf[96];
+    snprintf(labelBuf, sizeof(labelBuf), tr(STR_SKERB_DICTIONARY_SWITCH_FORMAT),
+             dictionaryName_.empty() ? tr(STR_SKERB_DICTIONARY_SELECT) : dictionaryName_.c_str());
+    constexpr int kArrowW = 10;
+    constexpr int kArrowGap = 8;
+    const std::string label = renderer.truncatedText(
+        UI_10_FONT_ID, labelBuf, buttonRect.width - 2 * kDictionarySwitchTouchHeight - kArrowW, EpdFontFamily::BOLD);
+    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label.c_str(), EpdFontFamily::BOLD);
+    const int labelX = buttonRect.x + (buttonRect.width - labelW - kArrowGap - kArrowW) / 2;
     const int labelY = buttonRect.y + (buttonRect.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-    renderer.drawText(UI_10_FONT_ID, labelX, labelY, label, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, labelX, labelY, label.c_str(), true, EpdFontFamily::BOLD);
+    const int arrowX = labelX + labelW + kArrowGap;
+    const int arrowY = buttonRect.y + buttonRect.height / 2 - 2;
+    for (int row = 0; row < kArrowW / 2; ++row) {
+      renderer.drawLine(arrowX + row, arrowY + row, arrowX + kArrowW - 1 - row, arrowY + row, true);
+    }
     if (hasClippingRequest_) {
       const Rect clippingRect{modalX_, modalY_ + modalHeight_ - kDictionarySwitchTouchHeight, modalWidth_,
                               kDictionarySwitchTouchHeight};

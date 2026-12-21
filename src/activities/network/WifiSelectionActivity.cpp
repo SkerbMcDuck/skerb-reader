@@ -24,6 +24,8 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -31,6 +33,16 @@ namespace fui = freeink::ui;
 namespace {
 
 constexpr fui::ActionId ACTION_ROW = 1;
+
+// Skerb: one full-width "Change network" button near the bottom while a saved network is being tried, so touch
+// users can pick another network without waiting for (or using a button for) the auto-connect.
+TouchActionButtons::Layout changeNetworkLayout(const Rect& screen, const ThemeMetrics& metrics) {
+  const int top = screen.y + screen.height - metrics.verticalSpacing * 4 - TouchActionButtons::kDefaultHeight;
+  return TouchActionButtons::vertical(
+      Rect{screen.x + metrics.contentSidePadding, top, std::max(1, screen.width - metrics.contentSidePadding * 2),
+           TouchActionButtons::kDefaultHeight},
+      1);
+}
 
 TouchActionButtons::Layout promptActionLayout(const Rect& screen, const ThemeMetrics& metrics, const int lineHeight) {
   constexpr int totalHeight = TouchActionButtons::kDefaultHeight * 2 + TouchActionButtons::kDefaultGap;
@@ -358,15 +370,30 @@ void WifiSelectionActivity::startWifiScan(const bool autoScan) {
     showWifiScanFailure();
     return;
   }
-  WiFi.disconnect();
-  delay(100);
+  // Skerb: a scan started while the radio is still joining (auto-connect, or the link the transfer page just
+  // dropped) fails and left only the hidden-network row. Disconnect and forget the driver's AP target so its
+  // auto-reconnect stops competing for the radio, then retry the scan a few times before giving up. Saved
+  // passwords live in WIFI_STORE, not in the driver config, so nothing the user saved is lost.
+  WiFi.disconnect(false, true);
+  delay(150);
+  scanRetriesLeft = kScanRetries;
+  if (!requestScan()) showWifiScanFailure();
+}
 
-  // Start async scan
-  const int scanStartResult = WiFi.scanNetworks(true);  // true = async scan
-  LOG_INF("WIFI", "WiFi scan requested (result=%d)", scanStartResult);
-  if (scanStartResult != WIFI_SCAN_RUNNING) {
-    LOG_ERR("WIFI", "WiFi scan did not start (result=%d)", scanStartResult);
-    showWifiScanFailure();
+bool WifiSelectionActivity::requestScan() {
+  while (true) {
+    WiFi.scanDelete();
+    const int scanStartResult = WiFi.scanNetworks(true);  // true = async scan
+    LOG_INF("WIFI", "WiFi scan requested (result=%d, retries left=%u)", scanStartResult,
+            static_cast<unsigned>(scanRetriesLeft));
+    if (scanStartResult == WIFI_SCAN_RUNNING) return true;
+    if (scanRetriesLeft == 0) {
+      LOG_ERR("WIFI", "WiFi scan did not start (result=%d)", scanStartResult);
+      return false;
+    }
+    --scanRetriesLeft;
+    WiFi.disconnect(false, true);
+    delay(300);
   }
 }
 
@@ -379,7 +406,13 @@ void WifiSelectionActivity::processWifiScanResults() {
   }
 
   if (scanResult == WIFI_SCAN_FAILED) {
-    LOG_INF("WIFI", "WiFi scan failed");
+    LOG_INF("WIFI", "WiFi scan failed (retries left=%u)", static_cast<unsigned>(scanRetriesLeft));
+    if (scanRetriesLeft > 0) {
+      --scanRetriesLeft;
+      WiFi.disconnect(false, true);
+      delay(300);
+      if (requestScan()) return;
+    }
     showWifiScanFailure();
     return;
   }
@@ -912,7 +945,7 @@ void WifiSelectionActivity::loop() {
 
   // Check scan progress
   if (state == WifiSelectionState::SCANNING) {
-    if (autoConnecting && mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+    if (autoConnecting && (mappedInput.wasPressed(MappedInputManager::Button::Confirm) || changeNetworkTapped())) {
       autoConnecting = false;
       manualNetworkListRequested = true;
       requestUpdate();
@@ -924,7 +957,7 @@ void WifiSelectionActivity::loop() {
   // Check connection progress
   if (state == WifiSelectionState::CONNECTING || state == WifiSelectionState::AUTO_CONNECTING) {
     if (state == WifiSelectionState::AUTO_CONNECTING) {
-      if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+      if (mappedInput.wasPressed(MappedInputManager::Button::Confirm) || changeNetworkTapped()) {
         showNetworkListFromAutoConnect();
         return;
       }
@@ -1359,7 +1392,20 @@ void WifiSelectionActivity::renderConnecting(const Rect* screen, const ThemeMetr
   if (!autoConnecting) {
     const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, useReaderButtonHints);
+  } else if (mappedInput.hasTouch()) {
+    const char* labels[1] = {tr(STR_CHANGE_NETWORK)};
+    TouchActionButtons::draw(renderer, changeNetworkLayout(*screen, *metrics), labels, -1, -1, UI_10_FONT_ID);
   }
+}
+
+bool WifiSelectionActivity::changeNetworkTapped() const {
+  if (!mappedInput.hasTouch()) return false;
+  int tx = 0;
+  int ty = 0;
+  if (!mappedInput.wasScreenTapped(tx, ty)) return false;
+  auto& theme = UITheme::getInstance();
+  const Rect screen = theme.getScreenSafeArea(renderer, true, false);
+  return TouchActionButtons::indexAt(changeNetworkLayout(screen, theme.getMetrics()), tx, ty) == 0;
 }
 
 void WifiSelectionActivity::renderConnected(const Rect* screen, const ThemeMetrics* metrics) const {
@@ -1434,6 +1480,9 @@ void WifiSelectionActivity::renderConnectionFailed(const Rect* screen, const The
   const Rect textArea{screen->x + metrics->contentSidePadding, screen->y,
                       screen->width - metrics->contentSidePadding * 2, screen->height};
 
+  // Art 01 error eye: X for a connection that failed.
+  SkerbStyle::drawIcon(renderer, skerbie_art::Failed64, screen->x + (screen->width - skerbie_art::Failed64.w) / 2,
+                       top - 20 - skerbie_art::Failed64.h - 16);
   const int messageHeight = UITheme::drawCenteredWrappedText(
       renderer, textArea, UI_12_FONT_ID, top - 20, tr(STR_CONNECTION_FAILED), 2, true, EpdFontFamily::BOLD, 4);
   UITheme::drawCenteredWrappedText(renderer, textArea, UI_10_FONT_ID, top - 20 + messageHeight + 12,

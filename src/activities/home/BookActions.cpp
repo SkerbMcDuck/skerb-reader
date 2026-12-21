@@ -57,9 +57,10 @@ std::string bookStatsCachePath(const std::string& path) {
 }  // namespace
 
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
-                                                                      const bool includeRemoveFromRecents) {
+                                                                      const bool includeRemoveFromRecents,
+                                                                      const bool includeProgressReset) {
   std::vector<FileBrowserActionActivity::MenuItem> items;
-  items.reserve(includeRemoveFromRecents ? 10 : 9);
+  items.reserve(includeRemoveFromRecents ? 12 : 11);
   items.push_back({FileBrowserAction::Delete, StrId::STR_DELETE});
   if (hasClearableBookCache(fullPath)) {
     items.push_back({FileBrowserAction::DeleteCache, StrId::STR_DELETE_CACHE});
@@ -84,6 +85,11 @@ std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std:
     }
     items.push_back({FileBrowserAction::ToggleCompleted,
                      isBookCompleted(fullPath) ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
+    if (includeProgressReset) {
+      items.push_back({FileBrowserAction::EditDetails, StrId::STR_EDIT_DETAILS});
+      items.push_back({FileBrowserAction::ResetProgress, StrId::STR_RESET_PROGRESS});
+      items.push_back({FileBrowserAction::MarkUnread, StrId::STR_MARK_UNREAD});
+    }
   }
   if (includeRemoveFromRecents) {
     items.push_back({FileBrowserAction::RemoveFromRecents, StrId::STR_REMOVE_FROM_RECENTS_ACTION});
@@ -160,9 +166,10 @@ bool canSendNearby(const std::string& path) {
 
 void clearFileMetadata(const std::string& fullPath) {
   if (FsHelpers::hasEpubExtension(fullPath)) {
-    Epub(fullPath, "/.crosspoint").clearCache();
-    BookmarkStore::deleteForFilePath(fullPath, "epub");
-    ClippingStore::deleteForFilePath(fullPath, "epub");
+    // Skerb Reader: deleting a book frees its space but keeps your place (progress, bookmarks, clippings), so it
+    // resumes if the book comes back. Clearing your place is its own deliberate action (Reset Progress).
+    if (!clearBookCachePreservingUserState(fullPath))
+      LOG_ERR("BookActions", "Cache not cleared for %s", fullPath.c_str());
   } else if (FsHelpers::hasXtcExtension(fullPath)) {
     BookmarkStore::deleteForFilePath(fullPath, "xtc");
   } else if (FsHelpers::hasTxtExtension(fullPath) || FsHelpers::hasMarkdownExtension(fullPath)) {
@@ -287,6 +294,29 @@ bool toggleBookStatsTracking(const std::string& fullPath, bool& enabled) {
   if (BookStatsTracking::setBookEnabled(cachePath, enabled)) return true;
   enabled = BookStatsTracking::isBookEnabled(cachePath);
   return false;
+}
+
+bool resetBookProgress(const std::string& fullPath, const bool clearFinished) {
+  if (!hasReadingStats(fullPath)) return false;
+  const std::string cachePath = bookStatsCachePath(fullPath);
+  if (cachePath.empty()) return false;
+  // Progress files are published with OwnedFileSwap, so remove the backup and
+  // any interrupted stage too; otherwise recover() would restore the position.
+  static constexpr const char* PROGRESS_FILES[] = {"/progress.bin", "/progress.bin.bak", "/progress.bin.tmp",
+                                                   "/progress_percent.bin"};
+  bool ok = true;
+  for (const char* name : PROGRESS_FILES) {
+    const std::string path = cachePath + name;
+    if (Storage.exists(path.c_str()) && !Storage.remove(path.c_str())) {
+      LOG_ERR("BookActions", "Could not remove %s", path.c_str());
+      ok = false;
+    }
+  }
+  if (clearFinished && isBookCompleted(fullPath)) {
+    bool completed = true;
+    if (!toggleBookCompleted(fullPath, "", completed) || completed) ok = false;
+  }
+  return ok;
 }
 
 bool toggleBookCompleted(const std::string& fullPath, const std::string& displayName, bool& completed) {
@@ -428,3 +458,38 @@ void showTouchscreenToast(const GfxRenderer& renderer, const bool readerContext,
 }
 
 }  // namespace BookActions
+
+std::vector<FileBrowserActionActivity::MenuItem> BookActions::buildShelfMenuItems(const std::string& fullPath) {
+  std::vector<FileBrowserActionActivity::MenuItem> items;
+  items.reserve(3);
+  items.push_back({FileBrowserAction::ResetProgress, StrId::STR_RESET_PROGRESS});
+  if (RECENT_BOOKS.isPinned(fullPath)) {
+    items.push_back({FileBrowserAction::UnpinFromHome, StrId::STR_UNPIN_FROM_HOME});
+  } else {
+    items.push_back({FileBrowserAction::PinToHome, StrId::STR_PIN_TO_HOME});
+  }
+  if (RECENT_BOOKS.contains(fullPath)) {
+    items.push_back({FileBrowserAction::RemoveFromRecents, StrId::STR_REMOVE_FROM_HOME});
+  }
+  return items;
+}
+
+const char* BookActions::applyShelfAction(const FileBrowserAction action, const RecentBook& book) {
+  const char* message = nullptr;
+  switch (action) {
+    case FileBrowserAction::PinToHome:
+      message = RECENT_BOOKS.setPinned(book, true) ? tr(STR_PINNED_TO_HOME) : tr(STR_HOME_PINS_FULL);
+      break;
+    case FileBrowserAction::UnpinFromHome:
+      RECENT_BOOKS.setPinned(book, false);
+      message = tr(STR_UNPINNED_FROM_HOME);
+      break;
+    case FileBrowserAction::RemoveFromRecents:
+      RECENT_BOOKS.removeByPath(book.path);
+      message = tr(STR_REMOVED_FROM_HOME);
+      break;
+    default:
+      return nullptr;
+  }
+  return message;
+}

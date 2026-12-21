@@ -273,10 +273,10 @@ const char* CrossPointSettings::getDefaultDeviceName() {
   return "Crossink EEGO A4";
 #endif
   if (BoardConfig::isSticky()) return "Sticky";
-  if (BoardConfig::isX4Pro()) return "CrossInk X4 Pro";
-  if (gpio.deviceIsX3()) return "CrossInk X3";
-  if (gpio.deviceIsX4()) return "CrossInk X4";
-  return "CrossInk";
+  if (BoardConfig::isX4Pro()) return "Skerbie X4 Pro";
+  if (gpio.deviceIsX3()) return "Skerbie X3";
+  if (gpio.deviceIsX4()) return "Skerbie X4";
+  return "Skerbie";
 }
 
 const char* CrossPointSettings::getEffectiveDeviceName() const {
@@ -523,6 +523,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["libraryShowXtc"] = libraryShowXtc;
   doc["libraryShowTxt"] = libraryShowTxt;
   doc["libraryShowMarkdown"] = libraryShowMarkdown;
+  doc["skerbLibraryTitles"] = skerbLibraryTitles;
   doc["libraryHideFinishedBooks"] = libraryHideFinishedBooks;
 
   doc["disablePageTurnGestures"] = disablePageTurnGestures;
@@ -553,6 +554,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["screenInverted"] = screenInverted;
   doc["pluginsEnabled"] = pluginsEnabled;
   doc["pluginHubPromptHidden"] = pluginHubPromptHidden;
+  doc["skerbDefaultsVersion"] = skerbDefaultsVersion;
 }
 
 bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint) {
@@ -772,6 +774,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   readLibraryChoice("libraryShowXtc", libraryShowXtc, 2);
   readLibraryChoice("libraryShowTxt", libraryShowTxt, 2);
   readLibraryChoice("libraryShowMarkdown", libraryShowMarkdown, 2);
+  readLibraryChoice("skerbLibraryTitles", skerbLibraryTitles, 2);
   readLibraryChoice("libraryHideFinishedBooks", libraryHideFinishedBooks, 2);
 
   // Only the generic-file fallback imports CrossPoint's combined touch mode.
@@ -969,6 +972,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
 
   const uint8_t storedFontFamily = doc["fontFamily"] | static_cast<uint8_t>(0);
   fontFamily = clamp(storedFontFamily, BUILTIN_FONT_COUNT, 0);
+#if CROSSINK_SCALABLE_FONTS
+  // Skerb: Lexend Deca is no longer bundled; a saved Lexend selection reads in Bitter (same layout cache IDs).
+  if (fontFamily == LEXENDDECA) fontFamily = BITTER;
+#endif
   const char* sdFamily = doc["sdFontFamilyName"] | "";
   strncpy(sdFontFamilyName, sdFamily, sizeof(sdFontFamilyName) - 1);
   sdFontFamilyName[sizeof(sdFontFamilyName) - 1] = '\0';
@@ -1043,6 +1050,58 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     pluginsEnabled = clamp(doc["pluginsEnabled"] | uint8_t{0}, 2, 0);
   }
   pluginHubPromptHidden = clamp(doc["pluginHubPromptHidden"] | uint8_t{0}, 2, 0);
+  // Skerb Reader has one look. Older builds saved other themes, and settings outlive firmware updates.
+  if (uiTheme != LYRA) {
+    uiTheme = LYRA;
+    needsResave = true;
+  }
+  // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
+  // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
+  skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < 6) {
+    // Skerb (Dec 20): left-aligned body text by default. Justified publisher text left stretched gaps on the narrow
+    // panel. Books with their own alignment choice keep it.
+    paragraphAlignment = LEFT_ALIGN;
+    // Skerb (Dec 21): clean reading pages, no status bar unless turned back on in Settings.
+    topReaderStatusBar.hidden = true;
+    bottomReaderStatusBar.hidden = true;
+  }
+  if (skerbDefaultsVersion < 5) {
+    // Rotate is gone from Skerb Reader. An older build's quick Rotate could leave the global orientation sideways,
+    // which broke Home. Reset it once to portrait. Per-book orientation lives in each book's own settings.
+    orientation = PORTRAIT;
+    twoFingerRotationEnabled = 0;
+  }
+  if (skerbDefaultsVersion < 4) {
+    // A double tap on the Home key goes Home too. It used to toggle the light, so a quick double touch on the key
+    // looked like the key did nothing.
+    homeButtonDoubleTapAction = HOME_BUTTON_BACK_HOME;
+    homeButtonTapAction = HOME_BUTTON_BACK_HOME;
+    homeButtonInReaderEnabled = 1;
+  }
+  if (skerbDefaultsVersion < 3) {
+    // The Home key: press = Home from anywhere, hold = menu, also inside books. Earlier builds may have saved other
+    // choices (or the in-book lock), which left the key doing nothing.
+    homeButtonTapAction = HOME_BUTTON_BACK_HOME;
+    homeButtonLongPressAction = HOME_BUTTON_READER_MENU;
+    homeButtonInReaderEnabled = 1;
+  }
+  if (skerbDefaultsVersion < 2) {
+    // Sleep shows a picture from the sleep folder, also after the idle timer, not the page with a small icon.
+    sleepScreen = CUSTOM;
+    quickResumeSleepScreen = QUICK_RESUME_NEVER;
+  }
+  if (skerbDefaultsVersion < 1) {
+    fontFamily = BITTER;
+    hyphenationEnabled = 1;
+    longPressBackAction = LONG_MENU_BACK_HOME;
+    recentBooksView = RECENT_BOOKS_GRID;
+    librarySortMethod = 1;
+  }
+  if (skerbDefaultsVersion < SKERB_DEFAULTS_VERSION) {
+    skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
+    needsResave = true;
+  }
   if (needsResave) requestResave();
   WifiTransmitPower::setLimit(wifiTransmitPower);
   LOG_DBG("CPS", "Settings loaded from file");

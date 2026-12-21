@@ -290,6 +290,11 @@ bool attributeContainsToken(const char* value, const char* token) {
 }
 
 namespace {
+// Skerb image upscale gate: an unsized image at least this share of the page grows to fit it.
+constexpr int kUpscaleMinWidthPercent = 40;
+constexpr int kUpscaleMinHeightPercent = 30;
+// Bilinear JPEG / PNG upscale beyond this looks mushy on e-ink.
+constexpr float kMaxImageUpscale = 2.5f;
 
 // A prefix scan identifies paragraph-defined body fonts before any pages are laid out.
 constexpr size_t BODY_FONT_SCAN_BYTES = 64 * 1024;
@@ -3025,6 +3030,18 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   float scaleY = (dims.height > maxHeight) ? (float)maxHeight / dims.height : 1.0f;
                   float scale = (scaleX < scaleY) ? scaleX : scaleY;
                   if (scale > 1.0f) scale = 1.0f;
+                  // Skerb: page-sized pictures (charts, maps, plates) made for small screens were drawn at their
+                  // tiny native size. When an unsized image already takes a large share of the page, grow it to
+                  // fit the page. Icons, ornaments and title strips stay at their own size.
+                  const bool pageLikeImage = dims.width > 0 && dims.height > 0 &&
+                                             dims.width * 100 >= maxWidth * kUpscaleMinWidthPercent &&
+                                             dims.height * 100 >= maxHeight * kUpscaleMinHeightPercent;
+                  if (pageLikeImage && scale >= 1.0f) {
+                    const float fitX = static_cast<float>(maxWidth) / dims.width;
+                    const float fitY = static_cast<float>(maxHeight) / dims.height;
+                    scale = std::min({fitX, fitY, kMaxImageUpscale});
+                    if (scale < 1.0f) scale = 1.0f;
+                  }
 
                   displayWidth = (int)(dims.width * scale);
                   displayHeight = (int)(dims.height * scale);
@@ -3321,6 +3338,17 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   if (!self->embeddedStyle || requestedAlign != CssTextAlign::None) {
     userAlignmentBlockStyle.textAlignDefined = true;
     userAlignmentBlockStyle.alignment = requestedAlign == CssTextAlign::None ? CssTextAlign::Justify : requestedAlign;
+    // Skerb: left alignment only replaces justified or unset prose (the stretched gaps). Text the book deliberately
+    // centres or right-aligns, such as headings, epigraphs and verse, keeps its own alignment.
+    if (requestedAlign == CssTextAlign::Left && self->embeddedStyle) {
+      const CssTextAlign publisher = cssStyle.hasTextAlign() ? cssStyle.textAlign
+                                     : self->blockStyleCount_ > 0
+                                         ? self->blockStyleBuf_[self->blockStyleCount_ - 1].publisherAlignment
+                                         : CssTextAlign::None;
+      if (publisher == CssTextAlign::Center || publisher == CssTextAlign::Right) {
+        userAlignmentBlockStyle.alignment = publisher;
+      }
+    }
   }
 
   // A heading group's subtitle follows the group's alignment even when prose has a reader override.

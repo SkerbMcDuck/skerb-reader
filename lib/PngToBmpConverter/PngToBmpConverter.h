@@ -15,5 +15,5 @@ class PngToBmpConverter {
   static bool pngFileToBmpStream(FsFile& pngFile, Print& bmpOut, bool crop = true,
                                  ImageToneProfile toneProfile = ImageToneProfile::Legacy);
   static bool pngFileTo1BitBmpStreamWithSize(FsFile& pngFile, Print& bmpOut, int targetMaxWidth, int targetMaxHeight,
-                                             bool adaptiveContain = false);
+                                             bool adaptiveContain = false, bool crop = true);
 };

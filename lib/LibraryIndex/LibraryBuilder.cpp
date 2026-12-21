@@ -1,5 +1,7 @@
 #include "LibraryBuilder.h"
 
+#include <strings.h>
+
 #if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
 #include <esp_attr.h>
 #endif
@@ -24,6 +26,7 @@
 #include <optional>
 
 #include "../../src/util/BookCacheUtils.h"
+#include "BookDetailOverrides.h"
 #include "LibraryFileTypes.h"
 #include "LibraryIndexFile.h"
 #include "LibraryMetadataCache.h"
@@ -353,7 +356,8 @@ bool isBookName(const std::string& name) { return fileTypeFor(name) != 0; }
 // macOS AppleDouble sidecars and hidden entries. The file browser already hides
 // these (FileBrowserActivity isMacOSMetadataEntry); the shelf must agree, or a
 // card written on a Mac shows every book twice.
-bool isHiddenOrSidecar(const char* name) { return name[0] == '.'; }
+// Skerb: the Quotes export (/My Clippings.txt) is never a book on the shelf.
+bool isHiddenOrSidecar(const char* name) { return name[0] == '.' || strcasecmp(name, "My Clippings.txt") == 0; }
 
 bool isSystemDirectory(const char* name) {
   // FAT names are case-insensitive. Match whole directory names, never book
@@ -547,6 +551,8 @@ struct WalkState {
   LibraryIndexFile* previous = nullptr;
   // Parses kept across cancelled or failed builds; null when metadata is off.
   LibraryMetadataCache* metadataCache = nullptr;
+  // Skerb Reader: user-edited details, applied over the book's own metadata.
+  const BookDetailOverrides* overrides = nullptr;
   BuildStats* stats = nullptr;
   uint16_t enriched = 0;
   HalFile folders;  // folder section, staged separately then copied in
@@ -624,7 +630,7 @@ bool findPrior(WalkState& st, const uint64_t pathHash, uint32_t& position, uint1
                     (!extractionExpected || st.previous->header().formatVersion >= 7);
   }
   // A fold update invalidates derived sort keys, not the stored book metadata.
-  const bool reuseSortKeys = reuseMetadata && st.previous->header().foldVersion == CLIX_FOLD_VERSION;
+  bool reuseSortKeys = reuseMetadata && st.previous->header().foldVersion == CLIX_FOLD_VERSION;
 
   if (reuseMetadata) {
     if (!st.previous->readSourceAuthor(priorRecord, author)) {
@@ -713,6 +719,21 @@ bool findPrior(WalkState& st, const uint64_t pathHash, uint32_t& position, uint1
     }
     if (!titleFromBook && !authorFromBook) LOG_DBG("LIBIDX", "no metadata for %s", fullPath.c_str());
   }
+  // Skerb Reader: details edited on the device win over the book's metadata.
+  // Sort keys derive from title and author, so they cannot be reused.
+  if (st.overrides) {
+    if (const BookDetailOverride* edit = st.overrides->find(entry.pathHash)) {
+      if (!edit->title.empty()) {
+        title = edit->title;
+        titleFromBook = true;
+      }
+      author = edit->author;
+      authorFromBook = !author.empty();
+      series = edit->series;
+      entry.seriesPosition = parseSeriesPosition(edit->seriesNumber);
+      reuseSortKeys = false;
+    }
+  }
   // Exporters write "Unknown" into dc:creator often enough that treating it as
   // a person would put a fictional author at the top of the shelf. fold() already
   // lowercases and trims, so recognising it is the one comparison this needs.
@@ -725,7 +746,7 @@ bool findPrior(WalkState& st, const uint64_t pathHash, uint32_t& position, uint1
 
   // An absent author is a fact, not a gap to fill: the row joins the Unknown
   // group rather than borrowing a name from its surroundings.
-  const std::string folded = reuseSortKeys ? std::string() : fold(title);
+  const std::string folded = reuseSortKeys ? std::string() : titleSortFold(title);
   const std::string key = reuseSortKeys ? std::string() : authorKey(author);
 
   entry.record.fileSize = fileSize;
@@ -1748,6 +1769,8 @@ static bool rebuildLibraryIndex(const char* rootPath, BuildStats& stats, const b
     metadataCache.open(&serviceSort, &buildCancelled);
     st.metadataCache = &metadataCache;
   }
+  BookDetailOverrides overrides;
+  if (overrides.load() && !overrides.empty()) st.overrides = &overrides;
 
   if (!Storage.openFileForWrite("LIBIDX", STAGE_PATH, st.stage) ||
       !Storage.openFileForWrite("LIBIDX", folderStagePath, st.folders)) {
@@ -1770,6 +1793,7 @@ static bool rebuildLibraryIndex(const char* rootPath, BuildStats& stats, const b
   const bool stageClosed = st.stage.close();
   const bool foldersClosed = st.folders.close();
   st.metadataCache = nullptr;
+  st.overrides = nullptr;
   metadataCache.close();
   LOG_DBG("LIBIDX", "phase walk/metadata/stage: %ums", static_cast<unsigned>(millis() - walkStartMs));
 

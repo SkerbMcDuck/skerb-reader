@@ -209,13 +209,13 @@ void TxtReaderActivity::loop() {
   if (quickActionsPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
 #if CROSSINK_APP_CAP_TOUCH
   // TXT has no reader drawer: the bottom edge exits directly on every touch device.
-  if (mappedInput.wasBottomEdgeUpSwipe()) {
+  if (!mappedInput.hasHomeKey() && mappedInput.wasBottomEdgeUpSwipe()) {
     onGoHome();
     return;
   }
   if (handlePinchFontResize()) return;
 #endif
-  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput);
+  const auto touch = ReaderUtils::detectTouchPageTurn(renderer, mappedInput, false, mappedInput.hasHomeKey());
   if (SETTINGS.tapToHideStatusBar && touch.tapped &&
       (ReaderUtils::isBottomStatusBarTap(renderer, touch.y, UITheme::getInstance().getStatusBarHeight(renderer)) ||
        ReaderUtils::isTopStatusBarTap(renderer, touch.y,

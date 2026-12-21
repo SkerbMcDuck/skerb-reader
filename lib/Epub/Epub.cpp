@@ -549,6 +549,13 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
   }
   if (seriesIndex) *seriesIndex = std::move(opfParser.seriesIndex);
   bookMetadata.subject = utf8ComposeNfc(opfParser.subject);
+  bookMetadata.publishYear = 0;
+  if (opfParser.date.size() >= 4) {
+    int year = 0;
+    for (int i = 0; i < 4 && opfParser.date[i] >= '0' && opfParser.date[i] <= '9'; ++i)
+      year = year * 10 + (opfParser.date[i] - '0');
+    if (year >= 1000) bookMetadata.publishYear = year;
+  }
 
   if (metadataOnly) {
     // Nothing below is populated: the parser stopped at </metadata>, before
@@ -1160,6 +1167,13 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   return true;
 }
 
+int Epub::loadPublishYear() {
+  BookMetadataCache::BookMetadata metadata;
+  if (!parseContentOpf(metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false, /*metadataOnly=*/true))
+    return 0;
+  return metadata.publishYear;
+}
+
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {
   metadata = {};
   BookMetadataCache::BookMetadata bookMetadata;
@@ -1478,6 +1492,24 @@ bool Epub::generateAdaptiveThumbBmp(int width, int height, const GfxRenderer* re
   return generateThumbBmpInternal(width, height, true, renderer, readerFontId);
 }
 
+bool Epub::generateWholeThumbBmp(int width, int height, const GfxRenderer* renderer, const int readerFontId) const {
+  return generateThumbBmpInternal(width, height, false, renderer, readerFontId, nullptr, true);
+}
+
+bool Epub::generateWholeThumbBmpFromSource(int width, int height, const GfxRenderer* renderer, const int readerFontId) {
+  normalizeThumbDimensions(width, height);
+  auto metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
+  if (!metadata) {
+    LOG_ERR("EBP", "Cannot allocate cover metadata");
+    return false;
+  }
+  setupCacheDir();
+  if (!parseContentOpf(*metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false)) {
+    return false;
+  }
+  return generateThumbBmpInternal(width, height, false, renderer, readerFontId, &metadata->coverItemHref, true);
+}
+
 std::string Epub::getCachedCoverImagePath(const std::string& coverImageHref) const {
   if (FsHelpers::hasJpgExtension(coverImageHref)) {
     return getCachePath() + "/cover_src.jpg";
@@ -1528,7 +1560,8 @@ bool Epub::ensureCachedCoverImage(const std::string& coverImageHref, std::string
 }
 
 bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveContain, const GfxRenderer* renderer,
-                                    const int readerFontId, const std::string* coverHrefOverride) const {
+                                    const int readerFontId, const std::string* coverHrefOverride,
+                                    const bool wholeCover) const {
   if (height <= 0) {
     LOG_DBG("EBP", "Using default thumb BMP height for requested dimensions: %dx%d", width, height);
   }
@@ -1537,7 +1570,9 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
                                                 : getThumbBmpPathForDimensions(cachePath, width, height);
 
   // Already generated with matching dimensions, return true
-  if (cachedBmpMatchesDimensions(thumbPath, width, height, adaptiveContain)) {
+  // A whole cover is written without cropping, so crop=false makes the converters fit it inside the frame.
+  const bool crop = !wholeCover;
+  if (cachedBmpMatchesDimensions(thumbPath, width, height, adaptiveContain || wholeCover)) {
     return true;
   }
 
@@ -1568,8 +1603,8 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     int THUMB_TARGET_WIDTH = width;
     int THUMB_TARGET_HEIGHT = height;
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail JPG decode");
-    const bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(coverJpg, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                             THUMB_TARGET_HEIGHT, adaptiveContain);
+    const bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(
+        coverJpg, thumbBmp, THUMB_TARGET_WIDTH, THUMB_TARGET_HEIGHT, adaptiveContain, crop);
     // Explicitly close() files before leaving the converter path.
     coverJpg.close();
     thumbBmp.close();
@@ -1599,7 +1634,7 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     int THUMB_TARGET_HEIGHT = height;
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail PNG decode");
     const bool success = PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(coverPng, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                           THUMB_TARGET_HEIGHT, adaptiveContain);
+                                                                           THUMB_TARGET_HEIGHT, adaptiveContain, crop);
     // Explicitly close() files before leaving the converter path.
     coverPng.close();
     thumbBmp.close();
@@ -1611,9 +1646,10 @@ bool Epub::generateThumbBmpInternal(int width, int height, const bool adaptiveCo
     return success;
   } else if (FsHelpers::hasGifExtension(coverImageHref)) {
     releaseReaderSdFontCachesBeforeCoverDecode(renderer, readerFontId, "thumbnail GIF decode");
-    return generateGifBmp(*this, coverImageHref, thumbPath, [width, height, adaptiveContain](FsFile& gif, Print& bmp) {
-      return GifToBmpConverter::gifFileTo1BitBmpStreamWithSize(gif, bmp, width, height, adaptiveContain);
-    });
+    return generateGifBmp(
+        *this, coverImageHref, thumbPath, [width, height, adaptiveContain, crop](FsFile& gif, Print& bmp) {
+          return GifToBmpConverter::gifFileTo1BitBmpStreamWithSize(gif, bmp, width, height, adaptiveContain, crop);
+        });
   } else {
     LOG_ERR("EBP", "Cover image is not a supported format, skipping thumbnail");
   }

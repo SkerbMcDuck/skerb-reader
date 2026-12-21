@@ -22,6 +22,7 @@ void UsbDriveActivity::onEnter() {
   startFailed = false;
   restartRequested = false;
   forcedDisconnectRequested = false;
+  userExitRequested = false;
   hostWaitStartedAt = 0;
   startFailureStartedAt = 0;
   forcedDisconnectRequestedAt = 0;
@@ -94,7 +95,9 @@ void UsbDriveActivity::loop() {
   }
 
   if (forcedDisconnectRequested) {
-    if (millis() - forcedDisconnectRequestedAt >= FORCED_DISCONNECT_TIMEOUT_MS) {
+    // A user Exit returns as soon as the computer lets go; otherwise after the short grace period.
+    const bool hostLetGo = userExitRequested && (state == State::Ejected || state == State::Disconnected);
+    if (hostLetGo || millis() - forcedDisconnectRequestedAt >= FORCED_DISCONNECT_TIMEOUT_MS) {
       LOG_ERR("USB", "USB Drive host disconnect grace period ended; draining storage");
       restartToHome();
     }
@@ -111,6 +114,19 @@ void UsbDriveActivity::loop() {
     }
 #endif
     return;
+  }
+
+  if (state == State::Connected || state == State::Accessed) {
+    // Skerb: leave USB Drive from the reader. Same safe path as an I/O error: ask the computer to let go, give it a
+    // moment to finish writing, then flush and return Home.
+    const Rect exitRect = exitButtonRect();
+    if (mappedInput.wasTapInRect(exitRect.x, exitRect.y, exitRect.width, exitRect.height) ||
+        TouchHeaderBackButton::wasTapped(mappedInput, renderer) ||
+        mappedInput.wasPressed(MappedInputManager::Button::Back) ||
+        mappedInput.wasPressed(MappedInputManager::Button::Power) || mappedInput.wasHomeGesture()) {
+      requestUserExit();
+      return;
+    }
   }
 
   const bool canExitWithInput = state == State::WaitingForHost || state == State::IoError;
@@ -132,7 +148,8 @@ void UsbDriveActivity::loop() {
 void UsbDriveActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const char* title = tr(STR_USB_DRIVE);
-  const bool canExitWithInput = state == State::WaitingForHost || state == State::IoError;
+  const bool connected = (state == State::Connected || state == State::Accessed) && !forcedDisconnectRequested;
+  const bool canExitWithInput = state == State::WaitingForHost || state == State::IoError || connected;
   if (mappedInput.hasTouchHardware() && canExitWithInput) {
     TouchHeaderBackButton::drawCompact(renderer, title);
   } else {
@@ -141,6 +158,8 @@ void UsbDriveActivity::render(RenderLock&&) {
 
   if (preparing) {
     renderMessage(tr(STR_USB_DRIVE_PREPARING), tr(STR_USB_DRIVE_EJECT_HINT));
+  } else if (userExitRequested) {
+    renderMessage(tr(STR_USB_DRIVE_EXITING));
   } else if (forcedDisconnectRequested) {
     renderMessage(tr(STR_USB_DRIVE_ERROR));
   } else
@@ -151,6 +170,14 @@ void UsbDriveActivity::render(RenderLock&&) {
       case State::Connected:
       case State::Accessed:
         renderMessage(tr(STR_USB_DRIVE_CONNECTED), tr(STR_USB_DRIVE_EJECT_HINT));
+        if (connected) {
+          const Rect exitRect = exitButtonRect();
+          renderer.fillRoundedRect(exitRect.x, exitRect.y, exitRect.width, exitRect.height, 8, Color::Black);
+          const int textW = renderer.getTextWidth(UI_10_FONT_ID, tr(STR_USB_DRIVE_EXIT), EpdFontFamily::BOLD);
+          renderer.drawText(UI_10_FONT_ID, exitRect.x + (exitRect.width - textW) / 2,
+                            exitRect.y + (exitRect.height - renderer.getTextHeight(UI_10_FONT_ID)) / 2,
+                            tr(STR_USB_DRIVE_EXIT), false, EpdFontFamily::BOLD);
+        }
         break;
       case State::IoError:
         renderMessage(startFailed ? tr(STR_USB_DRIVE_START_ERROR) : tr(STR_USB_DRIVE_ERROR));
@@ -179,6 +206,27 @@ void UsbDriveActivity::renderMessage(const char* message, const char* detail) co
     y += metrics.verticalSpacing;
     UITheme::drawCenteredWrappedText(renderer, textArea, UI_10_FONT_ID, y, detail, 3);
   }
+}
+
+Rect UsbDriveActivity::exitButtonRect() const {
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  constexpr int kWidth = 240;
+  constexpr int kHeight = 56;
+  return Rect{safe.x + (safe.width - kWidth) / 2, safe.y + safe.height - kHeight - 40, kWidth, kHeight};
+}
+
+void UsbDriveActivity::requestUserExit() {
+  if (forcedDisconnectRequested) return;
+  LOG_INF("USB", "USB Drive exit requested on the reader");
+  userExitRequested = true;
+  forcedDisconnectRequested = true;
+  forcedDisconnectRequestedAt = millis();
+#ifndef SIMULATOR
+  if (!Storage.disconnectUsbDriveHost()) {
+    LOG_ERR("USB", "Unable to request USB Drive host disconnect");
+  }
+#endif
+  requestUpdate();
 }
 
 void UsbDriveActivity::restartToHome() {
