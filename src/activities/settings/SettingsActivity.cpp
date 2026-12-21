@@ -407,7 +407,6 @@ void SettingsActivity::rebuildSettingsLists() {
   skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
 #endif
   skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
   skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   controlsSettings = buildControlsSettingsParentList(allSettings);
   controlsPowerSettings = buildControlsPowerSettingsList(allSettings);

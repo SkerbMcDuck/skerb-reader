@@ -1,5 +1,12 @@
 ## [Unreleased] - Skerb Reader
 
+### Changed (Dec 21 build 26)
+- Wireless updates use the public skerb-reader releases; `github-token.txt` is optional.
+- The update confirm is short: build date, Reader and Tools lines, Install or Not now.
+
+### Removed (Dec 21 build 26)
+- The one-time What's New popup and the Changelog rows in Settings.
+
 ### Added (Dec 21 build 25, wireless updates)
 - Check for updates downloads new Reader and Tools builds from the private skerb-reader GitHub releases over Wi-Fi, using a read-only key in `github-token.txt` on the SD card. Shows the build date and release notes before installing.
 - Check for updates button on the Join Wi-Fi screen, Settings > System and Settings > Updates.

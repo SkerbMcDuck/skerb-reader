@@ -154,9 +154,8 @@ void OtaUpdateActivity::render(RenderLock&&) {
   if (state == CHECKING_FOR_UPDATE) {
     UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, top, tr(STR_CHECKING_UPDATE));
   } else if (state == WAITING_CONFIRMATION) {
-    // Skerb: build date, what changes (Reader and Tools), then what's in it, above the Install / Cancel buttons.
+    // Skerb: small confirm (Dec 21): build date, Reader build, Tools line, then Install / Not now.
     const int x = safe.x + metrics.contentSidePadding;
-    const int textW = pageWidth - metrics.contentSidePadding * 2;
     int y = header.y + header.height + metrics.verticalSpacing * 2;
     char line[96];
     if (!updater.getReleaseDate().empty()) {
@@ -176,44 +175,14 @@ void OtaUpdateActivity::render(RenderLock&&) {
     y += height + metrics.verticalSpacing / 2;
     renderer.drawText(UI_10_FONT_ID, x, y,
                       updater.isToolsUpdateAvailable() ? tr(STR_SKERB_OTA_TOOLS_NEW) : tr(STR_SKERB_OTA_TOOLS_SAME));
-    y += height + metrics.verticalSpacing * 2;
-
-    const int bottom = mappedInput.hasTouch() ? getOtaActionLayout(renderer).container.y - metrics.verticalSpacing
-                                              : safe.y + pageHeight - metrics.buttonHintsHeight;
-    const std::string& body = updater.getReleaseBody();
-    if (!body.empty() && bottom > y + height) {
-      renderer.drawText(UI_10_FONT_ID, x, y, tr(STR_SKERB_OTA_WHATS_IN), true, EpdFontFamily::BOLD);
-      y += height + metrics.verticalSpacing / 2;
-      // One paragraph per release-notes line; markdown bullets and headings are trimmed to plain text.
-      size_t pos = 0;
-      while (pos < body.size() && y + height <= bottom) {
-        size_t end = body.find('\n', pos);
-        if (end == std::string::npos) end = body.size();
-        std::string para = body.substr(pos, end - pos);
-        pos = end + 1;
-        while (!para.empty() && (para.back() == '\r' || para.back() == ' ')) para.pop_back();
-        size_t lead = 0;
-        while (lead < para.size() && (para[lead] == '#' || para[lead] == '-' || para[lead] == '*' || para[lead] == ' '))
-          ++lead;
-        para.erase(0, lead);
-        if (para.empty()) continue;
-        para.insert(0, "- ");
-        const int maxLines = std::max(1, (bottom - y) / height);
-        for (const auto& wrapped : renderer.wrappedText(UI_10_FONT_ID, para.c_str(), textW, maxLines)) {
-          renderer.drawText(UI_10_FONT_ID, x, y, wrapped.c_str());
-          y += height;
-        }
-        y += 2;
-      }
-    }
 
     if (mappedInput.hasTouch()) {
       const auto actions = getOtaActionLayout(renderer);
-      const char* labels[] = {tr(STR_UPDATE), tr(STR_CANCEL)};
+      const char* labels[] = {tr(STR_SKERB_OTA_INSTALL), tr(STR_SKERB_OTA_NOT_NOW)};
       TouchActionButtons::draw(renderer, actions, labels, 0, -1, UI_10_FONT_ID);
     }
 
-    const auto labels = mappedInput.mapLabels(tr(STR_CANCEL), tr(STR_UPDATE), "", "");
+    const auto labels = mappedInput.mapLabels(tr(STR_SKERB_OTA_NOT_NOW), tr(STR_SKERB_OTA_INSTALL), "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == UPDATE_IN_PROGRESS) {
     UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, top, tr(STR_UPDATING));

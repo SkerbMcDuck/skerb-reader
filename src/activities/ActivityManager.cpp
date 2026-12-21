@@ -837,19 +837,7 @@ void ActivityManager::processPendingActivities() {
     pushActivity(std::make_unique<AlertActivity>(renderer, mappedInput));
   }
 
-  // One-time What's New, only over Home so a wake into a book or a silent reboot into a network screen
-  // never shows it. The flag is set when the screen actually enters, so a push that Home's own navigation
-  // replaces before it applies is retried on the next visit to Home.
-  if (!releaseNotesShown && APP_STATE.releaseNotesSeen < RELEASE_NOTES_REVISION &&
-      pendingAction == PendingAction::None && currentActivity && currentActivity->isHomeActivity()) {
-    if (auto notes =
-            makeUniqueNoThrow<ReleaseNotesActivity>(renderer, mappedInput, ReleaseNotesActivity::Mode::FirstRun)) {
-      pushActivity(std::move(notes));
-    } else {
-      releaseNotesShown = true;  // Don't retry every loop; it shows again next boot.
-      LOG_ERR("ACT", "OOM: What's New activity; showing it next boot");
-    }
-  }
+  // Skerb (Dec 21): no What's New popup at all; the update screen shows what a build is.
 
   if (currentActivity && mappedInput.isMenuMode() != currentActivity->usesMenuButtonOrientation()) {
     RenderLock lock;

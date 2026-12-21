@@ -1153,14 +1153,13 @@ inline std::vector<SettingInfo> buildSystemSettingsParentList(const std::vector<
 #endif
   // Skerb (Dec 21): Switch to Tools lives in System > Advanced now; the secret crest on Home is the usual way in.
 #ifdef SKERB_ENABLE_UPSTREAM_OTA
-  // Skerb wireless updates: Reader and Tools builds from the public skerb-firmware releases.
+  // Skerb wireless updates: Reader and Tools builds from the public skerb-reader releases.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
 #endif
 #if !FREEINK_DEVICE_PICCO
   // Picco retains the vendor recovery slot and has no spare application slot.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
 #endif
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   return systemSettings;
 }

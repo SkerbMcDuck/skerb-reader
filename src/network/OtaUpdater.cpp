@@ -317,11 +317,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   ReleaseJsonParser& releaseParser = *releaseParserOwner;
   releaseParser.setExtraAssetName(TOOLS_ASSET_NAME);
 #ifdef SKERB_OTA_BUILD_NUMBERS
-  if (!loadToken()) {
-    LOG_ERR("OTA", "No GitHub token on the card (%s)", TOKEN_PATH);
-    return MISSING_TOKEN_ERROR;
-  }
-  releaseParser.setUseApiAssetUrl(true);
+  // skerb-reader is public, so no key is needed. A key in /github-token.txt is still used if present (it would
+  // keep updates working if the repo ever goes private again).
+  if (loadToken()) releaseParser.setUseApiAssetUrl(true);
 #endif
   releaseBody.clear();
   releaseDate.clear();
@@ -377,7 +375,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     // A private repo answers 404 to a missing, expired or wrong-scope token.
     LOG_ERR("OTA", "Release request refused: HTTP %d", releaseStatus);
     esp_http_client_cleanup(client_handle);
-    return authToken.empty() ? MISSING_TOKEN_ERROR : AUTH_ERROR;
+    return authToken.empty() ? HTTP_ERROR : AUTH_ERROR;
   }
 
   esp_err = esp_http_client_cleanup(client_handle);
