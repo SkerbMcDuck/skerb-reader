@@ -1,10 +1,10 @@
 #pragma once
 #include <cstdint>
 
-// Skerbie "Conduit B+C" boot screen, dark theme stored pre-inverted (dark mode inverts the whole panel, so it shows as the dark art), 480x800 portrait, 1-bit, set bit = white.
-// Source: skerb-collab handoffs/2026-12-19/Conduit-BC (b214195, George-approved), version v420.69.03.
-// Stored in the X4 panel framebuffer layout for portrait: byte = (479 - x) * 100 + (y >> 3), mask = 0x80 >> (y & 7).
-// SHA-256 6f798e71341a56f7e9e6c186b59fc119b999d88086fefd0561cbb646e434dd05
+// Skerbie "Conduit B+C" boot screen, dark theme stored pre-inverted (dark mode inverts the whole panel, so it shows as
+// the dark art), 480x800 portrait, 1-bit, set bit = white. Source: skerb-collab handoffs/2026-12-19/Conduit-BC
+// (b214195, George-approved), version v420.69.03. Stored in the X4 panel framebuffer layout for portrait: byte = (479 -
+// x) * 100 + (y >> 3), mask = 0x80 >> (y & 7). SHA-256 6f798e71341a56f7e9e6c186b59fc119b999d88086fefd0561cbb646e434dd05
 static const uint8_t SkerbConduitBootDark[] = {
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
