@@ -365,12 +365,12 @@ void SettingsActivity::rebuildSettingsLists() {
 #endif
   skerbDisplaySettings.clear();
   skerbDisplaySettings.reserve(displaySettings.size());
-  for (const auto& setting : displaySettings) {
-    if (setting.type == SettingType::SUBMENU &&
-        (setting.action == SettingAction::DisplaySleepScreen || setting.action == SettingAction::DisplayFrontlight))
-      continue;
-    skerbDisplaySettings.push_back(setting);
-  }
+  std::copy_if(
+      displaySettings.begin(), displaySettings.end(), std::back_inserter(skerbDisplaySettings),
+      [](const SettingInfo& setting) {
+        return !(setting.type == SettingType::SUBMENU && (setting.action == SettingAction::DisplaySleepScreen ||
+                                                          setting.action == SettingAction::DisplayFrontlight));
+      });
   displaySleepSettings = buildDisplaySleepSettingsList(allSettings);
   displayFrontlightSettings = buildDisplayFrontlightSettingsList(allSettings);
   readerSettings = buildReaderSettingsParentList(allSettings);
