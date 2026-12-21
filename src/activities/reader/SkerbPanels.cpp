@@ -350,6 +350,7 @@ void ReaderCockpitActivity::renderTray() {
 
   int gridLeft = kSide;
   int gridRight = w - kSide;
+  // cppcheck-suppress knownConditionTrueFalse
   if (lightPresent) {
     const int brightness = Frontlight.isOn() ? Frontlight.brightness() : 0;
     drawColumn(kSide, tr(STR_BRIGHTNESS), brightness, skerbie_art::Sun48, kSun, lightBar, kBrightnessDown,
@@ -370,6 +371,7 @@ void ReaderCockpitActivity::renderTray() {
   };
   Tile tiles[4];
   int count = 0;
+  // cppcheck-suppress knownConditionTrueFalse
   if (lightPresent) tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT), kFrontlight, Frontlight.isOn()};
   tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK), kDarkMode, SETTINGS.screenInverted != 0};
   if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
