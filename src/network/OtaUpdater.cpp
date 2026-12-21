@@ -14,12 +14,15 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback, void*, s
 #include <strings.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <utility>
+#include <vector>
 
 #include "AppVersion.h"
 #include "FirmwareFlasher.h"
 #include "OtaUpdater.h"
+#include "ReleaseNotes.h"
 #include "esp_http_client.h"
 #include "esp_ota_ops.h"
 #include "mbedtls/sha256.h"
@@ -47,6 +50,13 @@ constexpr size_t OTA_PROGRESS_UPDATE_BYTES = 64 * 1024;
 constexpr size_t OTA_HASH_CHUNK = 4096;
 constexpr char OTA_STAGE_DIR[] = "/.crosspoint";
 constexpr char OTA_STAGE_PATH[] = "/.crosspoint/ota-update.bin";
+constexpr char TOOLS_ASSET_NAME[] = "skerb-tools.bin";
+constexpr char TOOLS_DIR[] = "/firmware";
+constexpr char TOOLS_PATH[] = "/firmware/tools.bin";
+constexpr char TOOLS_STAGE_PATH[] = "/firmware/tools.download";
+constexpr char TOKEN_PATH[] = "/github-token.txt";
+// GitHub fine-grained tokens are ~93 chars; classic ones 40. Anything far longer is not a token.
+constexpr size_t TOKEN_MAX_LEN = 255;
 
 struct ParsedVersion {
   int segments[VERSION_SEGMENT_COUNT] = {0, 0, 0, 0};
@@ -113,6 +123,13 @@ int compareVersions(const char* latestVersion, const char* currentVersion) {
 
   if (current.releaseCandidate && !latest.releaseCandidate) return 1;
   return 0;
+}
+
+// Skerb release tags are v2.0.0.<build>: the fourth number is the build (the release notes revision).
+int skerbBuildFromTag(const char* tag) {
+  const ParsedVersion parsed = parseVersion(tag);
+  if (!parsed.valid || parsed.segments[3] <= 0) return -1;
+  return parsed.segments[3];
 }
 
 bool startsWith(const char* value, const char* prefix) {
@@ -291,7 +308,28 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   totalSize = 0;
 
   esp_err_t esp_err;
-  ReleaseJsonParser releaseParser(isMatchingFirmwareAssetName);
+  // ~2 KB of URL/name buffers: kept off the loop task's stack.
+  auto releaseParserOwner = makeUniqueNoThrow<ReleaseJsonParser>(isMatchingFirmwareAssetName);
+  if (!releaseParserOwner) {
+    LOG_ERR("OTA", "OOM allocating release parser");
+    return OOM_ERROR;
+  }
+  ReleaseJsonParser& releaseParser = *releaseParserOwner;
+  releaseParser.setExtraAssetName(TOOLS_ASSET_NAME);
+#ifdef SKERB_OTA_BUILD_NUMBERS
+  if (!loadToken()) {
+    LOG_ERR("OTA", "No GitHub token on the card (%s)", TOKEN_PATH);
+    return MISSING_TOKEN_ERROR;
+  }
+  releaseParser.setUseApiAssetUrl(true);
+#endif
+  releaseBody.clear();
+  releaseDate.clear();
+  toolsUrl.clear();
+  toolsSha256.clear();
+  toolsSize = 0;
+  toolsNewer = false;
+  latestBuild = -1;
 
   esp_http_client_config_t client_config = {
       .url = latestReleaseUrl,
@@ -321,12 +359,25 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     esp_http_client_cleanup(client_handle);
     return INTERNAL_UPDATE_ERROR;
   }
+  if (!authToken.empty()) {
+    std::string bearer = "Bearer " + authToken;
+    esp_http_client_set_header(client_handle, "Authorization", bearer.c_str());
+    esp_http_client_set_header(client_handle, "Accept", "application/vnd.github+json");
+    esp_http_client_set_header(client_handle, "X-GitHub-Api-Version", "2022-11-28");
+  }
 
   esp_err = esp_http_client_perform(client_handle);
   if (esp_err != ESP_OK) {
     LOG_ERR("OTA", "esp_http_client_perform Failed : %s", esp_err_to_name(esp_err));
     esp_http_client_cleanup(client_handle);
     return HTTP_ERROR;
+  }
+  const int releaseStatus = esp_http_client_get_status_code(client_handle);
+  if (releaseStatus == 401 || releaseStatus == 403 || releaseStatus == 404) {
+    // A private repo answers 404 to a missing, expired or wrong-scope token.
+    LOG_ERR("OTA", "Release request refused: HTTP %d", releaseStatus);
+    esp_http_client_cleanup(client_handle);
+    return authToken.empty() ? MISSING_TOKEN_ERROR : AUTH_ERROR;
   }
 
   esp_err = esp_http_client_cleanup(client_handle);
@@ -345,6 +396,24 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   }
 
   latestVersion = releaseParser.getTagName();
+  latestBuild = skerbBuildFromTag(latestVersion.c_str());
+  releaseBody = releaseParser.getBody();
+  releaseDate.assign(releaseParser.getPublishedAt(), strnlen(releaseParser.getPublishedAt(), 10));
+
+  if (releaseParser.foundExtra() && isSha256Hex(releaseParser.getExtraSha256())) {
+    toolsUrl = releaseParser.getExtraUrl();
+    toolsSha256 = releaseParser.getExtraSha256();
+    toolsSize = releaseParser.getExtraSize();
+    // The Tools copy on the card is what the Reader installs into the Tools slot. New only if its bytes differ.
+    HalFile current;
+    if (!Storage.openFileForRead("OTA", TOOLS_PATH, current) || !current) {
+      toolsNewer = true;
+    } else {
+      toolsNewer = verifyStagedHash(current, toolsSha256.c_str(), nullptr) != StagedHashResult::OK;
+      current.close();
+    }
+    LOG_INF("OTA", "Tools asset %zu bytes, %s", toolsSize, toolsNewer ? "new" : "same as card");
+  }
 
   if (!releaseParser.foundFirmware()) {
     LOG_ERR("OTA", "No matching %s asset found for release %s", firmwareAssetStem, latestVersion.c_str());
@@ -363,7 +432,39 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   return OK;
 }
 
+int OtaUpdater::currentBuild() { return static_cast<int>(RELEASE_NOTES_REVISION); }
+
+bool OtaUpdater::loadToken() {
+  authToken.clear();
+  HalFile file;
+  if (!Storage.openFileForRead("OTA", TOKEN_PATH, file) || !file) return false;
+  char buf[TOKEN_MAX_LEN + 1];
+  const int n = file.read(reinterpret_cast<uint8_t*>(buf), TOKEN_MAX_LEN);
+  file.close();
+  if (n <= 0) return false;
+  // Keep only the first run of token characters: drops a BOM, spaces, quotes and the newline Notepad adds.
+  size_t start = 0;
+  while (start < static_cast<size_t>(n) && !(isalnum(static_cast<unsigned char>(buf[start])) || buf[start] == '_')) {
+    ++start;
+  }
+  size_t end = start;
+  while (end < static_cast<size_t>(n) && (isalnum(static_cast<unsigned char>(buf[end])) || buf[end] == '_')) ++end;
+  if (end - start < 20) {
+    LOG_ERR("OTA", "Token file has no usable token");
+    return false;
+  }
+  authToken.assign(buf + start, end - start);
+  LOG_INF("OTA", "GitHub token loaded (%u chars)", static_cast<unsigned>(authToken.size()));
+  return true;
+}
+
 bool OtaUpdater::isUpdateNewer() const {
+#ifdef SKERB_OTA_BUILD_NUMBERS
+  // Skerb: compare build numbers, not version strings (every local build is 2.0.0-dev).
+  if (!updateAvailable) return false;
+  LOG_DBG("OTA", "Build comparison latest=%d current=%d", latestBuild, currentBuild());
+  return latestBuild > currentBuild();
+#endif
   if (!updateAvailable || latestVersion.empty() || latestVersion == AppVersion::version()) {
     return false;
   }
@@ -442,6 +543,14 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   // manifest supplied a digest that pins the firmware bytes. Older HTTPS
   // releases without a digest retain the verified esp_http_client path.
   if (hasManifestSha256) downloadOptions.transport = HttpDownloader::Transport::WOLFSSL;
+  // Private release assets: the API asset URL with the token returns a redirect to a signed download link. The
+  // downloader only sends these headers to api.github.com, never to the redirect target.
+  std::vector<HttpDownloader::Header> authHeaders;
+  if (!authToken.empty()) {
+    authHeaders.emplace_back("Authorization", "Bearer " + authToken);
+    authHeaders.emplace_back("Accept", "application/octet-stream");
+    downloadOptions.headers = &authHeaders;
+  }
   LOG_INF("OTA", "Staging firmware download: url=%s heap=%u maxAlloc=%u", otaUrl.c_str(), ESP.getFreeHeap(),
           ESP.getMaxAllocHeap());
   const auto transferResult = HttpDownloader::downloadToFile(
@@ -533,6 +642,72 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
 
   notifyOtaProgress(&installCtx, true);
   LOG_INF("OTA", "Update completed: %zu bytes", processedSize);
+  return OK;
+}
+OtaUpdater::OtaUpdaterError OtaUpdater::installTools(ProgressCallback onProgress, void* ctx) {
+  if (!toolsNewer || toolsUrl.empty() || !isSha256Hex(toolsSha256.c_str())) return NO_UPDATE;
+  WifiPowerSaveGuard wifiPowerSaveGuard;
+  if (!Storage.ensureDirectoryExists(TOOLS_DIR)) {
+    LOG_ERR("OTA", "Failed to create %s", TOOLS_DIR);
+    return INTERNAL_UPDATE_ERROR;
+  }
+  Storage.remove(TOOLS_STAGE_PATH);
+  processedSize = 0;
+  totalSize = toolsSize;
+  OtaInstallContext installCtx;
+  installCtx.processedSize = &processedSize;
+  installCtx.totalSize = totalSize;
+  installCtx.onProgress = onProgress;
+  installCtx.progressCtx = ctx;
+  HttpDownloader::DownloadOptions downloadOptions;
+  // The manifest digest pins the bytes, as for the Reader image.
+  downloadOptions.transport = HttpDownloader::Transport::WOLFSSL;
+  std::vector<HttpDownloader::Header> authHeaders;
+  if (!authToken.empty()) {
+    authHeaders.emplace_back("Authorization", "Bearer " + authToken);
+    authHeaders.emplace_back("Accept", "application/octet-stream");
+    downloadOptions.headers = &authHeaders;
+  }
+  LOG_INF("OTA", "Downloading Tools: %s", toolsUrl.c_str());
+  const auto transferResult = HttpDownloader::downloadToFile(
+      toolsUrl, TOOLS_STAGE_PATH,
+      [&](const size_t downloaded, const size_t total) {
+        if (installCtx.totalSize == 0 && total > 0) {
+          totalSize = total;
+          installCtx.totalSize = total;
+        }
+        processedSize = downloaded;
+        notifyOtaProgress(&installCtx, false);
+      },
+      nullptr, "", "", std::move(downloadOptions));
+  if (transferResult != HttpDownloader::OK) {
+    LOG_ERR("OTA", "Tools download failed after %zu bytes", processedSize);
+    Storage.remove(TOOLS_STAGE_PATH);
+    return HTTP_ERROR;
+  }
+  HalFile staged;
+  if (!Storage.openFileForRead("OTA", TOOLS_STAGE_PATH, staged) || !staged) {
+    LOG_ERR("OTA", "Failed to open staged Tools");
+    Storage.remove(TOOLS_STAGE_PATH);
+    return INTERNAL_UPDATE_ERROR;
+  }
+  const StagedHashResult hash = verifyStagedHash(staged, toolsSha256.c_str(), nullptr);
+  staged.close();
+  if (hash != StagedHashResult::OK) {
+    LOG_ERR("OTA", "Tools sha256 check failed (%d)", static_cast<int>(hash));
+    Storage.remove(TOOLS_STAGE_PATH);
+    return hash == StagedHashResult::MISMATCH ? HASH_MISMATCH_ERROR : INTERNAL_UPDATE_ERROR;
+  }
+  // Replace the card copy only after the new one is complete and verified. The Reader installs it into the Tools
+  // slot on the next boot ("Preparing...").
+  Storage.remove(TOOLS_PATH);
+  if (!Storage.rename(TOOLS_STAGE_PATH, TOOLS_PATH)) {
+    LOG_ERR("OTA", "Failed to move Tools into place");
+    return INTERNAL_UPDATE_ERROR;
+  }
+  toolsNewer = false;
+  notifyOtaProgress(&installCtx, true);
+  LOG_INF("OTA", "Tools staged at %s", TOOLS_PATH);
   return OK;
 }
 #endif

@@ -23,6 +23,8 @@ StrId failureMessageFor(const OtaUpdater::OtaUpdaterError error) {
   if (error == OtaUpdater::HASH_MISMATCH_ERROR) return StrId::STR_UPDATE_HASH_MISMATCH;
   if (error == OtaUpdater::WRONG_DEVICE_ERROR) return StrId::STR_FIRMWARE_WRONG_DEVICE;
   if (error == OtaUpdater::SD_CARD_FULL_ERROR) return StrId::STR_SD_CARD_FULL;
+  if (error == OtaUpdater::MISSING_TOKEN_ERROR) return StrId::STR_SKERB_OTA_NO_TOKEN;
+  if (error == OtaUpdater::AUTH_ERROR) return StrId::STR_SKERB_OTA_BAD_TOKEN;
   return StrId::STR_UPDATE_FAILED;
 }
 
@@ -70,7 +72,7 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     return;
   }
 
-  if (!updater.isUpdateNewer()) {
+  if (!updater.isUpdateNewer() && !updater.isToolsUpdateAvailable()) {
     {
       RenderLock lock(*this);
       state = NO_UPDATE;
@@ -152,12 +154,58 @@ void OtaUpdateActivity::render(RenderLock&&) {
   if (state == CHECKING_FOR_UPDATE) {
     UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, top, tr(STR_CHECKING_UPDATE));
   } else if (state == WAITING_CONFIRMATION) {
-    UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, top, tr(STR_NEW_UPDATE), true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding, top + height + metrics.verticalSpacing,
-                      (std::string(tr(STR_CURRENT_VERSION)) + AppVersion::version()).c_str());
-    renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding,
-                      top + height * 2 + metrics.verticalSpacing * 2,
-                      (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion()).c_str());
+    // Skerb: build date, what changes (Reader and Tools), then what's in it, above the Install / Cancel buttons.
+    const int x = safe.x + metrics.contentSidePadding;
+    const int textW = pageWidth - metrics.contentSidePadding * 2;
+    int y = header.y + header.height + metrics.verticalSpacing * 2;
+    char line[96];
+    if (!updater.getReleaseDate().empty()) {
+      snprintf(line, sizeof(line), tr(STR_SKERB_OTA_DATE_FORMAT), updater.getReleaseDate().c_str());
+    } else {
+      snprintf(line, sizeof(line), "%s", tr(STR_NEW_UPDATE));
+    }
+    renderer.drawText(UI_12_FONT_ID, x, y, line, true, EpdFontFamily::BOLD);
+    y += renderer.getLineHeight(UI_12_FONT_ID) + metrics.verticalSpacing;
+    if (updater.isUpdateNewer()) {
+      snprintf(line, sizeof(line), tr(STR_SKERB_OTA_READER_FORMAT), OtaUpdater::currentBuild(),
+               updater.getLatestBuild());
+    } else {
+      snprintf(line, sizeof(line), tr(STR_SKERB_OTA_READER_SAME_FORMAT), OtaUpdater::currentBuild());
+    }
+    renderer.drawText(UI_10_FONT_ID, x, y, line);
+    y += height + metrics.verticalSpacing / 2;
+    renderer.drawText(UI_10_FONT_ID, x, y,
+                      updater.isToolsUpdateAvailable() ? tr(STR_SKERB_OTA_TOOLS_NEW) : tr(STR_SKERB_OTA_TOOLS_SAME));
+    y += height + metrics.verticalSpacing * 2;
+
+    const int bottom = mappedInput.hasTouch() ? getOtaActionLayout(renderer).container.y - metrics.verticalSpacing
+                                              : safe.y + pageHeight - metrics.buttonHintsHeight;
+    const std::string& body = updater.getReleaseBody();
+    if (!body.empty() && bottom > y + height) {
+      renderer.drawText(UI_10_FONT_ID, x, y, tr(STR_SKERB_OTA_WHATS_IN), true, EpdFontFamily::BOLD);
+      y += height + metrics.verticalSpacing / 2;
+      // One paragraph per release-notes line; markdown bullets and headings are trimmed to plain text.
+      size_t pos = 0;
+      while (pos < body.size() && y + height <= bottom) {
+        size_t end = body.find('\n', pos);
+        if (end == std::string::npos) end = body.size();
+        std::string para = body.substr(pos, end - pos);
+        pos = end + 1;
+        while (!para.empty() && (para.back() == '\r' || para.back() == ' ')) para.pop_back();
+        size_t lead = 0;
+        while (lead < para.size() && (para[lead] == '#' || para[lead] == '-' || para[lead] == '*' || para[lead] == ' '))
+          ++lead;
+        para.erase(0, lead);
+        if (para.empty()) continue;
+        para.insert(0, "- ");
+        const int maxLines = std::max(1, (bottom - y) / height);
+        for (const auto& wrapped : renderer.wrappedText(UI_10_FONT_ID, para.c_str(), textW, maxLines)) {
+          renderer.drawText(UI_10_FONT_ID, x, y, wrapped.c_str());
+          y += height;
+        }
+        y += 2;
+      }
+    }
 
     if (mappedInput.hasTouch()) {
       const auto actions = getOtaActionLayout(renderer);
@@ -188,8 +236,10 @@ void OtaUpdateActivity::render(RenderLock&&) {
     const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FAILED) {
-    UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, top, I18n::getInstance().get(failureMessage), true,
-                              EpdFontFamily::BOLD);
+    const Rect msgBounds{safe.x + metrics.contentSidePadding, top - height, pageWidth - metrics.contentSidePadding * 2,
+                         height * 5};
+    UITheme::drawCenteredWrappedText(renderer, msgBounds, UI_10_FONT_ID, top - height,
+                                     I18n::getInstance().get(failureMessage), 4, true, EpdFontFamily::BOLD);
     const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FINISHED) {
@@ -218,14 +268,33 @@ void OtaUpdateActivity::runUpdateInstall() {
     requestUpdate(true);
     return;
   }
-  const auto res = updater.installUpdate(
-      [](void* ctx) {
-        // immediate=true notifies the render task directly. The default deferred path only
-        // sets a flag consumed at the end of ActivityManager::loop(), which never runs while
-        // installUpdate() blocks this task.
-        static_cast<OtaUpdateActivity*>(ctx)->requestUpdate(true);
-      },
-      this);
+  // Tools first: it only lands on the card (/firmware/tools.bin) and is put into the Tools slot on the next boot, so
+  // a Reader install afterwards (which rewrites that slot) is followed by a fresh Tools restore either way.
+  if (updater.isToolsUpdateAvailable()) {
+    const auto toolsRes =
+        updater.installTools([](void* ctx) { static_cast<OtaUpdateActivity*>(ctx)->requestUpdate(true); }, this);
+    if (toolsRes != OtaUpdater::OK) {
+      LOG_ERR("OTA", "Tools update failed: %d", toolsRes);
+      {
+        RenderLock lock(*this);
+        failureMessage = failureMessageFor(toolsRes);
+        state = FAILED;
+      }
+      requestUpdate();
+      return;
+    }
+    lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
+  }
+  const auto res = !updater.isUpdateNewer() ? OtaUpdater::OK
+                                            : updater.installUpdate(
+                                                  [](void* ctx) {
+                                                    // immediate=true notifies the render task directly. The default
+                                                    // deferred path only sets a flag consumed at the end of
+                                                    // ActivityManager::loop(), which never runs while installUpdate()
+                                                    // blocks this task.
+                                                    static_cast<OtaUpdateActivity*>(ctx)->requestUpdate(true);
+                                                  },
+                                                  this);
 
   if (res != OtaUpdater::OK) {
     LOG_DBG("OTA", "Update failed: %d", res);

@@ -104,7 +104,7 @@ constexpr size_t controlsHomeButtonCount = 4;
 constexpr size_t controlsPowerMinCount = 2;
 constexpr size_t controlsPowerMaxCount = 3;
 constexpr size_t controlsFrontButtonCount = 7;
-constexpr size_t controlsSideButtonBaseCount = 5;  // Skerb: long-press rows hidden
+constexpr size_t controlsSideButtonBaseCount = 7;
 
 void formatFrontlightScheduleTime(const uint16_t timeOfDay, char* const buf, const size_t len) {
   const FrontlightSchedule::TimeOfDay time = FrontlightSchedule::timeOfDayFromMinutes(timeOfDay);
@@ -363,6 +363,14 @@ void SettingsActivity::rebuildSettingsLists() {
         displaySettings.end());
   }
 #endif
+  skerbDisplaySettings.clear();
+  skerbDisplaySettings.reserve(displaySettings.size());
+  for (const auto& setting : displaySettings) {
+    if (setting.type == SettingType::SUBMENU &&
+        (setting.action == SettingAction::DisplaySleepScreen || setting.action == SettingAction::DisplayFrontlight))
+      continue;
+    skerbDisplaySettings.push_back(setting);
+  }
   displaySleepSettings = buildDisplaySleepSettingsList(allSettings);
   displayFrontlightSettings = buildDisplayFrontlightSettingsList(allSettings);
   readerSettings = buildReaderSettingsParentList(allSettings);
@@ -384,6 +392,23 @@ void SettingsActivity::rebuildSettingsLists() {
   systemFilesCacheSettings = buildSystemFilesCacheSettingsList(allSettings);
   systemReadingStatsSettings = buildSystemReadingStatsSettingsList(allSettings);
   systemGlobalStatsSettings = buildSystemGlobalStatsSettingsList(allSettings);
+  // Skerb Sleep tile: the sleep picture rows plus the timers from System > Device, on one page.
+  skerbSleepSettings = displaySleepSettings;
+  for (const auto& setting : systemDeviceSettings) {
+    if (setting.nameId == StrId::STR_TIME_TO_SLEEP || setting.nameId == StrId::STR_HIDDEN_BOOKS_SLEEP ||
+        setting.nameId == StrId::STR_SKERB_RESUME_WINDOW || setting.nameId == StrId::STR_CUSTOM_BOOTSCREEN) {
+      skerbSleepSettings.push_back(setting);
+    }
+  }
+  // Skerb Updates tile: wireless update first, the SD card update always beside it.
+  skerbUpdatesSettings.clear();
+  skerbUpdatesSettings.reserve(4);
+#ifdef SKERB_ENABLE_UPSTREAM_OTA
+  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
+#endif
+  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
+  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
+  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   controlsSettings = buildControlsSettingsParentList(allSettings);
   controlsPowerSettings = buildControlsPowerSettingsList(allSettings);
   controlsHomeButtonSettings = buildControlsHomeButtonSettingsList(allSettings);
@@ -435,6 +460,12 @@ void SettingsActivity::setCurrentSettingsForCategory() {
     return;
   }
 
+  if (activeSubmenu == SettingAction::SkerbSleep || activeSubmenu == SettingAction::SkerbUpdates) {
+    currentSettings = activeSubmenu == SettingAction::SkerbSleep ? &skerbSleepSettings : &skerbUpdatesSettings;
+    settingsCount = static_cast<int>(currentSettings->size());
+    return;
+  }
+
   switch (selectedCategoryIndex) {
     case 0:
       if (activeSubmenu == SettingAction::DisplaySleepScreen) {
@@ -442,7 +473,7 @@ void SettingsActivity::setCurrentSettingsForCategory() {
       } else if (activeSubmenu == SettingAction::DisplayFrontlight) {
         currentSettings = &displayFrontlightSettings;
       } else {
-        currentSettings = &displaySettings;
+        currentSettings = skerbPageMode() ? &skerbDisplaySettings : &displaySettings;
       }
       break;
     case 1:
@@ -582,6 +613,16 @@ void SettingsActivity::openSubmenu(SettingAction action) {
 }
 
 void SettingsActivity::closeSubmenu() {
+  if (skerbPageMode() && skerbTileSubmenu != SettingAction::None && activeSubmenu == skerbTileSubmenu) {
+    // Back from a one-submenu tile (Light, Sleep, Updates) goes straight back to the Settings tiles.
+    activeSubmenu = SettingAction::None;
+    parentSubmenu = SettingAction::None;
+    skerbTileSubmenu = SettingAction::None;
+    skerbTile = -1;
+    skerbGrid = true;
+    requestUpdate();
+    return;
+  }
   const SettingAction closedSubmenu = activeSubmenu;
   activeSubmenu = parentSubmenu;
   parentSubmenu = SettingAction::None;
@@ -1081,6 +1122,29 @@ void SettingsActivity::onEnter() {
   requestUpdate();
 }
 
+const char* SettingsActivity::skerbTileTitle(const int tile) const {
+  switch (tile) {
+    case 0:
+      return tr(STR_CAT_DISPLAY);
+    case 1:
+      return tr(STR_SKERB_SETTINGS_READING);
+    case 2:
+      return tr(STR_CAT_CONTROLS);
+    case 3:
+      return tr(STR_SKERB_TRAY_LIGHT);
+    case 4:
+      return tr(STR_SKERB_SETTINGS_SLEEP);
+    case 5:
+      return tr(STR_SKERB_SETTINGS_UPDATES);
+    case 6:
+      return tr(STR_CAT_SYSTEM);
+    case 7:
+      return tr(STR_ABOUT);
+    default:
+      return tr(STR_SETTINGS_TITLE);
+  }
+}
+
 void SettingsActivity::loopSkerbGrid() {
   if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
       TouchHeaderBackButton::wasTapped(mappedInput, renderer, tr(STR_SETTINGS_TITLE))) {
@@ -1091,14 +1155,33 @@ void SettingsActivity::loopSkerbGrid() {
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return;
   int picked = -1;
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i <= kSkerbTileCount; ++i) {
     const Rect& r = skerbGridTiles[i];
-    if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) picked = i;
+    if (r.width > 0 && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) picked = i;
   }
   if (picked < 0) return;
+  app.clearTapFlash();
+  if (picked == kSkerbTileCount) {
+    // SD card firmware update, always one tap from the Settings landing.
+    startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput),
+                           [this](const ActivityResult&) { requestUpdate(); });
+    return;
+  }
+  if (picked == 7) {
+    auto about = makeUniqueNoThrow<AboutActivity>(renderer, mappedInput);
+    if (!about) {
+      LOG_ERR("SET", "OOM: About activity");
+      return;
+    }
+    startActivityForResult(std::move(about), [this](const ActivityResult&) { requestUpdate(); });
+    return;
+  }
+  // Every other tile opens its own page with every one of its options; no category tabs.
   selectedSettingIndex = 0;
   topIndex = 0;
   skerbGrid = false;
+  skerbTile = picked;
+  skerbTileSubmenu = SettingAction::None;
   switch (picked) {
     case 0:  // Display
       enterCategory(0);
@@ -1106,20 +1189,28 @@ void SettingsActivity::loopSkerbGrid() {
     case 1:  // Reading
       enterCategory(1);
       break;
-    case 2:  // Sleep: the timers (time to sleep, hidden books sleep, wake back to page) live in System > Device
-      enterCategory(categoryCount - 1);
-      openSubmenu(SettingAction::SystemDevice);
+    case 2:  // Controls
+      enterCategory(2);
       break;
-    case 3:  // System
+    case 3:  // Light: the frontlight page
+      enterCategory(0);
+      skerbTileSubmenu = SettingAction::DisplayFrontlight;
+      openSubmenu(SettingAction::DisplayFrontlight);
+      break;
+    case 4:  // Sleep: sleep picture + time to sleep, hidden books sleep, wake back to page
+      enterCategory(0);
+      skerbTileSubmenu = SettingAction::SkerbSleep;
+      openSubmenu(SettingAction::SkerbSleep);
+      break;
+    case 5:  // Updates: wireless, SD card, changelog, about
+      enterCategory(categoryCount - 1);
+      skerbTileSubmenu = SettingAction::SkerbUpdates;
+      openSubmenu(SettingAction::SkerbUpdates);
+      break;
+    default:  // System
       enterCategory(categoryCount - 1);
       break;
-    default:  // SD card firmware update, always one tap from the Settings landing
-      skerbGrid = true;
-      startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput),
-                             [this](const ActivityResult&) { requestUpdate(); });
-      return;
   }
-  app.clearTapFlash();
   requestUpdate();
 }
 
@@ -1128,42 +1219,38 @@ void SettingsActivity::renderSkerbGrid() {
   TouchHeaderBackButton::drawCompact(renderer, tr(STR_SETTINGS_TITLE));
   const int w = renderer.getScreenWidth();
   const int h = renderer.getScreenHeight();
-  constexpr int kSide = 24;
-  constexpr int kGap = 18;
+  constexpr int kSide = 20;
+  constexpr int kGap = 12;
+  constexpr int kSdH = 52;
+  const int top = TouchHeaderBackButton::compactHeaderRect(renderer).y +
+                  TouchHeaderBackButton::compactHeaderRect(renderer).height + kGap;
+  const int rows = kSkerbTileCount / 2;
   const int tileW = (w - 2 * kSide - kGap) / 2;
-  const int tileH = tileW;
-  const int top = 96;
-  struct Tile {
-    const skerb_style::Icon* icon;
-    const char* label;
-  };
-  const Tile tiles[4] = {{&skerbie_art::Display64, tr(STR_CAT_DISPLAY)},
-                         {&skerbie_art::Page64, tr(STR_SKERB_SETTINGS_READING)},
-                         {&skerbie_art::Sleep64, tr(STR_SKERB_SETTINGS_SLEEP)},
-                         {&skerbie_art::System64, tr(STR_CAT_SYSTEM)}};
-  for (int i = 0; i < 4; ++i) {
+  const int tileH = std::max(80, (h - top - kSdH - kGap * (rows + 1) - 8) / rows);
+  const skerb_style::Icon* icons[kSkerbTileCount] = {
+      &skerbie_art::Display64, &skerbie_art::Page64,   &skerbie_art::Settings64, &skerbie_art::Light64,
+      &skerbie_art::Sleep64,   &skerbie_art::Rotate64, &skerbie_art::System64,   &skerbie_art::Info64};
+  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+  for (int i = 0; i < kSkerbTileCount; ++i) {
     const Rect r{kSide + (i % 2) * (tileW + kGap), top + (i / 2) * (tileH + kGap), tileW, tileH};
     skerbGridTiles[i] = r;
     SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
-    const auto& icon = *tiles[i].icon;
-    const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
-    const int contentH = icon.h + 12 + lineH;
+    const auto& icon = *icons[i];
+    const char* label = skerbTileTitle(i);
+    const int contentH = icon.h + 8 + lineH;
     const int iy = r.y + (r.height - contentH) / 2;
     SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iy);
-    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, tiles[i].label, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iy + icon.h + 12, tiles[i].label, true,
-                      EpdFontFamily::BOLD);
+    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iy + icon.h + 8, label, true, EpdFontFamily::BOLD);
   }
   // SD card firmware update stays one tap away (standing rule: recovery never behind deep menus).
-  const int sdY = top + 2 * tileH + 2 * kGap;
-  const Rect sd{kSide, sdY, w - 2 * kSide, 56};
-  skerbGridTiles[4] = sd;
+  const int sdY = top + rows * (tileH + kGap);
+  const Rect sd{kSide, sdY, w - 2 * kSide, kSdH};
+  skerbGridTiles[kSkerbTileCount] = sd;
   SkerbTheme::drawPixelButton(renderer, sd.x, sd.y, sd.width, sd.height, false);
   const char* sdLabel = tr(STR_SD_FIRMWARE_UPDATE);
-  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
   renderer.drawText(UI_12_FONT_ID, sd.x + (sd.width - renderer.getTextWidth(UI_12_FONT_ID, sdLabel)) / 2,
                     sd.y + (sd.height - lineH) / 2, sdLabel);
-  (void)h;
   renderer.displayBuffer();
 }
 
@@ -1210,6 +1297,8 @@ void SettingsActivity::closeRootSettings() {
   if (skerbGridEnabled && !skerbGrid) {
     // Back from a category list returns to the Skerb Settings grid.
     skerbGrid = true;
+    skerbTile = -1;
+    skerbTileSubmenu = SettingAction::None;
     activeSubmenu = SettingAction::None;
     parentSubmenu = SettingAction::None;
     requestUpdate();
@@ -1335,7 +1424,9 @@ void SettingsActivity::loop() {
   }
 
   const auto& metrics = UITheme::getInstance().getMetrics();
-  if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, settingsHeaderTitle(isFileBrowserView()))) {
+  if (TouchHeaderBackButton::wasTapped(
+          mappedInput, renderer,
+          skerbPageMode() ? skerbTileTitle(skerbTile) : settingsHeaderTitle(isFileBrowserView()))) {
     if (!isFileBrowserView() && activeSubmenu != SettingAction::None) {
       closeSubmenu();
       requestUpdate();
@@ -2015,110 +2106,116 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     screen.insetContent(fui::Insets{0, 0, static_cast<int16_t>(footerReserve), 0});
   }
 
-  // Category tabs. The selected pill dims to a dither when the selection is
-  // down in the list (the legacy focused/unfocused tab distinction).
-  fui::TabItem tabs[categoryCount];
-  for (int i = 0; i < categoryCount; i++) {
-    tabs[i].label = I18N.get(categoryNames[i]);
-    tabs[i].value = static_cast<int16_t>(i);
-    tabs[i].selected = selectedCategoryIndex == i;
-  }
-  fui::TabBarProps tabProps;
-  tabProps.tabs = tabs;
-  tabProps.count = categoryCount;
-  tabProps.action = ACTION_TAB;
-  tabProps.inputMask = fui::InputTouch;
-  // Small text: four category labels share the band, the body font truncates.
-  tabProps.text = screen.theme().smallText;
-  // Pill wraps the label with real padding; the band grows with the scaled
-  // font when the theme's tabBarHeight is too short for it. Keep the horizontal
-  // padding tight: four equal slots share the band, so wide labels (e.g.
-  // "Controls") truncate to an ellipsis at large UI scales when the pill eats
-  // too much width. Vertical padding stays for the pill height.
-  tabProps.tabInset = fui::Insets{2, 2, 4, 2};
-  tabProps.contentInset = fui::Insets{2, 4, 2, 4};
-  const int16_t tabLineHeight = screen.target().lineHeight(screen.theme().smallText.font);
-  const int16_t preferredTabHeight =
-      mappedInput.hasTouch() ? TOUCH_TAB_BAR_HEIGHT : static_cast<int16_t>(metrics.tabBarHeight);
-  const int16_t tabBand = preferredTabHeight > tabLineHeight + 10 ? preferredTabHeight : tabLineHeight + 10;
-  // Legacy Lyra two-state treatment: with the selection on the tab band, the
-  // band fills gray and the active tab is a solid pill; with the selection
-  // down in the list, the band is plain and the active tab keeps a gray box
-  // with an underline. The 1px rule under the band is always there.
-  const bool tabsFocused = selectedSettingIndex == 0;
-  const bool borderedTabs = metrics.tabBarAppearance == ThemeTabBarAppearance::BorderedText ||
-                            metrics.tabBarAppearance == ThemeTabBarAppearance::Underline;
-  const bool roundedRaffTabs = SETTINGS.uiTheme == CrossPointSettings::UI_THEME::ROUNDEDRAFF;
-  tabProps.divider = true;
-  fui::StyleSet tabStyles;
-  if (roundedRaffTabs) {
-    // RoundedRaff's tabs have always sat on white, with the selected pill
-    // turning dark gray after focus moves into the settings list.
-    tabStyles.explicitlySet = true;
-    tabStyles.normal.foreground = fui::Paint::solid(fui::Color::Black);
-    tabStyles.selected.background = fui::Paint::solid(tabsFocused ? fui::Color::Black : fui::Color::DarkGray);
-    tabStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
-    tabStyles.selected.radius = 18;
-    tabStyles.focused = tabStyles.selected;
-    tabStyles.active = tabStyles.selected;
-    tabProps.tabStyles = tabStyles;
-  } else if (!borderedTabs) {
-    tabStyles.explicitlySet = true;
-    tabStyles.normal.foreground = fui::Paint::solid(fui::Color::Black);
-    if (tabsFocused) {
-      tabStyles.selected.background = fui::Paint::solid(fui::Color::Black);
-      tabStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
-      tabStyles.selected.radius = screen.theme().listRowRadius;
-    } else {
-      tabStyles.selected.background = fui::Paint::dither(fui::Color::LightGray);
-      tabStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
-      // Let the selected underline meet the shared bottom divider, as in the
-      // original Lyra tab bar. The default bottom inset leaves a visible gap.
-      tabProps.tabInset.bottom = 0;
-      tabProps.selectedUnderline = 2;
+  // Skerb tile pages have no category tabs: the page is the tile, Back returns to the tiles.
+  if (skerbPageMode()) {
+    screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  } else {
+    // Category tabs. The selected pill dims to a dither when the selection is
+    // down in the list (the legacy focused/unfocused tab distinction).
+    fui::TabItem tabs[categoryCount];
+    for (int i = 0; i < categoryCount; i++) {
+      tabs[i].label = I18N.get(categoryNames[i]);
+      tabs[i].value = static_cast<int16_t>(i);
+      tabs[i].selected = selectedCategoryIndex == i;
     }
-    // Focus/flash states keep the pill instead of falling back to an unset
-    // (blank) style.
-    tabStyles.focused = tabStyles.selected;
-    tabStyles.active = tabStyles.selected;
-    tabProps.tabStyles = tabStyles;
-  }
+    fui::TabBarProps tabProps;
+    tabProps.tabs = tabs;
+    tabProps.count = categoryCount;
+    tabProps.action = ACTION_TAB;
+    tabProps.inputMask = fui::InputTouch;
+    // Small text: four category labels share the band, the body font truncates.
+    tabProps.text = screen.theme().smallText;
+    // Pill wraps the label with real padding; the band grows with the scaled
+    // font when the theme's tabBarHeight is too short for it. Keep the horizontal
+    // padding tight: four equal slots share the band, so wide labels (e.g.
+    // "Controls") truncate to an ellipsis at large UI scales when the pill eats
+    // too much width. Vertical padding stays for the pill height.
+    tabProps.tabInset = fui::Insets{2, 2, 4, 2};
+    tabProps.contentInset = fui::Insets{2, 4, 2, 4};
+    const int16_t tabLineHeight = screen.target().lineHeight(screen.theme().smallText.font);
+    const int16_t preferredTabHeight =
+        mappedInput.hasTouch() ? TOUCH_TAB_BAR_HEIGHT : static_cast<int16_t>(metrics.tabBarHeight);
+    const int16_t tabBand = preferredTabHeight > tabLineHeight + 10 ? preferredTabHeight : tabLineHeight + 10;
+    // Legacy Lyra two-state treatment: with the selection on the tab band, the
+    // band fills gray and the active tab is a solid pill; with the selection
+    // down in the list, the band is plain and the active tab keeps a gray box
+    // with an underline. The 1px rule under the band is always there.
+    const bool tabsFocused = selectedSettingIndex == 0;
+    const bool borderedTabs = metrics.tabBarAppearance == ThemeTabBarAppearance::BorderedText ||
+                              metrics.tabBarAppearance == ThemeTabBarAppearance::Underline;
+    const bool roundedRaffTabs = SETTINGS.uiTheme == CrossPointSettings::UI_THEME::ROUNDEDRAFF;
+    tabProps.divider = true;
+    fui::StyleSet tabStyles;
+    if (roundedRaffTabs) {
+      // RoundedRaff's tabs have always sat on white, with the selected pill
+      // turning dark gray after focus moves into the settings list.
+      tabStyles.explicitlySet = true;
+      tabStyles.normal.foreground = fui::Paint::solid(fui::Color::Black);
+      tabStyles.selected.background = fui::Paint::solid(tabsFocused ? fui::Color::Black : fui::Color::DarkGray);
+      tabStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
+      tabStyles.selected.radius = 18;
+      tabStyles.focused = tabStyles.selected;
+      tabStyles.active = tabStyles.selected;
+      tabProps.tabStyles = tabStyles;
+    } else if (!borderedTabs) {
+      tabStyles.explicitlySet = true;
+      tabStyles.normal.foreground = fui::Paint::solid(fui::Color::Black);
+      if (tabsFocused) {
+        tabStyles.selected.background = fui::Paint::solid(fui::Color::Black);
+        tabStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
+        tabStyles.selected.radius = screen.theme().listRowRadius;
+      } else {
+        tabStyles.selected.background = fui::Paint::dither(fui::Color::LightGray);
+        tabStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
+        // Let the selected underline meet the shared bottom divider, as in the
+        // original Lyra tab bar. The default bottom inset leaves a visible gap.
+        tabProps.tabInset.bottom = 0;
+        tabProps.selectedUnderline = 2;
+      }
+      // Focus/flash states keep the pill instead of falling back to an unset
+      // (blank) style.
+      tabStyles.focused = tabStyles.selected;
+      tabStyles.active = tabStyles.selected;
+      tabProps.tabStyles = tabStyles;
+    }
 #if CROSSINK_APP_CAP_TOUCH
-  if (landscapeTouch) {
-    // Landscape has width to spare but little vertical room. Keep categories
-    // in a left rail so the settings list can use the full remaining height.
-    const fui::Rect body = screen.body();
-    const int16_t railWidth = static_cast<int16_t>(body.width / 4);
-    int16_t tabY = body.y;
-    for (int i = 0; i < categoryCount; ++i) {
-      const int16_t tabHeight =
-          static_cast<int16_t>(i == categoryCount - 1 ? body.bottom() - tabY : body.height / categoryCount);
-      const fui::Rect tabRect{body.x, tabY, railWidth, tabHeight};
-      fui::TabBarProps railProps = tabProps;
-      railProps.tabs = &tabs[i];
-      railProps.count = 1;
+    if (landscapeTouch) {
+      // Landscape has width to spare but little vertical room. Keep categories
+      // in a left rail so the settings list can use the full remaining height.
+      const fui::Rect body = screen.body();
+      const int16_t railWidth = static_cast<int16_t>(body.width / 4);
+      int16_t tabY = body.y;
+      for (int i = 0; i < categoryCount; ++i) {
+        const int16_t tabHeight =
+            static_cast<int16_t>(i == categoryCount - 1 ? body.bottom() - tabY : body.height / categoryCount);
+        const fui::Rect tabRect{body.x, tabY, railWidth, tabHeight};
+        fui::TabBarProps railProps = tabProps;
+        railProps.tabs = &tabs[i];
+        railProps.count = 1;
+        if (!roundedRaffTabs && !borderedTabs && tabsFocused) {
+          screen.target().fill(tabRect, fui::Paint::dither(fui::Color::LightGray));
+        }
+        drawUiTabBar(screen, railProps, tabRect, metrics.tabBarAppearance);
+        tabY = static_cast<int16_t>(tabY + tabHeight);
+      }
+      screen.target().fill(fui::Rect{static_cast<int16_t>(body.x + railWidth - 1), body.y, 1, body.height},
+                           fui::Paint::solid(fui::Color::Black));
+      screen.insetContent(fui::Insets{0, 0, 0, static_cast<int16_t>(railWidth + metrics.verticalSpacing)});
+    } else
+#endif
+    {
+      const fui::Rect tabRect = screen.takeTop(tabBand);
       if (!roundedRaffTabs && !borderedTabs && tabsFocused) {
         screen.target().fill(tabRect, fui::Paint::dither(fui::Color::LightGray));
       }
-      drawUiTabBar(screen, railProps, tabRect, metrics.tabBarAppearance);
-      tabY = static_cast<int16_t>(tabY + tabHeight);
+      drawUiTabBar(screen, tabProps, tabRect, metrics.tabBarAppearance);
+      screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
     }
-    screen.target().fill(fui::Rect{static_cast<int16_t>(body.x + railWidth - 1), body.y, 1, body.height},
-                         fui::Paint::solid(fui::Color::Black));
-    screen.insetContent(fui::Insets{0, 0, 0, static_cast<int16_t>(railWidth + metrics.verticalSpacing)});
-  } else
-#endif
-  {
-    const fui::Rect tabRect = screen.takeTop(tabBand);
-    if (!roundedRaffTabs && !borderedTabs && tabsFocused) {
-      screen.target().fill(tabRect, fui::Paint::dither(fui::Color::LightGray));
-    }
-    drawUiTabBar(screen, tabProps, tabRect, metrics.tabBarAppearance);
-    screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-  }
+  }  // skerbPageMode
 
   const StrId submenuTitle = activeSubmenuTitleId();
-  if (submenuTitle != StrId::STR_NONE_OPT) {
+  // A tile that is one submenu already names it in the header.
+  if (submenuTitle != StrId::STR_NONE_OPT && !(skerbPageMode() && activeSubmenu == skerbTileSubmenu)) {
     fui::TextStyle titleStyle = screen.theme().smallText;
     titleStyle.bold = true;
     titleStyle.maxLines = 1;
@@ -2197,7 +2294,7 @@ void SettingsActivity::render(RenderLock&&) {
 
   const auto pageWidth = renderer.getScreenWidth();
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const char* title = settingsHeaderTitle(isFileBrowserView());
+  const char* title = skerbPageMode() ? skerbTileTitle(skerbTile) : settingsHeaderTitle(isFileBrowserView());
 
   if (mappedInput.hasTouchHardware()) {
     TouchHeaderBackButton::drawCompact(renderer, title);

@@ -23,6 +23,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/network/CalibreConnectActivity.h"
 #include "activities/network/StatsUploadActivity.h"
+#include "activities/settings/OtaUpdateActivity.h"
 #include "components/CompactHeader.h"
 #include "components/TouchActionButtons.h"
 #include "components/TouchHeaderBackButton.h"
@@ -307,17 +308,27 @@ void CrossPointWebServerActivity::startWifiSelection(const bool autoConnect) {
 }
 
 namespace {
-// Skerb: "Change network" button at the bottom of the joined-network transfer screen (touch devices).
+#if defined(SKERB_ENABLE_UPSTREAM_OTA) || defined(SIMULATOR)
+constexpr bool kSkerbUpdatesButton = true;
+#else
+constexpr bool kSkerbUpdatesButton = false;
+#endif
+
+// Skerb: buttons at the bottom of the joined-network transfer screen (touch devices): a big "Check for updates"
+// (Dec 21, wireless updates from GitHub) above "Change network". Index 0 = updates when shown.
 TouchActionButtons::Layout changeNetworkButton(const GfxRenderer& renderer) {
   auto& theme = UITheme::getInstance();
   const auto& metrics = theme.getMetrics();
   const Rect safe = theme.getScreenSafeArea(renderer, true, false);
-  const int top = safe.y + safe.height - metrics.verticalSpacing * 4 - TouchActionButtons::kDefaultHeight;
+  const int count = kSkerbUpdatesButton ? 2 : 1;
+  const int total = TouchActionButtons::kDefaultHeight * count + TouchActionButtons::kDefaultGap * (count - 1);
+  const int top = safe.y + safe.height - metrics.verticalSpacing * 4 - total;
   return TouchActionButtons::vertical(
-      Rect{safe.x + metrics.contentSidePadding, top, std::max(1, safe.width - metrics.contentSidePadding * 2),
-           TouchActionButtons::kDefaultHeight},
-      1);
+      Rect{safe.x + metrics.contentSidePadding, top, std::max(1, safe.width - metrics.contentSidePadding * 2), total},
+      count);
 }
+constexpr int kUpdatesIndex = kSkerbUpdatesButton ? 0 : -2;
+constexpr int kChangeNetworkIndex = kSkerbUpdatesButton ? 1 : 0;
 }  // namespace
 
 void CrossPointWebServerActivity::onWifiSelectionComplete(const bool connected) {
@@ -475,8 +486,19 @@ void CrossPointWebServerActivity::loop() {
     if (!isApMode) {
       int tx = 0;
       int ty = 0;
-      const bool tapped = mappedInput.hasTouch() && mappedInput.wasScreenTapped(tx, ty) &&
-                          TouchActionButtons::indexAt(changeNetworkButton(renderer), tx, ty) == 0;
+      const int tappedIndex = mappedInput.hasTouch() && mappedInput.wasScreenTapped(tx, ty)
+                                  ? TouchActionButtons::indexAt(changeNetworkButton(renderer), tx, ty)
+                                  : -1;
+      if (kSkerbUpdatesButton && tappedIndex == kUpdatesIndex) {
+        // Free the transfer server's sockets and RAM for the TLS download, then check on this same connection.
+        LOG_INF("WEBACT", "Check for updates requested");
+        MDNS.end();
+        stopWebServer();
+        startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput),
+                               [this](const ActivityResult&) { exitToOrigin(); });
+        return;
+      }
+      const bool tapped = tappedIndex == kChangeNetworkIndex;
       if (tapped || mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
         LOG_INF("WEBACT", "Change network requested");
         MDNS.end();
@@ -682,8 +704,13 @@ void CrossPointWebServerActivity::renderServerRunning() const {
       mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_EXIT)), isApMode ? "" : tr(STR_CHANGE_NETWORK), "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (!isApMode && mappedInput.hasTouch()) {
-    const char* buttonLabels[1] = {tr(STR_CHANGE_NETWORK)};
-    TouchActionButtons::draw(renderer, changeNetworkButton(renderer), buttonLabels, -1, -1, UI_10_FONT_ID);
+    if (kSkerbUpdatesButton) {
+      const char* buttonLabels[2] = {tr(STR_SKERB_CHECK_UPDATES_BIG), tr(STR_CHANGE_NETWORK)};
+      TouchActionButtons::draw(renderer, changeNetworkButton(renderer), buttonLabels, 0, -1, UI_10_FONT_ID);
+    } else {
+      const char* buttonLabels[1] = {tr(STR_CHANGE_NETWORK)};
+      TouchActionButtons::draw(renderer, changeNetworkButton(renderer), buttonLabels, -1, -1, UI_10_FONT_ID);
+    }
   }
 }
 

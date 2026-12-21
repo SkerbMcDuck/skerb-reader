@@ -66,6 +66,8 @@ enum class SettingAction {
   ClockSync,
   UsbDrive,
   SwitchToTools,
+  SkerbSleep,    // Skerb Settings tile: sleep picture + timers in one page
+  SkerbUpdates,  // Skerb Settings tile: wireless update, SD card update, changelog, about
 };
 
 struct SettingInfo {
@@ -256,7 +258,16 @@ class SettingsActivity final : public Activity {
   // firmware update. A tile opens that category's list; Back from the list returns here.
   bool skerbGridEnabled = false;
   bool skerbGrid = false;
-  Rect skerbGridTiles[5]{};
+  static constexpr int kSkerbTileCount = 8;
+  Rect skerbGridTiles[kSkerbTileCount + 1]{};            // eight tiles plus the SD card update button
+  int skerbTile = -1;                                    // the tile whose page is open, -1 on the grid
+  SettingAction skerbTileSubmenu = SettingAction::None;  // a tile that is one submenu (Light, Sleep, Updates)
+  std::vector<SettingInfo> skerbSleepSettings;
+  // Display tile: the Display page without Sleep Screen / Frontlight, which have their own tiles.
+  std::vector<SettingInfo> skerbDisplaySettings;
+  std::vector<SettingInfo> skerbUpdatesSettings;
+  bool skerbPageMode() const { return skerbGridEnabled && !skerbGrid && skerbTile >= 0; }
+  const char* skerbTileTitle(int tile) const;
   void loopSkerbGrid();
   void renderSkerbGrid();
   int selectedSettingIndex = 0;

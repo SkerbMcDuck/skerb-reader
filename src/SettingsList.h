@@ -847,7 +847,7 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   addSettingByName(readerSettings, allSettings, StrId::STR_EMBEDDED_STYLE);
   addSettingByName(readerSettings, allSettings, StrId::STR_IMAGES);
   addSettingByName(readerSettings, allSettings, StrId::STR_DICTIONARY);
-  // Skerb (Dec 19 settings cleanup): Indexing method hidden; its saved value still applies.
+  addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
   return readerSettings;
 }
 
@@ -876,9 +876,11 @@ inline std::vector<SettingInfo> buildReaderFontSettingsList(const std::vector<Se
   addSettingByName(settings, allSettings, StrId::STR_TWO_TONE_TEXT_AA);
 #endif
   addSettingByName(settings, allSettings, StrId::STR_TEXT_DARKNESS);
-  // Skerb (Dec 19 settings cleanup): Focus reading, Guide reading, Ruled lines and SD font size range hidden; their
-  // saved values still apply.
+  addSettingByName(settings, allSettings, StrId::STR_FOCUS_READING);
+  addSettingByName(settings, allSettings, StrId::STR_GUIDE_READING);
+  addSettingByName(settings, allSettings, StrId::STR_RULED_LINES);
   settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_FONTS, SettingAction::DownloadFonts));
+  addSettingByName(settings, allSettings, StrId::STR_SD_FONT_SIZE_RANGE);
   return settings;
 }
 
@@ -1056,11 +1058,12 @@ inline std::vector<SettingInfo> buildControlsSideButtonSettingsList(const std::v
   if (hasChord) {
     addSettingByName(settings, allSettings, StrId::STR_SIDE_BUTTON_CHORD);
   }
-  // Skerb (Dec 19 settings cleanup): long-press remaps hidden; saved values still apply.
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_LEFT));
   addSettingByKey(settings, allSettings, "sideButtonUpShort");
+  addSettingByKey(settings, allSettings, "sideButtonUpLong");
   settings.push_back(SettingInfo::SectionHeader(StrId::STR_DIR_RIGHT));
   addSettingByKey(settings, allSettings, "sideButtonDownShort");
+  addSettingByKey(settings, allSettings, "sideButtonDownLong");
   return settings;
 }
 
@@ -1090,6 +1093,9 @@ inline std::vector<SettingInfo> buildGroupedDisplaySettingsList(const std::vecto
   }
   addDisplaySetting(StrId::STR_UI_SCALE);
   addDisplaySetting(StrId::STR_SUNLIGHT_FADING_FIX);
+  // Skerb Home choices (Dec 21): title/author line and reading progress under the Home cover.
+  addDisplaySetting(StrId::STR_SKERB_HOME_SHOW_INFO);
+  addDisplaySetting(StrId::STR_SKERB_HOME_SHOW_PROGRESS);
 
   return displaySettings;
 }
@@ -1127,7 +1133,9 @@ inline std::vector<SettingInfo> buildDisplaySleepSettingsList(const std::vector<
   };
 
   addSleepSetting(StrId::STR_SLEEP_SCREEN, StrId::STR_SLEEP_SCREEN_WALLPAPER);
-  // Skerb (Dec 19 settings cleanup): sleep shows pictures, so the cover mode/filter and quick resume rows are hidden.
+  addSleepSetting(StrId::STR_SLEEP_COVER_MODE, StrId::STR_SLEEP_COVER_MODE);
+  addSleepSetting(StrId::STR_SLEEP_COVER_FILTER, StrId::STR_SLEEP_COVER_FILTER);
+  addSleepSetting(StrId::STR_QUICK_RESUME_TIMEOUT, StrId::STR_QUICK_RESUME_TIMEOUT);
 
   return sleepSettings;
 }
@@ -1143,10 +1151,13 @@ inline std::vector<SettingInfo> buildSystemSettingsParentList(const std::vector<
 #if CROSSINK_APP_CAP_USB_DRIVE
   systemSettings.push_back(SettingInfo::Action(StrId::STR_USB_DRIVE, SettingAction::UsbDrive));
 #endif
-  systemSettings.push_back(SettingInfo::Action(StrId::STR_SWITCH_TO_TOOLS, SettingAction::SwitchToTools));
+  // Skerb (Dec 21): Switch to Tools lives in System > Advanced now; the secret crest on Home is the usual way in.
+#ifdef SKERB_ENABLE_UPSTREAM_OTA
+  // Skerb wireless updates: Reader and Tools builds from the public skerb-firmware releases.
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
+#endif
 #if !FREEINK_DEVICE_PICCO
   // Picco retains the vendor recovery slot and has no spare application slot.
-  // Skerb Reader: no online update check. It would install upstream CrossInk over this fork.
   systemSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
 #endif
   systemSettings.push_back(SettingInfo::Action(StrId::STR_RELEASE_NOTES, SettingAction::ReleaseNotes));
@@ -1171,6 +1182,7 @@ inline std::vector<SettingInfo> buildSystemAdvancedSettingsList(const std::vecto
     settings.back().enumStringValues = {label, "15 dBm", "8.5 dBm", "5 dBm", "2 dBm"};
   }
   // Skerb (Dec 19 settings cleanup): rarely used rows gathered here.
+  settings.push_back(SettingInfo::Action(StrId::STR_SWITCH_TO_TOOLS, SettingAction::SwitchToTools));
   settings.push_back(SettingInfo::Action(StrId::STR_DOWNLOAD_LANGUAGES, SettingAction::DownloadLanguages));
   addSettingByName(settings, allSettings, StrId::STR_SHOW_HIDDEN_FILES);
   addSettingByName(settings, allSettings, StrId::STR_HIDE_FILE_EXTENSION);

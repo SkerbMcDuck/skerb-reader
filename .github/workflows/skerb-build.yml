@@ -62,3 +62,31 @@ jobs:
             --target "$GITHUB_SHA" --prerelease \
             --title "Skerb Reader ${branch} (${short})" \
             --notes "X4 Pro build of ${branch} at ${short}. Install with Settings > System > SD Card Firmware Update."
+
+      # Skerb wireless updates (Dec 21): publish a full release v2.0.0.<build> that the Reader's
+      # "Check for updates" finds through /releases/latest (prereleases are skipped there).
+      # Only for the Skerb dev branch and main, once per RELEASE_NOTES_REVISION. Assets:
+      # firmware-x4-pro.bin (this build) and skerb-tools.bin (release/skerb-tools.bin in the repo).
+      # GitHub adds a sha256 digest per asset, which the Reader checks before installing.
+      - name: Publish wireless update release
+        if: github.ref_name == 'claude/project-thread-gr3nh2' || github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rev=$(sed -n 's/.*RELEASE_NOTES_REVISION *= *\([0-9][0-9]*\).*/\1/p' src/ReleaseNotes.h | head -1)
+          if [ -z "$rev" ]; then echo "No RELEASE_NOTES_REVISION"; exit 1; fi
+          tag="v2.0.0.${rev}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already published; bump RELEASE_NOTES_REVISION for a new one."
+            exit 0
+          fi
+          mkdir -p upload
+          cp .pio/build/x4-pro/firmware.bin upload/firmware-x4-pro.bin
+          if [ -f release/skerb-tools.bin ]; then cp release/skerb-tools.bin upload/skerb-tools.bin; fi
+          notes=release/NOTES.md
+          [ -f "$notes" ] || { echo "Build ${rev}" > /tmp/notes.md; notes=/tmp/notes.md; }
+          gh release create "$tag" upload/*.bin \
+            --target "$GITHUB_SHA" --latest \
+            --title "Skerb Reader build ${rev}" \
+            --notes-file "$notes"

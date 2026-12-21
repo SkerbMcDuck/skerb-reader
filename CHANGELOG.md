@@ -1,5 +1,14 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (Dec 21 build 25, wireless updates)
+- Check for updates downloads new Reader and Tools builds from the private skerb-reader GitHub releases over Wi-Fi, using a read-only key in `github-token.txt` on the SD card. Shows the build date and release notes before installing.
+- Check for updates button on the Join Wi-Fi screen, Settings > System and Settings > Updates.
+- CI publishes a full release `v2.0.0.<build>` with `firmware-x4-pro.bin` and `skerb-tools.bin` for each new release-notes revision.
+
+### Changed (Dec 21 build 25, Settings tiles)
+- Settings is an 8-tile menu (Display, Reading, Controls, Light, Sleep, Updates, System, About); each tile is its own page without category tabs.
+- Settings rows hidden on Dec 19 are back; Home title/author and Home progress toggles now show in Display; Switch to Tools moved to System > Advanced.
+
 ### Changed (Dec 21 everything build, Skerbie Art 01)
 
 - Skerbie Art 01 (ChatGPT, approved by George) replaces the stand-in icons: Home tray, in-book panel, pull-down tray, Settings grid, Connections tiles, the Tools crest (light and dark), Preparing eye, error eyes, the SD update altar and one fallback cover.
