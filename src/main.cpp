@@ -400,6 +400,30 @@ using BootResume = SleepWakePolicy::Resume;
 // Quick Resume sleep keeps its own resume-to-page behavior because it shows the retained page on wake.
 static bool skerbWakeToHome() { return SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME; }
 
+// Skerb resume window: when the reader went to sleep inside a book and wakes again within the chosen minutes, it goes
+// straight back to the page instead of the hidden-books Home. The sleep time is kept in RTC memory, which survives
+// deep sleep but not power loss, so a real power-up always lands on Home.
+RTC_NOINIT_ATTR uint32_t skerbSleptAtMagic;
+RTC_NOINIT_ATTR uint32_t skerbSleptAtSeconds;
+constexpr uint32_t SKERB_SLEPT_AT_MAGIC = 0x5EEB51EE;
+
+static void noteSkerbSleepTime() {
+  skerbSleptAtSeconds = static_cast<uint32_t>(time(nullptr));
+  skerbSleptAtMagic = SKERB_SLEPT_AT_MAGIC;
+}
+
+static bool skerbWakeInsideResumeWindow() {
+  const bool valid = skerbSleptAtMagic == SKERB_SLEPT_AT_MAGIC;
+  skerbSleptAtMagic = 0;  // one use per sleep
+  const uint32_t windowSeconds = SETTINGS.skerbResumeWindowSeconds();
+  if (!valid || windowSeconds == 0) return false;
+  const uint32_t now = static_cast<uint32_t>(time(nullptr));
+  const bool inside = now >= skerbSleptAtSeconds && now - skerbSleptAtSeconds <= windowSeconds;
+  LOG_INF("MAIN", "Resume window %lus, asleep %lus: %s", static_cast<unsigned long>(windowSeconds),
+          static_cast<unsigned long>(now - skerbSleptAtSeconds), inside ? "back to the page" : "Home");
+  return inside;
+}
+
 // Latched true once enterDeepSleep() commits to sleeping, before it tears down
 // the current activity. WiFi activities call silentRestart() in onExit() to
 // clear heap fragmentation on the way out, but deep sleep is a full chip reset
@@ -1266,6 +1290,7 @@ void enterDeepSleep(bool fromTimeout) {
 #endif
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  noteSkerbSleepTime();
 
   const bool isQuickResumeSleep = SETTINGS.usesQuickResumeSleep(fromTimeout);
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
@@ -1918,8 +1943,9 @@ void setup() {
     // by network screens. Keep X3's existing full refresh behavior unchanged.
     const auto homeRefreshMode = gpio.deviceIsX3() ? HalDisplay::FULL_REFRESH : HalDisplay::HALF_REFRESH;
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
-  } else if (skerbWakeToHome() || APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
+  } else if ((skerbWakeToHome() && !skerbWakeInsideResumeWindow()) || APP_STATE.openEpubPath.empty() ||
+             !APP_STATE.lastSleepFromReader || mappedInputManager.isPressed(MappedInputManager::Button::Back) ||
+             APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
     // crashed (indicated by readerActivityLoadCount > 0). Skerb Reader always lands on Home after a wake or cold
     // boot so the current book is shown before reading resumes; Quick Resume keeps the upstream reader resume.

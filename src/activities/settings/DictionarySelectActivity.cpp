@@ -93,7 +93,8 @@ void DictionarySelectActivity::onEnter() {
       }
     }
 
-    useGlobalLabel = tr(STR_DICT_USE_GLOBAL);
+    // Skerb: a book with no hand pick uses the automatic Modern choice; say so instead of looking unassigned.
+    useGlobalLabel = tr(STR_DICT_AUTO_MODERN);
     if (currentEffectiveDictPath.empty()) currentEffectiveDictPath = Dictionary::readDictPath(bookCachePath.c_str());
   }
 

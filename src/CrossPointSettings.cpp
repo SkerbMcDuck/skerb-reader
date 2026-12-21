@@ -1056,6 +1056,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
   // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
   skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < 6) {
+    // Skerb (Dec 20): left-aligned body text by default. Justified publisher text left stretched gaps on the narrow
+    // panel. Books with their own alignment choice keep it.
+    paragraphAlignment = LEFT_ALIGN;
+  }
   if (skerbDefaultsVersion < 5) {
     // Rotate is gone from Skerb Reader. An older build's quick Rotate could leave the global orientation sideways,
     // which broke Home. Reset it once to portrait. Per-book orientation lives in each book's own settings.
@@ -1083,7 +1088,6 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   }
   if (skerbDefaultsVersion < 1) {
     fontFamily = BITTER;
-    paragraphAlignment = JUSTIFIED;
     hyphenationEnabled = 1;
     longPressBackAction = LONG_MENU_BACK_HOME;
     recentBooksView = RECENT_BOOKS_GRID;

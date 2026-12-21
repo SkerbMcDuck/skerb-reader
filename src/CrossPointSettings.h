@@ -607,7 +607,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t lineHeightPercent = 100;
   uint8_t wordSpacing = 0;
   uint8_t characterSpacing = 5;  // 0..10 represents -5..+5; each step is half a pixel.
-  uint8_t paragraphAlignment = JUSTIFIED;
+  uint8_t paragraphAlignment = LEFT_ALIGN;
   // Auto-sleep timeout setting (default 10 minutes). Legacy sleepTimeout enum values are migration-only.
   uint8_t sleepTimeoutMinutes = 10;
   // Quarter-dBm ceiling; 0 preserves the driver's default transmit power.
@@ -669,7 +669,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 5;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 6;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
@@ -699,6 +699,19 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     HIDDEN_SLEEP_COUNT
   };
   uint8_t skerbHiddenSleep = HIDDEN_SLEEP_5_MIN;
+  // Skerb: waking within this long after sleeping inside a book goes back to the page. Index into Off/1/5/15 min.
+  enum SKERB_RESUME_WINDOW {
+    RESUME_WINDOW_OFF = 0,
+    RESUME_WINDOW_1_MIN,
+    RESUME_WINDOW_5_MIN,
+    RESUME_WINDOW_15_MIN,
+    RESUME_WINDOW_COUNT
+  };
+  uint8_t skerbResumeWindow = RESUME_WINDOW_5_MIN;
+  uint32_t skerbResumeWindowSeconds() const {
+    constexpr uint16_t kSeconds[] = {0, 60, 300, 900};
+    return skerbResumeWindow < RESUME_WINDOW_COUNT ? kSeconds[skerbResumeWindow] : 0;
+  }
   uint8_t removeReadBooksFromRecents = 0;
   // Move epub to /Read/ folder on SD card when marked as finished (0 = disabled, 1 = enabled)
   uint8_t moveFinishedToReadFolder = 0;

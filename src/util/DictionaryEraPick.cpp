@@ -58,7 +58,16 @@ std::string manualMarker(const std::string& cache) { return cache + "/dictionary
 
 void apply(const Epub& epub) {
   const std::string& cache = epub.getCachePath();
-  if (cache.empty() || Storage.exists(manualMarker(cache).c_str())) return;
+  if (cache.empty()) return;
+  if (Storage.exists(manualMarker(cache).c_str())) {
+    // Skerb: a book keeps its hand-picked dictionary until that dictionary is deleted. The book cache lives on the
+    // same card, so reaching this point means the card is mounted: a missing folder really was removed. Then the
+    // book falls back to the Modern pick instead of showing no dictionary.
+    const std::string chosen = readFile(cache + "/dictionary.bin");
+    if (chosen.empty() || Storage.exists(chosen.c_str())) return;
+    LOG_INF("DERA", "Book dictionary %s is gone; back to the default", chosen.c_str());
+    Storage.remove(manualMarker(cache).c_str());
+  }
   applyDefault(cache);
 }
 

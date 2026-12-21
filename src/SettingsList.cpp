@@ -321,6 +321,9 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   add(SettingInfo::Enum(StrId::STR_HIDDEN_BOOKS_SLEEP, &CrossPointSettings::skerbHiddenSleep,
                         {StrId::STR_MIN_3, StrId::STR_MIN_5, StrId::STR_MIN_10, StrId::STR_MIN_15}, "skerbHiddenSleep",
                         StrId::STR_CAT_SYSTEM));
+  add(SettingInfo::Enum(StrId::STR_SKERB_RESUME_WINDOW, &CrossPointSettings::skerbResumeWindow,
+                        {StrId::STR_SKERB_OFF, StrId::STR_MIN_1, StrId::STR_MIN_5, StrId::STR_MIN_15},
+                        "skerbResumeWindow", StrId::STR_CAT_SYSTEM));
   add(SettingInfo::Toggle(StrId::STR_CUSTOM_BOOTSCREEN, &CrossPointSettings::customBootscreenEnabled,
                           "customBootscreenEnabled", StrId::STR_CAT_SYSTEM));
   add(SettingInfo::Toggle(StrId::STR_SHOW_HIDDEN_FILES, &CrossPointSettings::showHiddenFiles, "showHiddenFiles",

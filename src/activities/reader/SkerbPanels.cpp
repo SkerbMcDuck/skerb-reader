@@ -362,7 +362,8 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += progressH;
     // No Resume button: tapping outside the panel or the Home key already closes it. The slot only shows
     // "Back to page" while a jump has saved a page to return to.
-    drawRow("Book settings", kBook, info.canReturnToPage ? tr(STR_SKERB_BACK_TO_PAGE) : nullptr, kBackToPage);
+    drawRow(tr(STR_SKERB_READ_SETTINGS), kBook, info.canReturnToPage ? tr(STR_SKERB_BACK_TO_PAGE) : nullptr,
+            kBackToPage);
     drawRow(tr(STR_JUMP), kJump, tr(STR_CLIPS), kClips);
     drawRow(tr(STR_DICTIONARY_LABEL), kDictionary, tr(STR_HOME), kHome);
   } else if (info.atHome) {
