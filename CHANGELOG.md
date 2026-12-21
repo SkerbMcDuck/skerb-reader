@@ -1,5 +1,15 @@
 ## [Unreleased] - Skerb Reader
 
+### Changed (Dec 21 everything build, Skerbie Art 01)
+
+- Skerbie Art 01 (ChatGPT, approved by George) replaces the stand-in icons: Home tray, in-book panel, pull-down tray, Settings grid, Connections tiles, the Tools crest (light and dark), Preparing eye, error eyes, the SD update altar and one fallback cover.
+- Pull-down tray: vertical Brightness and Warmth rails with %, + and - (accelerating hold), sun and flame buttons that jump to full and back, and Light, Dark, Rotate (over a book) and Radios off tiles.
+- Settings opens on a Display / Reading / Sleep / System grid with SD Card Firmware Update one tap away.
+- Connections is a 2x2 grid: Join Wi-Fi, Hotspot, USB, Calibre.
+- Books: Quotes and View in the header; View sorts by title, author or recently added, shows or hides titles and authors under covers, and switches covers/list. The Quotes export never appears as a book or a recent.
+- Home: title and author and the progress line are separate Display settings; quiet Conduit circuit traces sit in the side margins.
+- Quotes in a book: a tap goes straight to the passage; a hold offers Delete.
+
 ### Changed (Dec 21 big build)
 
 - Home: Books, Connections and Settings always show in the tray under the cover; the Home key press does nothing on Home and a hold locks or unlocks the books. The Tools icon is gone: two taps on the sigil's core show a crest, and a tap on the crest opens Tools ("Preparing..." with progress when Tools has to be put back first).

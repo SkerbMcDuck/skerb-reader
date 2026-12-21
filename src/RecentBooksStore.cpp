@@ -82,6 +82,8 @@ bool RecentBooksStore::saveToFile() const {
 
 void RecentBooksStore::addOrUpdateBook(const std::string& path, const std::string& title, const std::string& author,
                                        const std::string& coverBmpPath, const RecentBook::CoverState coverState) {
+  // Skerb: Quotes (the /My Clippings.txt export) never shows up as a recent book.
+  if (path == "/My Clippings.txt") return;
   ensureLoaded();
 
   // No-op write suppression adapted from Sichroteph/YACP commit

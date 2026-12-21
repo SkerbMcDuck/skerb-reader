@@ -38,6 +38,7 @@ struct CockpitInfo {
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
   bool canReturnToPage = false;  // a jump saved a page to go back to
+  bool canRotate = false;        // pull-down tray over an open book: Rotate turns the book
 };
 
 namespace SkerbPanels {
@@ -79,8 +80,16 @@ class ReaderCockpitActivity final : public Activity {
     kBook,
     kTools,
     kBackToPage,
-    kBookInfo
+    kBookInfo,
+    kSun,
+    kFlame,
+    kRotate,
+    kRadios
   };
+  void renderTray();
+  int railValue(const Rect& rail, int y) const;
+  uint8_t beforeMaxBrightness = 0;  // sun: max, then back to this
+  uint8_t beforeMaxWarmth = 0;      // flame: max, then back to this
   void stepLight(int id, int step);
   int heldLightButton = 0;
   unsigned long lightHoldStart = 0;

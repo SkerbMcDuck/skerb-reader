@@ -36,6 +36,10 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
                               CrossPointSettings::REFRESH_30, CrossPointSettings::REFRESH_NEVER}));
   add(SettingInfo::Toggle(StrId::STR_READER_DARK_MODE, &CrossPointSettings::screenInverted, "screenInverted",
                           StrId::STR_CAT_DISPLAY));
+  add(SettingInfo::Toggle(StrId::STR_SKERB_HOME_SHOW_INFO, &CrossPointSettings::skerbHomeShowInfo, "skerbHomeShowInfo",
+                          StrId::STR_CAT_DISPLAY));
+  add(SettingInfo::Toggle(StrId::STR_SKERB_HOME_SHOW_PROGRESS, &CrossPointSettings::skerbHomeShowProgress,
+                          "skerbHomeShowProgress", StrId::STR_CAT_DISPLAY));
   add(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme,
                         {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_MINIMAL, StrId::STR_THEME_DASHBOARD,
                          StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_LYRA_CAROUSEL,

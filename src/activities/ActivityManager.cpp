@@ -187,6 +187,7 @@ bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputM
   info.displayOnly = displayOnly;
   info.library = activity.isSkerbLibrary();
   info.atHome = activity.isHomeActivity();
+  info.canRotate = displayOnly && activity.isBookReaderActivity();
   auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, info);
   if (!cockpit) {
     LOG_ERR("ACT", "OOM opening cockpit");
@@ -200,6 +201,7 @@ bool openSkerbCockpitFor(Activity& activity, GfxRenderer& renderer, MappedInputM
         activity.libraryShortcut(action == SkerbPanelAction::Search);
         return;
       }
+      if (action == SkerbPanelAction::Rotate && activity.handleTwoFingerRotation(true)) return;
     }
     activity.requestUpdate();
   });

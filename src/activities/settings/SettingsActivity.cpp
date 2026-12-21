@@ -59,7 +59,10 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/frontlightHeaderIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 #include "network/ToolsSlot.h"
 #include "util/DictionaryRegistry.h"
@@ -1070,8 +1073,98 @@ void SettingsActivity::onEnter() {
     pendingLanguageDownloads = true;
   }
 
+  skerbGridEnabled = !isFileBrowserView() && mappedInput.hasTouchHardware() &&
+                     static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
+  skerbGrid = skerbGridEnabled && activeSubmenu == SettingAction::None && !pendingLanguageDownloads;
+
   // Trigger first update
   requestUpdate();
+}
+
+void SettingsActivity::loopSkerbGrid() {
+  if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
+      TouchHeaderBackButton::wasTapped(mappedInput, renderer, tr(STR_SETTINGS_TITLE))) {
+    closeRootSettings();
+    return;
+  }
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.wasScreenTapped(x, y)) return;
+  int picked = -1;
+  for (int i = 0; i < 5; ++i) {
+    const Rect& r = skerbGridTiles[i];
+    if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) picked = i;
+  }
+  if (picked < 0) return;
+  selectedSettingIndex = 0;
+  topIndex = 0;
+  skerbGrid = false;
+  switch (picked) {
+    case 0:  // Display
+      enterCategory(0);
+      break;
+    case 1:  // Reading
+      enterCategory(1);
+      break;
+    case 2:  // Sleep: the timers (time to sleep, hidden books sleep, wake back to page) live in System > Device
+      enterCategory(categoryCount - 1);
+      openSubmenu(SettingAction::SystemDevice);
+      break;
+    case 3:  // System
+      enterCategory(categoryCount - 1);
+      break;
+    default:  // SD card firmware update, always one tap from the Settings landing
+      skerbGrid = true;
+      startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput),
+                             [this](const ActivityResult&) { requestUpdate(); });
+      return;
+  }
+  app.clearTapFlash();
+  requestUpdate();
+}
+
+void SettingsActivity::renderSkerbGrid() {
+  renderer.clearScreen();
+  TouchHeaderBackButton::drawCompact(renderer, tr(STR_SETTINGS_TITLE));
+  const int w = renderer.getScreenWidth();
+  const int h = renderer.getScreenHeight();
+  constexpr int kSide = 24;
+  constexpr int kGap = 18;
+  const int tileW = (w - 2 * kSide - kGap) / 2;
+  const int tileH = tileW;
+  const int top = 96;
+  struct Tile {
+    const skerb_style::Icon* icon;
+    const char* label;
+  };
+  const Tile tiles[4] = {{&skerbie_art::Display64, tr(STR_CAT_DISPLAY)},
+                         {&skerbie_art::Page64, tr(STR_SKERB_SETTINGS_READING)},
+                         {&skerbie_art::Sleep64, tr(STR_SKERB_SETTINGS_SLEEP)},
+                         {&skerbie_art::System64, tr(STR_CAT_SYSTEM)}};
+  for (int i = 0; i < 4; ++i) {
+    const Rect r{kSide + (i % 2) * (tileW + kGap), top + (i / 2) * (tileH + kGap), tileW, tileH};
+    skerbGridTiles[i] = r;
+    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
+    const auto& icon = *tiles[i].icon;
+    const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+    const int contentH = icon.h + 12 + lineH;
+    const int iy = r.y + (r.height - contentH) / 2;
+    SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iy);
+    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, tiles[i].label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iy + icon.h + 12, tiles[i].label, true,
+                      EpdFontFamily::BOLD);
+  }
+  // SD card firmware update stays one tap away (standing rule: recovery never behind deep menus).
+  const int sdY = top + 2 * tileH + 2 * kGap;
+  const Rect sd{kSide, sdY, w - 2 * kSide, 56};
+  skerbGridTiles[4] = sd;
+  SkerbTheme::drawPixelButton(renderer, sd.x, sd.y, sd.width, sd.height, false);
+  const char* sdLabel = tr(STR_SD_FIRMWARE_UPDATE);
+  const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+  renderer.drawText(UI_12_FONT_ID, sd.x + (sd.width - renderer.getTextWidth(UI_12_FONT_ID, sdLabel)) / 2,
+                    sd.y + (sd.height - lineH) / 2, sdLabel);
+  (void)h;
+  renderer.displayBuffer();
 }
 
 void SettingsActivity::onTabEvent(const fui::ActionEvent& event, void* user) {
@@ -1114,6 +1207,14 @@ void SettingsActivity::onExit() {
 }
 
 void SettingsActivity::closeRootSettings() {
+  if (skerbGridEnabled && !skerbGrid) {
+    // Back from a category list returns to the Skerb Settings grid.
+    skerbGrid = true;
+    activeSubmenu = SettingAction::None;
+    parentSubmenu = SettingAction::None;
+    requestUpdate();
+    return;
+  }
   SETTINGS.saveToFile();
   if (returnToParentOnClose) {
     finishToParent();
@@ -1228,6 +1329,10 @@ void SettingsActivity::loop() {
     return;
   }
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  if (skerbGrid) {
+    loopSkerbGrid();
+    return;
+  }
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (TouchHeaderBackButton::wasTapped(mappedInput, renderer, settingsHeaderTitle(isFileBrowserView()))) {
@@ -2083,6 +2188,10 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
 
 void SettingsActivity::render(RenderLock&&) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
+  if (skerbGrid) {
+    renderSkerbGrid();
+    return;
+  }
 
   renderer.clearScreen();
 

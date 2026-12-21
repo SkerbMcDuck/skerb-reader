@@ -1,5 +1,7 @@
 #include "LibraryBuilder.h"
 
+#include <strings.h>
+
 #if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR)
 #include <esp_attr.h>
 #endif
@@ -354,7 +356,8 @@ bool isBookName(const std::string& name) { return fileTypeFor(name) != 0; }
 // macOS AppleDouble sidecars and hidden entries. The file browser already hides
 // these (FileBrowserActivity isMacOSMetadataEntry); the shelf must agree, or a
 // card written on a Mac shows every book twice.
-bool isHiddenOrSidecar(const char* name) { return name[0] == '.'; }
+// Skerb: the Quotes export (/My Clippings.txt) is never a book on the shelf.
+bool isHiddenOrSidecar(const char* name) { return name[0] == '.' || strcasecmp(name, "My Clippings.txt") == 0; }
 
 bool isSystemDirectory(const char* name) {
   // FAT names are case-insensitive. Match whole directory names, never book

@@ -9,9 +9,12 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/syncIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
+#include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
 #include "network/ReadingSyncUpload.h"
 
@@ -146,6 +149,21 @@ void NetworkModeSelectionActivity::loop() {
     mappedInput.suppressNextConfirmRelease();
     selectCurrent();
     return;
+  }
+
+  if (useSkerbGrid()) {
+    int x = 0;
+    int y = 0;
+    if (mappedInput.wasScreenTapped(x, y)) {
+      for (int i = 0; i < 4; ++i) {
+        const Rect& r = skerbTiles[i];
+        if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) {
+          selectedIndex = i;
+          selectCurrent();
+          return;
+        }
+      }
+    }
   }
 
   // Touch goes through the FreeInkApp: render() registered the row hit rects;
@@ -283,6 +301,53 @@ void NetworkModeSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
   topIndex = listNav.top;
 }
 
+bool NetworkModeSelectionActivity::useSkerbGrid() const {
+  return menuCount == 4 && mappedInput.hasTouchHardware() &&
+         static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA;
+}
+
+void NetworkModeSelectionActivity::renderSkerbGrid() {
+  // Join Wi-Fi, Hotspot, USB, Calibre: big icon tiles with a short label, two across.
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int top = TouchHeaderBackButton::contentTop(renderer, mappedInput) + 24;
+  constexpr int kSide = 16;
+  constexpr int kGap = 14;
+  const int tileW = (safe.width - 2 * kSide - kGap) / 2;
+  const int tileH = tileW;
+  for (int i = 0; i < 4; ++i) {
+    const auto& entry = MENU_ENTRIES[menuEntries[i]];
+    const Rect r{safe.x + kSide + (i % 2) * (tileW + kGap), top + (i / 2) * (tileH + kGap), tileW, tileH};
+    skerbTiles[i] = r;
+    const bool selected = buttonSelectionActive && i == selectedIndex;
+    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, selected);
+    const skerb_style::Icon* icon = &skerbie_art::Join64;
+    const char* label = tr(STR_SKERB_CONN_WIFI);
+    switch (entry.mode) {
+      case NetworkMode::CREATE_HOTSPOT:
+        icon = &skerbie_art::Hotspot64;
+        label = tr(STR_SKERB_CONN_HOTSPOT);
+        break;
+      case NetworkMode::USB_DRIVE:
+        icon = &skerbie_art::USB64;
+        label = tr(STR_SKERB_CONN_USB);
+        break;
+      case NetworkMode::CONNECT_CALIBRE:
+        icon = &skerbie_art::Calibre64;
+        label = tr(STR_SKERB_CONN_CALIBRE);
+        break;
+      default:
+        break;
+    }
+    const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
+    const int contentH = icon->h + 12 + lineH;
+    const int iconY = r.y + (r.height - contentH) / 2;
+    SkerbStyle::drawIcon(renderer, *icon, r.x + (r.width - icon->w) / 2, iconY, selected);
+    const int labelW = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon->h + 12, label, !selected,
+                      EpdFontFamily::BOLD);
+  }
+}
+
 void NetworkModeSelectionActivity::render(RenderLock&&) {
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
@@ -296,6 +361,10 @@ void NetworkModeSelectionActivity::render(RenderLock&&) {
       TouchHeaderBackButton::draw(renderer, ui.target, header, tr(STR_SKERB_CONNECTIONS), false);
     } else {
       GUI.drawHeader(renderer, header, tr(STR_SKERB_CONNECTIONS));
+    }
+    if (useSkerbGrid()) {
+      renderSkerbGrid();
+      break;
     }
     ui.render();
     if (!listNav.consumeRebuildNeeded()) break;

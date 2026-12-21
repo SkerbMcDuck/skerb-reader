@@ -190,6 +190,8 @@ class LibraryActivity final : public Activity {
   void openBook(int row);
   void openSortPicker(int selectedIndex = -1);
   void openMenu();
+  void openQuotes();
+  void openSkerbViewMenu();
   void refreshLibrary();
   void openSearch();
   // Skerb Reader: A to Z jump for the letter-grouped sorts.

@@ -12,6 +12,8 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
+#include "components/icons/SkerbieArt.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 #include "network/FirmwareFlasher.h"
 
@@ -260,9 +262,19 @@ void SdFirmwareUpdateActivity::render(RenderLock&&) {
     }
     lastRenderedPercent = pct;
 
-    renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATING), true, EpdFontFamily::BOLD);
+    // Skerbie altar (Art 01): the chip floating over the altar, centred, with the real status and progress below.
+    // Only where it fits (portrait); landscape keeps the plain centred layout.
+    const auto& altar = skerbie_art::Altar336;
+    int statusTop = top;
+    if (pageHeight >= header.y + header.height + altar.h + 4 * lineHeight + 3 * metrics.progressBarHeight) {
+      const int altarY = header.y + header.height + 8;
+      SkerbStyle::drawIcon(renderer, altar, (pageWidth - altar.w) / 2, altarY);
+      statusTop = altarY + altar.h + metrics.verticalSpacing;
+    }
 
-    int y = top + lineHeight + metrics.verticalSpacing;
+    renderer.drawCenteredText(UI_10_FONT_ID, statusTop, tr(STR_UPDATING), true, EpdFontFamily::BOLD);
+
+    int y = statusTop + lineHeight + metrics.verticalSpacing;
     GUI.drawProgressBar(
         renderer,
         Rect{metrics.contentSidePadding, y, pageWidth - metrics.contentSidePadding * 2, metrics.progressBarHeight},
@@ -277,6 +289,27 @@ void SdFirmwareUpdateActivity::render(RenderLock&&) {
     UITheme::drawCenteredWrappedText(renderer, textArea, UI_10_FONT_ID, top + lineHeight + metrics.verticalSpacing,
                                      tr(STR_RESTARTING_HINT), 3);
   } else if (state == State::FAILED) {
+    // Error eyes (Art 01): ? the file is missing, ! the file is the wrong kind, broken relic when writing failed.
+    const skerb_style::Icon* eye = &skerbie_art::Critical64;
+    switch (errorResult) {
+      case firmware_flash::Result::OPEN_FAIL:
+        eye = &skerbie_art::Missing64;
+        break;
+      case firmware_flash::Result::TOO_LARGE:
+      case firmware_flash::Result::TOO_SMALL:
+      case firmware_flash::Result::BAD_MAGIC:
+      case firmware_flash::Result::BAD_SEGMENTS:
+      case firmware_flash::Result::BAD_CHECKSUM:
+      case firmware_flash::Result::BAD_SHA:
+      case firmware_flash::Result::BAD_CHIP:
+      case firmware_flash::Result::WRONG_BOARD:
+      case firmware_flash::Result::BAD_SIZE:
+        eye = &skerbie_art::Warning64;
+        break;
+      default:
+        break;
+    }
+    SkerbStyle::drawIcon(renderer, *eye, (pageWidth - eye->w) / 2, top - eye->h - 16);
     renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATE_FAILED), true, EpdFontFamily::BOLD);
     int y = top + lineHeight + metrics.verticalSpacing;
     if (!errorMessage.empty()) {

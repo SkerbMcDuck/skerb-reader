@@ -704,6 +704,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     HIDDEN_SLEEP_COUNT
   };
   uint8_t skerbHiddenSleep = HIDDEN_SLEEP_5_MIN;
+  // Skerb Home (Dec 21 spec): what shows under the cover, each hideable on its own.
+  uint8_t skerbHomeShowInfo = 0;      // title and author line
+  uint8_t skerbHomeShowProgress = 1;  // diamond progress line
+  // Skerb Library: title and author under each cover (library-local, kept out of the settings catalog).
+  uint8_t skerbLibraryTitles = 0;
   // Skerb: waking within this long after sleeping inside a book goes back to the page. Index into Off/1/5/15 min.
   enum SKERB_RESUME_WINDOW {
     RESUME_WINDOW_OFF = 0,

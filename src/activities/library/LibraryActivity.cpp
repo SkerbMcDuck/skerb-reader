@@ -31,6 +31,7 @@
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
+#include "activities/home/SavedItemsHomeActivity.h"
 #include "activities/library/BookCoverActivity.h"
 #include "activities/library/LetterJumpActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
@@ -42,6 +43,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/libraryIcons.h"
 #include "components/icons/listIcons.h"
 #include "sync/BookSyncFile.h"
@@ -849,6 +851,59 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
   requestUpdate();
 }
 
+void LibraryActivity::openQuotes() {
+  // Quotes across every book (the saved passages list); never a book or a recent of its own.
+  openDialog(makeUniqueNoThrow<SavedItemsHomeActivity>(renderer, mappedInput), [this](const ActivityResult&) {});
+}
+
+void LibraryActivity::openSkerbViewMenu() {
+  const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  const char* options[] = {tr(STR_SKERB_SORT_TITLE),
+                           tr(STR_SKERB_SORT_AUTHOR),
+                           tr(STR_SKERB_SORT_ADDED),
+                           SETTINGS.skerbLibraryTitles ? tr(STR_SKERB_LIB_TITLES_OFF) : tr(STR_SKERB_LIB_TITLES_ON),
+                           covers ? tr(STR_LIBRARY_SHOW_LIST) : tr(STR_LIBRARY_SHOW_COVERS),
+                           letterGrouped() ? tr(STR_LIBRARY_JUMP_TO_LETTER) : tr(STR_LIBRARY_RESCAN),
+                           tr(STR_SETTINGS_SHORT)};
+  int current = 2;
+  if (sort == Sort::Title) current = 0;
+  if (sort == Sort::AuthorLast || sort == Sort::AuthorFirst) current = 1;
+  actionPopup.setDismissOnOutsideTouchDown(true);
+  actionPopup.show(tr(STR_SKERB_LIB_VIEW), options, 7, current, [this](const int selected) {
+    if (selected <= 2) {
+      sort = selected == 0 ? Sort::Title : selected == 1 ? Sort::AuthorLast : Sort::DateAdded;
+      descending = sort == Sort::DateAdded;
+      if (!scope.active()) {
+        SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
+        SETTINGS.librarySortDescending = descending;
+        if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+      }
+      refreshIndexIfNeeded(true);
+      resetViewport();
+      return;
+    }
+    if (selected == 3) {
+      SETTINGS.skerbLibraryTitles = SETTINGS.skerbLibraryTitles ? 0 : 1;
+      if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library titles");
+      loadedGridPageStart = -1;
+      nextGridCoverRow = -1;
+      uiReady = false;
+      requestUpdate();
+      return;
+    }
+    if (selected == 4) toggleCoverView();
+    if (selected == 5) {
+      if (letterGrouped()) {
+        openLetterJump();
+      } else {
+        refreshLibrary();
+      }
+    }
+    if (selected == 6) openSettings();
+  });
+  requestUpdate();
+}
+
 void LibraryActivity::openMenu() {
   const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
   const StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN,
@@ -951,6 +1006,14 @@ void LibraryActivity::openSettings() {
 
 void LibraryActivity::activateControl(const int control) {
   app.clearTapFlash();
+  if (isSkerbTheme() && control == 0) {
+    openQuotes();
+    return;
+  }
+  if (isSkerbTheme() && control == 2) {
+    openSkerbViewMenu();
+    return;
+  }
   if (control == 0) {
     if (letterGrouped()) {
       openLetterJump();
@@ -1599,8 +1662,13 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.inputMask = fui::InputTouch;
     action.styles = fui::plainStyles();
     action.styles.selected = screen.theme().button.selected;
-    // The letter sorts swap Refresh (still in the menu) for the A to Z jump.
-    if (letterGrouped()) {
+    // Skerb header (Dec 21 spec): Quotes | search | View. The letter sorts' A-Z jump and Refresh move into View.
+    const bool skerbHeader = isSkerbTheme();
+    if (skerbHeader) {
+      action.label = tr(STR_SKERB_LIB_QUOTES);
+      action.text = screen.theme().smallText;
+      action.text.bold = true;
+    } else if (letterGrouped()) {
       action.label = "A-Z";
       action.text = screen.theme().smallText;
       action.text.bold = true;
@@ -1610,8 +1678,10 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.value = 0;
     action.state = showSelection && selection == 0 ? fui::StateSelected : fui::StateNormal;
     // "A-Z" needs more room than an icon; the extra width grows leftwards into the empty header.
-    const int16_t jumpExtra = letterGrouped() ? 20 : 0;
-    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra),
+    const int16_t jumpExtra = skerbHeader ? 40 : letterGrouped() ? 20 : 0;
+    const int16_t viewExtra = skerbHeader ? 28 : 0;  // "View" needs more room than the overflow icon
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra -
+                                                         viewExtra),
                                     static_cast<int16_t>(header.y + header.height - controlSize),
                                     static_cast<int16_t>(controlSize + jumpExtra), controlSize});
     action.label = nullptr;
@@ -1619,17 +1689,23 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.value = 1;
     action.state = showSelection && selection == 1 ? fui::StateSelected : fui::StateNormal;
     screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - HEADER_CONTROL_GAP),
+                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - HEADER_CONTROL_GAP - viewExtra),
                             static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
     action.icon = fui::bitmapFromIcon(icon_ellipsis_vertical_32);
+    if (skerbHeader) {
+      action.icon = {};
+      action.label = tr(STR_SKERB_LIB_VIEW);
+      action.text = screen.theme().smallText;
+      action.text.bold = true;
+    }
     action.value = 2;
     action.state = showSelection && selection == 2 ? fui::StateSelected : fui::StateNormal;
     // Give the small overflow icon a 56px touch target. Keep its bottom edge at
     // the header boundary so the expanded target cannot steal taps from sorting.
     action.hitPadding = fui::Insets{12, 6, 0, 6};
-    screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - controlSize),
-                            static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - controlSize - viewExtra),
+                                    static_cast<int16_t>(header.y + header.height - controlSize),
+                                    static_cast<int16_t>(controlSize + viewExtra), controlSize});
   }
   buildSortHeader(screen);
   // Status lines share the sort row's side padding instead of touching the bezel.
@@ -1720,8 +1796,12 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
   const fui::Rect area = screen.body();
   const int16_t cellWidth = std::max<int16_t>(1, (area.width - 2 * GRID_GAP) / GRID_COLUMNS);
   const int16_t cellHeight = std::max<int16_t>(1, (area.height - 2 * GRID_GAP) / GRID_COLUMNS);
+  // Skerb: optional title and author under each cover (View > Show titles) take two small lines of the cell.
+  const bool showTitles = isSkerbTheme() && SETTINGS.skerbLibraryTitles != 0;
+  const int16_t captionH =
+      showTitles ? static_cast<int16_t>(2 * renderer.getLineHeight(UI_10_FONT_ID) + GRID_SELECTION_OUTER_INSET) : 0;
   const int16_t coverHeight =
-      std::max<int16_t>(1, std::min<int16_t>(cellHeight - 2 * GRID_SELECTION_OUTER_INSET,
+      std::max<int16_t>(1, std::min<int16_t>(cellHeight - 2 * GRID_SELECTION_OUTER_INSET - captionH,
                                              (cellWidth - 2 * GRID_SELECTION_OUTER_INSET) * 3 / 2));
   const int16_t coverWidth =
       std::max<int16_t>(1, std::min<int16_t>(cellWidth - 2 * GRID_SELECTION_OUTER_INSET, coverHeight * 2 / 3));
@@ -1772,7 +1852,8 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
   }
   const int16_t pageDims[] = {coverWidth, coverHeight, cellWidth, cellHeight, area.x, area.y};
   pageKey = fnvMix(pageKey, pageDims, sizeof(pageDims));
-  const uint8_t pageMode[] = {static_cast<uint8_t>(renderer.getOrientation()), SETTINGS.screenInverted};
+  const uint8_t pageMode[] = {static_cast<uint8_t>(renderer.getOrientation()), SETTINGS.screenInverted,
+                              static_cast<uint8_t>(showTitles ? 1 : 0)};
   pageKey = fnvMix(pageKey, pageMode, sizeof(pageMode));
   const int gridRows = (visible + GRID_COLUMNS - 1) / GRID_COLUMNS;
   const int regionHeight = std::max(0, gridRows * cellHeight + (gridRows - 1) * GRID_GAP);
@@ -1787,7 +1868,7 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     const fui::Rect cell{static_cast<int16_t>(area.x + col * (cellWidth + GRID_GAP)),
                          static_cast<int16_t>(area.y + line * (cellHeight + GRID_GAP)), cellWidth, cellHeight};
     const int16_t x = static_cast<int16_t>(cell.x + (cell.width - coverWidth) / 2);
-    const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight) / 2);
+    const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight - captionH) / 2);
     bool drawn = restored;
     // The frame hugs the picture: Skerb tiles show the whole cover, so a cover that is not exactly 2:3 gets a
     // slightly narrower or shorter frame instead of a cut-off picture or white bars.
@@ -1829,8 +1910,27 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     }
     if (!drawn) {
       renderer.fillRoundedRect(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-      if (coverWidth >= 36 && coverHeight >= 36)
+      const auto& fallback = skerbie_art::Cover120;
+      if (isSkerbTheme() && coverWidth >= fallback.w && coverHeight >= fallback.h) {
+        // One static Art 01 fallback cover for books without a picture; the book file is never changed.
+        SkerbStyle::drawIcon(renderer, fallback, x + (coverWidth - fallback.w) / 2, y + (coverHeight - fallback.h) / 2);
+      } else if (coverWidth >= 36 && coverHeight >= 36) {
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
+      }
+    }
+    if (!restored && showTitles && readBook(row, rowScratch)) {
+      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+      const int textY = y + coverHeight + GRID_SELECTION_OUTER_INSET;
+      const std::string titleLine =
+          renderer.truncatedText(UI_10_FONT_ID, rowScratch.title.c_str(), cell.width - 4, EpdFontFamily::BOLD);
+      renderer.drawText(
+          UI_10_FONT_ID,
+          cell.x + (cell.width - renderer.getTextWidth(UI_10_FONT_ID, titleLine.c_str(), EpdFontFamily::BOLD)) / 2,
+          textY, titleLine.c_str(), true, EpdFontFamily::BOLD);
+      const std::string authorLine = renderer.truncatedText(UI_10_FONT_ID, rowScratch.author.c_str(), cell.width - 4);
+      renderer.drawText(UI_10_FONT_ID,
+                        cell.x + (cell.width - renderer.getTextWidth(UI_10_FONT_ID, authorLine.c_str())) / 2,
+                        textY + lineH, authorLine.c_str());
     }
     if (!restored) {
       renderer.maskRoundedRectOutsideCorners(frameX, frameY, frameW, frameH, GRID_COVER_CORNER_RADIUS, Color::White);
@@ -1848,7 +1948,7 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     const fui::Rect cell{static_cast<int16_t>(area.x + col * (cellWidth + GRID_GAP)),
                          static_cast<int16_t>(area.y + line * (cellHeight + GRID_GAP)), cellWidth, cellHeight};
     const int16_t x = static_cast<int16_t>(cell.x + (cell.width - coverWidth) / 2);
-    const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight) / 2);
+    const int16_t y = static_cast<int16_t>(cell.y + (cell.height - coverHeight - captionH) / 2);
     const bool available = row < count;
     if (row == selectedRow) {
       renderer.drawRoundedRect(x - GRID_SELECTION_PADDING, y - GRID_SELECTION_PADDING,

@@ -523,6 +523,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["libraryShowXtc"] = libraryShowXtc;
   doc["libraryShowTxt"] = libraryShowTxt;
   doc["libraryShowMarkdown"] = libraryShowMarkdown;
+  doc["skerbLibraryTitles"] = skerbLibraryTitles;
   doc["libraryHideFinishedBooks"] = libraryHideFinishedBooks;
 
   doc["disablePageTurnGestures"] = disablePageTurnGestures;
@@ -773,6 +774,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   readLibraryChoice("libraryShowXtc", libraryShowXtc, 2);
   readLibraryChoice("libraryShowTxt", libraryShowTxt, 2);
   readLibraryChoice("libraryShowMarkdown", libraryShowMarkdown, 2);
+  readLibraryChoice("skerbLibraryTitles", skerbLibraryTitles, 2);
   readLibraryChoice("libraryHideFinishedBooks", libraryHideFinishedBooks, 2);
 
   // Only the generic-file fallback imports CrossPoint's combined touch mode.

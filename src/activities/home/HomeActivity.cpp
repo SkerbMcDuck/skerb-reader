@@ -42,6 +42,7 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
@@ -1454,38 +1455,18 @@ Rect skerbCrestRect(const GfxRenderer& renderer) {
   return Rect{(renderer.getScreenWidth() - box) / 2, renderer.getScreenHeight() - box - 6, box, box};
 }
 
-// The Tools crest, drawn in code until the final bitmap exists: two crossed swords (handles up) behind a shield that
-// carries the open eye.
+// The Tools crest: two crossed swords (handles up) behind a shield that carries the open eye.
 void drawSkerbCrest(const GfxRenderer& renderer, const Rect& box) {
   renderer.fillRect(box.x, box.y, box.width, box.height, false);
   SkerbTheme::drawPixelButton(renderer, box.x, box.y, box.width, box.height, false);
-  const int x0 = box.x + kCrestPad;
-  const int y0 = box.y + kCrestPad;
-  const int s = kCrestSize;
-  // Swords: blades run from the top corners' opposite sides down past the shield; handles and guards sit up top.
-  renderer.drawLine(x0 + 8, y0 + 10, x0 + s - 6, y0 + s - 4, 3, true);
-  renderer.drawLine(x0 + s - 8, y0 + 10, x0 + 6, y0 + s - 4, 3, true);
-  renderer.drawLine(x0 + 2, y0 + 14, x0 + 14, y0 + 6, 3, true);          // left guard
-  renderer.drawLine(x0 + s - 2, y0 + 14, x0 + s - 14, y0 + 6, 3, true);  // right guard
-  renderer.fillRect(x0 + 2, y0, 6, 6, true);                             // left pommel
-  renderer.fillRect(x0 + s - 8, y0, 6, 6, true);                         // right pommel
-  // Shield: flat top, straight sides, pointed bottom; white inside with a thick outline.
-  const int sx[] = {x0 + 14, x0 + s - 14, x0 + s - 14, x0 + s / 2, x0 + 14};
-  const int sy[] = {y0 + 14, y0 + 14, y0 + 40, y0 + s - 2, y0 + 40};
-  renderer.fillPolygon(sx, sy, 5, true);
-  const int ix[] = {x0 + 18, x0 + s - 18, x0 + s - 18, x0 + s / 2, x0 + 18};
-  const int iy[] = {y0 + 18, y0 + 18, y0 + 39, y0 + s - 8, y0 + 39};
-  renderer.fillPolygon(ix, iy, 5, false);
-  // The open eye: an almond outline with a solid pupil.
-  const int ex = x0 + s / 2;
-  const int ey = y0 + 32;
-  renderer.drawLine(ex - 11, ey, ex - 4, ey - 5, 2, true);
-  renderer.drawLine(ex - 4, ey - 5, ex + 4, ey - 5, 2, true);
-  renderer.drawLine(ex + 4, ey - 5, ex + 11, ey, 2, true);
-  renderer.drawLine(ex - 11, ey, ex - 4, ey + 5, 2, true);
-  renderer.drawLine(ex - 4, ey + 5, ex + 4, ey + 5, 2, true);
-  renderer.drawLine(ex + 4, ey + 5, ex + 11, ey, 2, true);
-  renderer.fillRect(ex - 3, ey - 3, 6, 6, true);
+  if (SETTINGS.screenInverted) {
+    // CrestDark64 is the final dark look. The panel inverts everything in dark mode, so draw its pre-inverted copy
+    // and paint both colours (white box first, then ink) so the eye stays white after inversion.
+    renderer.fillRect(box.x + kCrestPad, box.y + kCrestPad, kCrestSize, kCrestSize, false);
+    SkerbStyle::drawIcon(renderer, skerbie_art::CrestDark64Pre, box.x + kCrestPad, box.y + kCrestPad);
+  } else {
+    SkerbStyle::drawIcon(renderer, skerbie_art::Crest64, box.x + kCrestPad, box.y + kCrestPad);
+  }
 }
 }  // namespace
 
@@ -1495,6 +1476,7 @@ void HomeActivity::openSkerbTools() {
   if (tools_slot::restoreNeeded()) {
     // Tools has to be put back from the card first: "Preparing..." with real progress, then switch.
     RenderLock lock(*this);
+    SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
     struct Progress {
       GfxRenderer* gfx;
       Rect popup;
@@ -1511,6 +1493,7 @@ void HomeActivity::openSkerbTools() {
       return;
     }
     LOG_ERR("HOME", "Tools could not be prepared");
+    SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Failed64);
     GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
     delay(1800);
   } else {

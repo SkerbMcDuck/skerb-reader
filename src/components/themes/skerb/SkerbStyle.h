@@ -27,4 +27,12 @@ void drawCoverCorners(const GfxRenderer& renderer, int x, int y, int width, int 
 // mask 0x80 >> (y & 7), set = white). Portrait on the 800x480 panel is one 48 KB copy from flash; any other
 // orientation draws pixel by pixel, centred. Covers the whole screen.
 void drawFullScreenArt(const GfxRenderer& renderer, const uint8_t* art);
+// Clears the screen and draws a 64 px Art 01 eye (Preparing, or an error pupil) centred just above where the
+// theme's next popup sits. Call it right before GUI.drawPopup(), which then shows both in one refresh.
+void drawEyeAbovePopup(const GfxRenderer& renderer, const skerb_style::Icon& eye);
+// The light Conduit B+C boot picture (one copy in flash, shared by boot and the Home edge circuits).
+const uint8_t* conduitBootLight();
+// Home edge circuits: the outermost `stripW` columns of the Conduit board on both sides, rows top..bottom-1, so the
+// visible Home gets quiet traces in its margins only. Portrait 480x800 only; other sizes draw nothing.
+void drawConduitEdges(const GfxRenderer& renderer, int top, int bottom, int stripW);
 }  // namespace SkerbStyle

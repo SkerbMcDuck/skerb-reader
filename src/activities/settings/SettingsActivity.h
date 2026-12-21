@@ -15,6 +15,7 @@
 #include "activities/Activity.h"
 #include "components/MenuNavigationNote.h"
 #include "components/OptionPopup.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 enum class SettingType { TOGGLE, ENUM, ACTION, VALUE, STRING, SECTION_HEADER, SUBMENU };
@@ -251,6 +252,13 @@ class SettingsActivity final : public Activity {
   ButtonNavigator buttonNavigator;
 
   int selectedCategoryIndex = 0;  // Currently selected category
+  // Skerb Settings landing (Dec 21 spec): a 2x2 icon grid Display / Reading / Sleep / System plus a one-tap SD card
+  // firmware update. A tile opens that category's list; Back from the list returns here.
+  bool skerbGridEnabled = false;
+  bool skerbGrid = false;
+  Rect skerbGridTiles[5]{};
+  void loopSkerbGrid();
+  void renderSkerbGrid();
   int selectedSettingIndex = 0;
   int settingsCount = 0;
 

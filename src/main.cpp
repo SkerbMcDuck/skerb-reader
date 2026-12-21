@@ -123,7 +123,9 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/settings/OtaUpdateActivity.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/icons/tablerFilledIcons.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 #include "network/ToolsSlot.h"
 #include "network/UsbSerialFileTransfer.h"
@@ -923,6 +925,7 @@ void putTiltSensorToSleepForDeepSleep() {
 // (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
 void restoreToolsSlot() {
   RenderLock lock;
+  SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
   struct Progress {
     Rect popup;
     int shownTenth;
@@ -936,7 +939,8 @@ void restoreToolsSlot() {
   };
   if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
     LOG_ERR("MAIN", "Tools app was not restored");
-    GUI.drawPopup(renderer, "Tools install failed");
+    SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Failed64);
+    GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
     delay(1800);
   }
 }

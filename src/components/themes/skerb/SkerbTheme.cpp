@@ -9,11 +9,13 @@
 #include <cstdio>
 #include <string>
 
+#include "CrossPointSettings.h"
 #include "RecentBooksStore.h"
 #include "activities/home/RecentBookProgress.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 
@@ -45,8 +47,15 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
     }
   }
   if (!hasCover) {
-    renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
-    if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
+    // One static Art 01 fallback cover, the largest that fits the box. The book file is never changed.
+    const skerb_style::Icon& fallback =
+        (w >= skerbie_art::Cover320.w && h >= skerbie_art::Cover320.h) ? skerbie_art::Cover320 : skerbie_art::Cover120;
+    if (w >= fallback.w && h >= fallback.h) {
+      SkerbStyle::drawIcon(renderer, fallback, x + (w - fallback.w) / 2, y + (h - fallback.h) / 2);
+    } else {
+      renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
+      if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
+    }
   }
   renderer.drawRect(x, y, w, h, 1, true);
 }
@@ -62,7 +71,7 @@ void drawIconRow(const GfxRenderer& renderer) {
   renderer.fillRect(0, top, w, kIconRowHeight, false);
   // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
   renderer.fillRect(0, top, w, 2, true);
-  const skerb_style::Icon* icons[] = {&skerb_style::Library, &skerb_style::Wifi, &skerb_style::Settings};
+  const skerb_style::Icon* icons[] = {&skerbie_art::Books48, &skerbie_art::Connections48, &skerbie_art::Settings48};
   constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
   constexpr int kIcons = 3;
   auto& touch = TouchRegistry::getInstance();
@@ -116,7 +125,10 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   const RecentBook& book = recentBooks[0];
   constexpr int kCornerRoom = 6;  // SkerbStyle::drawCoverCorners reaches 5 px outside the cover
   const int labelH = renderer.getLineHeight(UI_10_FONT_ID);
-  const int progressH = std::max(SkerbStyle::kProgressHeight, labelH);
+  const bool showProgress = SETTINGS.skerbHomeShowProgress != 0;
+  const bool showInfo = SETTINGS.skerbHomeShowInfo != 0;
+  const int progressH =
+      (showProgress ? std::max(SkerbStyle::kProgressHeight, labelH) : 0) + (showInfo ? labelH + kMarksGap : 0);
   const int boxX = rect.x + kCoverSide;
   const int boxW = rect.width - 2 * kCoverSide;
   const int boxY = rect.y + kCornerRoom + 8;
@@ -151,10 +163,22 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       const int w = std::min(boxW, h * 2 / 3);
       drawCoverBox(renderer, book, boxX + (boxW - w) / 2, boxY, w, h);
     }
-    const float progress = FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
-                                                                  : RecentBookProgress::loadPercent(book);
-    if (RecentBookProgress::hasPercent(progress))
-      drawProgressLine(renderer, coverBottom + kCornerRoom + kMarksGap, progress);
+    // Edge circuits (Dec 21 spec): quiet Conduit traces in the side margins only, never behind the cover.
+    SkerbStyle::drawConduitEdges(renderer, rect.y, renderer.getScreenHeight() - kIconRowHeight, kCoverSide - 4);
+    int lineY = coverBottom + kCornerRoom + kMarksGap;
+    if (showInfo) {
+      // Title and author on one line, only when Skerb turns it on (Settings > Display > Home title and author).
+      std::string info = book.title.empty() ? book.path.substr(book.path.find_last_of('/') + 1) : book.title;
+      if (!book.author.empty()) info.append("  ·  ").append(book.author);
+      const std::string visible = renderer.truncatedText(UI_10_FONT_ID, info.c_str(), boxW);
+      renderer.drawText(UI_10_FONT_ID, boxX + (boxW - renderer.getTextWidth(UI_10_FONT_ID, visible.c_str())) / 2, lineY,
+                        visible.c_str());
+      lineY += labelH + kMarksGap;
+    }
+    const float progress = !showProgress                            ? -1.0f
+                           : FsHelpers::hasEpubExtension(book.path) ? RecentBookProgress::loadCachedEpubPercent(book)
+                                                                    : RecentBookProgress::loadPercent(book);
+    if (showProgress && RecentBookProgress::hasPercent(progress)) drawProgressLine(renderer, lineY, progress);
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }

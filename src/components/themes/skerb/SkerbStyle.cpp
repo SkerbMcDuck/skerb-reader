@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <cstring>
 
+#include "components/UITheme.h"
+#include "images/SkerbConduitBoot.h"
+
 namespace SkerbStyle {
 
 void drawIcon(const GfxRenderer& renderer, const skerb_style::Icon& icon, const int x, const int y,
@@ -69,6 +72,32 @@ void drawFullScreenArt(const GfxRenderer& renderer, const uint8_t* art) {
     const uint8_t* column = art + (kArtWidth - 1 - x) * kBytesPerPanelRow;
     for (int y = 0; y < kArtHeight; y++) {
       if ((column[y >> 3] & (0x80 >> (y & 7))) == 0) renderer.drawPixel(offsetX + x, offsetY + y, true);
+    }
+  }
+}
+
+void drawEyeAbovePopup(const GfxRenderer& renderer, const skerb_style::Icon& eye) {
+  renderer.clearScreen();
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int popupY = safe.y + static_cast<int>(safe.height * metrics.popupTopOffsetRatio);
+  const int y = std::max(safe.y, popupY - metrics.popupFrameThickness - eye.h - 20);
+  drawIcon(renderer, eye, safe.x + (safe.width - eye.w) / 2, y);
+}
+
+const uint8_t* conduitBootLight() { return SkerbConduitBoot; }
+
+void drawConduitEdges(const GfxRenderer& renderer, const int top, const int bottom, const int stripW) {
+  constexpr int kW = 480;
+  constexpr int kH = 800;
+  if (renderer.getScreenWidth() != kW || renderer.getScreenHeight() != kH) return;
+  const int y0 = std::max(0, top);
+  const int y1 = std::min(kH, bottom);
+  for (int x = 0; x < kW; ++x) {
+    if (x == stripW) x = kW - stripW;  // skip everything between the two margins
+    const uint8_t* column = SkerbConduitBoot + (kW - 1 - x) * (kH / 8);
+    for (int y = y0; y < y1; ++y) {
+      if ((column[y >> 3] & (0x80 >> (y & 7))) == 0) renderer.drawPixel(x, y, true);
     }
   }
 }

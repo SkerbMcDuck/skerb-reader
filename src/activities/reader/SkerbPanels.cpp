@@ -24,6 +24,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
+#include "components/icons/SkerbieArt.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
@@ -33,7 +34,7 @@ using SkerbPanels::Button;
 
 constexpr int kSide = 16;
 constexpr int kButtonH = 52;
-constexpr int kTileH = 76;  // the in-book grid: icon over a short label
+constexpr int kTileH = 88;  // the in-book grid: icon over a short label
 
 constexpr int kGap = 10;
 constexpr int kLightStep = 1;
@@ -86,6 +87,8 @@ void ReaderCockpitActivity::onEnter() {
   Activity::onEnter();
   warmthSupported = Frontlight.present() && Frontlight.hasColorTemperature();
   savedBrightness = Frontlight.brightness();
+  beforeMaxBrightness = savedBrightness;
+  beforeMaxWarmth = Frontlight.warmth() >= 100 ? 50 : Frontlight.warmth();
   requestUpdate();
 }
 
@@ -160,12 +163,12 @@ void ReaderCockpitActivity::loop() {
   repeatedLight = false;
   // Drag along the light bar to set the light.
   if (Frontlight.present() && mappedInput.isScreenTouchHeld(x, y) && contains(lightBar, x, y)) {
-    const int value = (x - lightBar.x) * 100 / std::max(1, lightBar.width - 1);
+    const int value = railValue(lightBar, y);
     if (std::abs(value - Frontlight.brightness()) >= 5) setBrightness(value);
     return;
   }
   if (warmthSupported && mappedInput.isScreenTouchHeld(x, y) && contains(warmBar, x, y)) {
-    const int value = (x - warmBar.x) * 100 / std::max(1, warmBar.width - 1);
+    const int value = railValue(warmBar, y);
     if (std::abs(value - Frontlight.warmth()) >= 5) setWarmth(value);
     return;
   }
@@ -175,11 +178,11 @@ void ReaderCockpitActivity::loop() {
     return;
   }
   if (Frontlight.present() && contains(lightBar, x, y)) {
-    setBrightness((x - lightBar.x) * 100 / std::max(1, lightBar.width - 1));
+    setBrightness(railValue(lightBar, y));
     return;
   }
   if (warmthSupported && contains(warmBar, x, y)) {
-    setWarmth((x - warmBar.x) * 100 / std::max(1, warmBar.width - 1));
+    setWarmth(railValue(warmBar, y));
     return;
   }
   switch (hit(buttons, x, y)) {
@@ -217,6 +220,37 @@ void ReaderCockpitActivity::loop() {
       lightChanged = true;
       requestUpdate();
       return;
+    case kSun: {
+      // Sun: straight to full brightness, and back to where it was on the next tap.
+      const int now = Frontlight.isOn() ? Frontlight.brightness() : 0;
+      if (now >= 100) {
+        setBrightness(std::max(1, static_cast<int>(beforeMaxBrightness)));
+      } else {
+        beforeMaxBrightness = static_cast<uint8_t>(std::max(1, now));
+        setBrightness(100);
+      }
+      return;
+    }
+    case kFlame:
+      if (Frontlight.warmth() >= 100) {
+        setWarmth(beforeMaxWarmth);
+      } else {
+        beforeMaxWarmth = Frontlight.warmth();
+        setWarmth(100);
+      }
+      return;
+    case kRotate:
+      close(SkerbPanelAction::Rotate);
+      return;
+    case kRadios:
+      // Radios off: Wi-Fi stays off until Skerb connects on purpose from Connections.
+      if (WiFi.getMode() != WIFI_MODE_NULL) {
+        WiFi.disconnect(false);
+        delay(30);
+        WiFi.mode(WIFI_OFF);
+      }
+      requestUpdate();
+      return;
     case kHome:
       activityManager.goHome();
       return;
@@ -246,7 +280,127 @@ void ReaderCockpitActivity::loop() {
   }
 }
 
+int ReaderCockpitActivity::railValue(const Rect& rail, const int y) const {
+  const int fromBottom = rail.y + rail.height - 1 - y;
+  return std::clamp(fromBottom * 100 / std::max(1, rail.height - 1), 0, 100);
+}
+
+// Pull-down tray (Dec 21 spec): two vertical rails, Brightness on the left and Warmth on the right, each with its
+// label and %, a fixed sun / flame button on top (max, then back), + above and - below with accelerating hold. The
+// middle holds a 2x2 grid: Light (off / previous), Dark, Rotate (only over a book) and Radios off.
+void ReaderCockpitActivity::renderTray() {
+  const int w = renderer.getScreenWidth();
+  constexpr int statusH = 40;
+  constexpr int colW = 100;
+  constexpr int btnH = 44;
+  constexpr int railH = 176;
+  constexpr int gridTileH = 104;
+  buttons.clear();
+  lightBar = {};
+  warmBar = {};
+  const bool lightPresent = Frontlight.present();
+  const int lineH10 = renderer.getLineHeight(UI_10_FONT_ID);
+  constexpr int topBtnH = 60;  // sun / flame carry the 48 px Art 01 icons
+  const int columnH = lineH10 * 2 + 8 + topBtnH + kGap + btnH + kGap + railH + kGap + btnH;
+  panelTop = 0;
+  panelBottom = statusH + std::max(columnH, 2 * gridTileH + kGap) + 28;
+  renderer.fillRect(0, 0, w, panelBottom, false);
+
+  char battery[8];
+  snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
+  drawSmallCentered(renderer, 12, battery);
+  if (WiFi.getMode() != WIFI_MODE_NULL) SkerbStyle::drawIcon(renderer, skerb_style::Wifi, kSide, 8);
+
+  const int top = statusH;
+  const auto drawColumn = [&](const int x, const char* label, const int value, const skerb_style::Icon& topIcon,
+                              const Id topId, Rect& rail, const Id downId, const Id upId, const bool topOn) {
+    int y = top;
+    // The rail label may be a little wider than its column; keep it whole and inside the screen.
+    const int nameW = renderer.getTextWidth(UI_10_FONT_ID, label);
+    const int nameX = std::clamp(x + (colW - nameW) / 2, 2, w - 2 - nameW);
+    renderer.drawText(UI_10_FONT_ID, nameX, y, label);
+    y += lineH10;
+    char percent[8];
+    snprintf(percent, sizeof(percent), "%d%%", value);
+    renderer.drawText(UI_10_FONT_ID, x + (colW - renderer.getTextWidth(UI_10_FONT_ID, percent)) / 2, y, percent);
+    y += lineH10 + 8;
+    const auto iconButton = [&](const Rect& r, const skerb_style::Icon& icon, const bool on, const int id) {
+      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, on);
+      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2, on);
+      buttons.push_back({r, id});
+    };
+    iconButton(Rect{x + (colW - 72) / 2, y, 72, topBtnH}, topIcon, topOn, topId);
+    y += topBtnH + kGap;
+    iconButton(Rect{x + (colW - 64) / 2, y, 64, btnH}, skerb_style::Plus, false, upId);
+    y += btnH + kGap;
+    // The rail: a framed track filled from the bottom to the value, with a bar thumb. The touch zone is the whole
+    // column width so a thumb can drag it.
+    rail = Rect{x, y, colW, railH};
+    constexpr int trackW = 14;
+    const int trackX = x + (colW - trackW) / 2;
+    renderer.drawRect(trackX, y, trackW, railH, true);
+    const int fillH = (railH - 4) * std::clamp(value, 0, 100) / 100;
+    if (fillH > 0) renderer.fillRect(trackX + 2, y + railH - 2 - fillH, trackW - 4, fillH, true);
+    const int thumbY = std::clamp(y + railH - 2 - fillH - 4, y, y + railH - 8);
+    renderer.fillRect(trackX - 10, thumbY, trackW + 20, 8, true);
+    renderer.fillRect(trackX - 8, thumbY + 2, trackW + 16, 4, false);
+    y += railH + kGap;
+    iconButton(Rect{x + (colW - 64) / 2, y, 64, btnH}, skerb_style::Minus, false, downId);
+  };
+
+  int gridLeft = kSide;
+  int gridRight = w - kSide;
+  if (lightPresent) {
+    const int brightness = Frontlight.isOn() ? Frontlight.brightness() : 0;
+    drawColumn(kSide, tr(STR_BRIGHTNESS), brightness, skerbie_art::Sun48, kSun, lightBar, kBrightnessDown,
+               kBrightnessUp, brightness >= 100);
+    gridLeft = kSide + colW + kGap;
+  }
+  if (warmthSupported) {
+    drawColumn(w - kSide - colW, tr(STR_WARMTH), Frontlight.warmth(), skerbie_art::Flame48, kFlame, warmBar,
+               kWarmthDown, kWarmthUp, Frontlight.warmth() >= 100);
+    gridRight = w - kSide - colW - kGap;
+  }
+
+  struct Tile {
+    const skerb_style::Icon* icon;
+    const char* label;
+    Id id;
+    bool on;
+  };
+  Tile tiles[4];
+  int count = 0;
+  if (lightPresent) tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT), kFrontlight, Frontlight.isOn()};
+  tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK), kDarkMode, SETTINGS.screenInverted != 0};
+  if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
+  tiles[count++] = {&skerbie_art::RadiosOff48, tr(STR_SKERB_TRAY_RADIOS), kRadios, WiFi.getMode() == WIFI_MODE_NULL};
+  const int gridW = gridRight - gridLeft;
+  const int tileW = (gridW - kGap) / 2;
+  const int gridH = 2 * gridTileH + kGap;
+  const int gridTop = top + std::max(0, (columnH - gridH) / 2);
+  for (int i = 0; i < count; ++i) {
+    const Rect r{gridLeft + (i % 2) * (tileW + kGap), gridTop + (i / 2) * (gridTileH + kGap), tileW, gridTileH};
+    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, tiles[i].on);
+    const auto& icon = *tiles[i].icon;
+    const int contentH = icon.h + 6 + lineH10;
+    const int iconY = r.y + (r.height - contentH) / 2;
+    SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY, tiles[i].on);
+    const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 6);
+    renderer.drawText(UI_10_FONT_ID, r.x + (r.width - renderer.getTextWidth(UI_10_FONT_ID, label.c_str())) / 2,
+                      iconY + icon.h + 6, label.c_str(), !tiles[i].on);
+    buttons.push_back({r, tiles[i].id});
+  }
+
+  SkerbStyle::drawDivider(renderer, 0, panelBottom - 1, w);
+  renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
 void ReaderCockpitActivity::render(RenderLock&&) {
+  if (info.displayOnly) {
+    renderTray();
+    return;
+  }
   const int w = renderer.getScreenWidth();
   const int innerW = w - 2 * kSide;
   const bool lightPresent = info.displayOnly && Frontlight.present();
@@ -372,12 +526,12 @@ void ReaderCockpitActivity::render(RenderLock&&) {
       Id id;
     };
     const Tile tiles[] = {
-        {&skerb_style::Font, tr(STR_SKERB_PANEL_PAGE), kBook},
-        {&skerb_style::Contents, tr(STR_SKERB_PANEL_SEEK), kJump},
-        {&skerb_style::Opening, tr(STR_SKERB_PANEL_BOOK_INFO), kBookInfo},
-        {&skerb_style::Clips, tr(STR_SKERB_PANEL_QUOTES), kClips},
-        {&skerb_style::Library, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
-        {&skerb_style::Home, tr(STR_HOME), kHome},
+        {&skerbie_art::Page48, tr(STR_SKERB_PANEL_PAGE), kBook},
+        {&skerbie_art::Seek48, tr(STR_SKERB_PANEL_SEEK), kJump},
+        {&skerbie_art::Info48, tr(STR_SKERB_PANEL_BOOK_INFO), kBookInfo},
+        {&skerbie_art::Quotes48, tr(STR_SKERB_PANEL_QUOTES), kClips},
+        {&skerbie_art::Books48, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
+        {&skerbie_art::Home48, tr(STR_HOME), kHome},
     };
     constexpr int kCols = 3;
     const int tileW = (innerW - (kCols - 1) * kGap) / kCols;

@@ -24,6 +24,8 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/SkerbieArt.h"
+#include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -1478,6 +1480,9 @@ void WifiSelectionActivity::renderConnectionFailed(const Rect* screen, const The
   const Rect textArea{screen->x + metrics->contentSidePadding, screen->y,
                       screen->width - metrics->contentSidePadding * 2, screen->height};
 
+  // Art 01 error eye: X for a connection that failed.
+  SkerbStyle::drawIcon(renderer, skerbie_art::Failed64, screen->x + (screen->width - skerbie_art::Failed64.w) / 2,
+                       top - 20 - skerbie_art::Failed64.h - 16);
   const int messageHeight = UITheme::drawCenteredWrappedText(
       renderer, textArea, UI_12_FONT_ID, top - 20, tr(STR_CONNECTION_FAILED), 2, true, EpdFontFamily::BOLD, 4);
   UITheme::drawCenteredWrappedText(renderer, textArea, UI_10_FONT_ID, top - 20 + messageHeight + 12,
