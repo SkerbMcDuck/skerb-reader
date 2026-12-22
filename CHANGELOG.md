@@ -1,6 +1,11 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (next build)
+- Saved Wi-Fi: a page in Connections that lists the networks the reader remembers. Tap one to join it first from now on, or to forget it.
+- The network list has a scan again button and a saved networks button, both sigils without words.
+
 ### Changed (next build)
+- The Updates tile in Settings goes straight to the wireless check. It joins a saved network once; if none is around, it shows the list, where scan again tries once more.
 - The pull-down tray has one light button: the sun turns the light off, or back on where it was. The separate Light button is gone, and the middle buttons are equal in size.
 - Radios off in the tray is a small connection sigil without words, not a big button. A circle with a line through it means radios are off; tap to turn them back on.
 

@@ -2,14 +2,18 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "SavedWifiActivity.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/SkerbieArt.h"
+#include "components/icons/SkerbieRadios.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/syncIcons.h"
@@ -162,6 +166,11 @@ void NetworkModeSelectionActivity::loop() {
           selectCurrent();
           return;
         }
+      }
+      const Rect& saved = savedWifiTile;
+      if (x >= saved.x && x < saved.x + saved.width && y >= saved.y && y < saved.y + saved.height) {
+        openSavedWifi();
+        return;
       }
     }
   }
@@ -346,6 +355,30 @@ void NetworkModeSelectionActivity::renderSkerbGrid() {
     renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon->h + 12, label, !selected,
                       EpdFontFamily::BOLD);
   }
+
+  // Saved Wi-Fi: not a way to connect, so it is a slimmer tile under the four that are.
+  constexpr int kSavedH = 84;
+  constexpr int kIconGap = 16;
+  savedWifiTile = Rect{safe.x + kSide, top + 2 * (tileH + kGap), 2 * tileW + kGap, kSavedH};
+  const Rect& saved = savedWifiTile;
+  SkerbTheme::drawPixelButton(renderer, saved.x, saved.y, saved.width, saved.height, false);
+  const auto& savedIcon = skerbie_art::SavedWifi48;
+  const char* savedLabel = tr(STR_SKERB_SAVED_WIFI);
+  const int savedW = savedIcon.w + kIconGap + renderer.getTextWidth(UI_12_FONT_ID, savedLabel, EpdFontFamily::BOLD);
+  const int savedX = saved.x + (saved.width - savedW) / 2;
+  SkerbStyle::drawIcon(renderer, savedIcon, savedX, saved.y + (saved.height - savedIcon.h) / 2);
+  renderer.drawText(UI_12_FONT_ID, savedX + savedIcon.w + kIconGap,
+                    saved.y + (saved.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, savedLabel, true,
+                    EpdFontFamily::BOLD);
+}
+
+void NetworkModeSelectionActivity::openSavedWifi() {
+  auto saved = makeUniqueNoThrow<SavedWifiActivity>(renderer, mappedInput, false);
+  if (!saved) {
+    LOG_ERR("NET", "OOM: saved networks");
+    return;
+  }
+  startActivityForResult(std::move(saved), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void NetworkModeSelectionActivity::render(RenderLock&&) {

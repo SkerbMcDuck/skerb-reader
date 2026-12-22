@@ -4,6 +4,7 @@
 #include <HalClock.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <freertos/FreeRTOS.h>
@@ -16,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "SavedWifiActivity.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -25,6 +27,7 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/SkerbieArt.h"
+#include "components/icons/SkerbieRadios.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
 #include "util/SkerbRadios.h"
@@ -34,6 +37,7 @@ namespace fui = freeink::ui;
 namespace {
 
 constexpr fui::ActionId ACTION_ROW = 1;
+constexpr int kListButtonH = 66;  // the scan again / saved networks row under the list
 
 // Skerb: one full-width "Change network" button near the bottom while a saved network is being tried, so touch
 // users can pick another network without waiting for (or using a button for) the auto-connect.
@@ -281,6 +285,7 @@ void WifiSelectionActivity::beginSelection() {
   lastConnectionStatusLogTime = 0;
   lastLoggedWifiStatus = -1;
   manualNetworkListRequested = false;
+  rescanJoinsSaved = allowAutoConnect;
   autoAttemptedSsids.clear();
   LOG_INF("WIFI", "loading credentials free=%u maxAlloc=%u", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   const size_t savedCredentialCount = WIFI_STORE.getCredentialCount();
@@ -697,6 +702,7 @@ void WifiSelectionActivity::showNetworkListFromAutoConnect() {
   WiFi.disconnect();
   autoConnecting = false;
   manualNetworkListRequested = true;
+  rescanJoinsSaved = false;
 
   if (networks.empty()) {
     startWifiScan(false);
@@ -973,6 +979,7 @@ void WifiSelectionActivity::loop() {
     if (autoConnecting && (mappedInput.wasPressed(MappedInputManager::Button::Confirm) || changeNetworkTapped())) {
       autoConnecting = false;
       manualNetworkListRequested = true;
+      rescanJoinsSaved = false;
       requestUpdate();
     }
     processWifiScanResults();
@@ -1191,9 +1198,11 @@ void WifiSelectionActivity::loop() {
     }
 
     if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
-      startWifiScan();
+      rescan();
       return;
     }
+
+    if (handleListButtons()) return;
 
     const bool leftPressed = mappedInput.wasPressed(MappedInputManager::Button::Left);
     if (leftPressed) {
@@ -1334,13 +1343,14 @@ void WifiSelectionActivity::buildListScreen(UiApp::ScreenType& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   // Content below the header + MAC sub-band, above the legend line.
-  setUiContentMargin(screen, renderer,
-                     fui::Insets{static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput, safe.y) +
-                                                      metrics.tabBarHeight + metrics.verticalSpacing),
-                                 static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-                                 static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) +
-                                                      metrics.verticalSpacing * 2),
-                                 static_cast<int16_t>(safe.x)});
+  setUiContentMargin(
+      screen, renderer,
+      fui::Insets{static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput, safe.y) +
+                                       metrics.tabBarHeight + metrics.verticalSpacing),
+                  static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
+                  static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) +
+                                       metrics.verticalSpacing * 2 + (mappedInput.hasTouch() ? kListButtonH : 0)),
+                  static_cast<int16_t>(safe.x)});
 
   if (networks.empty()) {
     screen.centeredText(tr(STR_NO_NETWORKS), screen.theme().bodyText);
@@ -1378,6 +1388,14 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
   GUI.drawHelpText(renderer,
                    Rect{screen->x, screen->y + screen->height - metrics->contentSidePadding - 15, screen->width, 20},
                    tr(STR_NETWORK_LEGEND));
+
+  if (mappedInput.hasTouch()) {
+    const auto drawButton = [this](const Rect& r, const skerb_style::Icon& icon) {
+      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2);
+    };
+    drawButton(rescanButton(), skerbie_art::Rescan58);
+    drawButton(savedButton(), skerbie_art::SavedWifi48);
+  }
 
   const bool hasSavedPassword = !networks.empty() && networks[selectedNetworkIndex].hasSavedPassword;
   const char* forgetLabel = hasSavedPassword ? tr(STR_FORGET_BUTTON) : "";
@@ -1421,6 +1439,74 @@ void WifiSelectionActivity::renderConnecting(const Rect* screen, const ThemeMetr
     const char* labels[1] = {tr(STR_CHANGE_NETWORK)};
     TouchActionButtons::draw(renderer, changeNetworkLayout(*screen, *metrics), labels, -1, -1, UI_10_FONT_ID);
   }
+}
+
+Rect WifiSelectionActivity::rescanButton() const {
+  auto& theme = UITheme::getInstance();
+  const Rect screen = theme.getScreenSafeArea(renderer, true, false);
+  // Just above the legend line; the list leaves this much room (buildListScreen).
+  const int bottom = screen.y + screen.height - theme.getMetrics().verticalSpacing * 2 - 8;
+  return Rect{screen.x + screen.width / 2, bottom - kListButtonH, screen.width / 2, kListButtonH};
+}
+
+Rect WifiSelectionActivity::savedButton() const {
+  const Rect r = rescanButton();
+  return Rect{r.x - r.width, r.y, r.width, r.height};
+}
+
+bool WifiSelectionActivity::handleListButtons() {
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.hasTouch() || !mappedInput.wasScreenTapped(x, y)) return false;
+  const auto contains = [x, y](const Rect& r) {
+    return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+  };
+  if (contains(rescanButton())) {
+    rescan();
+    return true;
+  }
+  if (contains(savedButton())) {
+    openSavedNetworks();
+    return true;
+  }
+  return false;
+}
+
+void WifiSelectionActivity::rescan() {
+  autoAttemptedSsids.clear();
+  startWifiScan(rescanJoinsSaved && WIFI_STORE.getCredentialCount() != 0);
+}
+
+void WifiSelectionActivity::openSavedNetworks() {
+  auto saved = makeUniqueNoThrow<SavedWifiActivity>(renderer, mappedInput, true);
+  if (!saved) {
+    LOG_ERR("WIFI", "OOM: saved networks");
+    return;
+  }
+  startActivityForResult(std::move(saved), [this](const ActivityResult& result) {
+    const auto* picked = std::get_if<WifiResult>(&result.data);
+    if (!result.isCancelled && picked) {
+      const auto cred = WIFI_STORE.findCredential(picked->ssid);
+      if (cred) {
+        selectedSSID = cred->ssid;
+        enteredPassword = cred->password;
+        selectedRequiresPassword = !cred->password.empty();
+        usedSavedPassword = true;
+        autoConnecting = false;
+        attemptConnection();
+        return;
+      }
+    }
+    {
+      // Networks may have been forgotten there: refresh the saved marks.
+      RenderLock lock(*this);
+      for (auto& network : networks) {
+        network.hasSavedPassword = !network.isHiddenPlaceholder && WIFI_STORE.hasSavedCredential(network.ssid);
+      }
+      rebuildNetworkRowItems();
+    }
+    requestUpdate();
+  });
 }
 
 bool WifiSelectionActivity::changeNetworkTapped() const {

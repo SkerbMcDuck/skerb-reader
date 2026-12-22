@@ -400,14 +400,6 @@ void SettingsActivity::rebuildSettingsLists() {
                         setting.nameId == StrId::STR_SKERB_RESUME_WINDOW ||
                         setting.nameId == StrId::STR_CUSTOM_BOOTSCREEN;
                });
-  // Skerb Updates tile: wireless update first, the SD card update always beside it.
-  skerbUpdatesSettings.clear();
-  skerbUpdatesSettings.reserve(4);
-#ifdef SKERB_ENABLE_UPSTREAM_OTA
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
-#endif
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   controlsSettings = buildControlsSettingsParentList(allSettings);
   controlsPowerSettings = buildControlsPowerSettingsList(allSettings);
   controlsHomeButtonSettings = buildControlsHomeButtonSettingsList(allSettings);
@@ -459,8 +451,8 @@ void SettingsActivity::setCurrentSettingsForCategory() {
     return;
   }
 
-  if (activeSubmenu == SettingAction::SkerbSleep || activeSubmenu == SettingAction::SkerbUpdates) {
-    currentSettings = activeSubmenu == SettingAction::SkerbSleep ? &skerbSleepSettings : &skerbUpdatesSettings;
+  if (activeSubmenu == SettingAction::SkerbSleep) {
+    currentSettings = &skerbSleepSettings;
     settingsCount = static_cast<int>(currentSettings->size());
     return;
   }
@@ -1175,6 +1167,15 @@ void SettingsActivity::loopSkerbGrid() {
     startActivityForResult(std::move(about), [this](const ActivityResult&) { requestUpdate(); });
     return;
   }
+#if defined(SKERB_ENABLE_UPSTREAM_OTA) || defined(SIMULATOR)
+  if (picked == 5) {
+    // Updates: straight to the wireless check, which joins a saved network by itself. The SD card update is the button
+    // under the tiles, so there is no page in between.
+    SETTINGS.saveToFile();
+    silentRestartToNetwork(NetworkBootTarget::OTA);
+    return;
+  }
+#endif
   // Every other tile opens its own page with every one of its options; no category tabs.
   selectedSettingIndex = 0;
   topIndex = 0;
@@ -1201,12 +1202,7 @@ void SettingsActivity::loopSkerbGrid() {
       skerbTileSubmenu = SettingAction::SkerbSleep;
       openSubmenu(SettingAction::SkerbSleep);
       break;
-    case 5:  // Updates: wireless, SD card, changelog, about
-      enterCategory(categoryCount - 1);
-      skerbTileSubmenu = SettingAction::SkerbUpdates;
-      openSubmenu(SettingAction::SkerbUpdates);
-      break;
-    default:  // System
+    default:  // System, and Updates on devices without wireless updates
       enterCategory(categoryCount - 1);
       break;
   }

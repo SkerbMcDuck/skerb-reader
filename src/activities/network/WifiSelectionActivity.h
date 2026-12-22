@@ -143,6 +143,14 @@ class WifiSelectionActivity final : public Activity {
   void renderForgetPrompt(const Rect* screen, const ThemeMetrics* metrics) const;
 
   void beginSelection();  // everything after the Radios off question
+  // Skerb: the two wordless buttons under the network list on touch devices, scan again and saved networks.
+  Rect rescanButton() const;
+  Rect savedButton() const;
+  bool handleListButtons();
+  void rescan();
+  void openSavedNetworks();
+  // Scan again also joins a saved network that turned up, until he asks to pick one himself (Change network).
+  bool rescanJoinsSaved = false;
   void startWifiScan(bool autoScan = false);
   void releaseWifiForNetworkList();
   void showWifiScanFailure();

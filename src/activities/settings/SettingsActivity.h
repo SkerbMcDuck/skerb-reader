@@ -66,8 +66,7 @@ enum class SettingAction {
   ClockSync,
   UsbDrive,
   SwitchToTools,
-  SkerbSleep,    // Skerb Settings tile: sleep picture + timers in one page
-  SkerbUpdates,  // Skerb Settings tile: wireless update, SD card update, changelog, about
+  SkerbSleep,  // Skerb Settings tile: sleep picture + timers in one page
 };
 
 struct SettingInfo {
@@ -265,7 +264,6 @@ class SettingsActivity final : public Activity {
   std::vector<SettingInfo> skerbSleepSettings;
   // Display tile: the Display page without Sleep Screen / Frontlight, which have their own tiles.
   std::vector<SettingInfo> skerbDisplaySettings;
-  std::vector<SettingInfo> skerbUpdatesSettings;
   bool skerbPageMode() const { return skerbGridEnabled && !skerbGrid && skerbTile >= 0; }
   const char* skerbTileTitle(int tile) const;
   void loopSkerbGrid();
