@@ -1968,7 +1968,7 @@ void setup() {
                                                         shouldClearX4WakeGhosting() && !x4WakeCanFastPaint)
                                      ? HalDisplay::HALF_REFRESH
                                      : HalDisplay::FAST_REFRESH;
-    HomeActivity::requestStartHidden();
+    HomeActivity::requestStartLocked();
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
   } else {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load

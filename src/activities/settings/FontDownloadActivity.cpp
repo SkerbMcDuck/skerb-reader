@@ -194,7 +194,7 @@ void FontDownloadActivity::onEnter() {
   applySharedUiTheme(app_, uiTarget_);
   app_.on(ACTION_ROW, &FontDownloadActivity::onRowEvent, this);
   app_.setScreen(&FontDownloadActivity::listScreen, this);
-  WiFi.mode(WIFI_STA);
+  if (!SETTINGS.skerbRadiosOff) WiFi.mode(WIFI_STA);  // else the Wi-Fi screen asks first
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
                          [this](const ActivityResult& result) { onWifiSelectionComplete(!result.isCancelled); });
 }

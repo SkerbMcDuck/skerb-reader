@@ -5,6 +5,7 @@
 #include <WiFi.h>
 
 #include "AppVersion.h"
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
@@ -106,8 +107,8 @@ void OtaUpdateActivity::onEnter() {
     return;
   }
 
-  // Turn on WiFi immediately
-  WiFi.mode(WIFI_STA);
+  // Turn on WiFi immediately, unless Radios off is set: then the Wi-Fi screen asks first
+  if (!SETTINGS.skerbRadiosOff) WiFi.mode(WIFI_STA);
 
   // Launch WiFi selection subactivity
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),

@@ -1,5 +1,17 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (Dec 22 build 28)
+- Pressing the Home key on an unlocked Home pops out six buttons: Books, Quotes, Connections, Updates, Settings and Lock. Press it again to put them away.
+- Tools opens on a tile Home with Skerbie art. SD card update and Switch to Reader are always on it.
+
+### Changed (Dec 22 build 28)
+- "Hide books" is now Lock Home, and it works on an empty shelf too. Home also starts locked after a wake or restart when the shelf is empty.
+- Tools Labs is one screen with Bluetooth and Wi-Fi tabs. It scans when opened, any row opens its details, codes sit behind Technical details, and Back is always at the bottom left.
+- Tools sleeps on the white sigil on black. Pictures in `/sleep-tools` are no longer used.
+
+### Fixed (Dec 22 build 28)
+- Radios off in the pull-down tray did nothing. It is now a real switch that is remembered: Wi-Fi stops at once and stays off, and any screen that needs it asks before turning it back on.
+
 ### Added (Dec 22 build 27, wireless updates from Tools)
 - Tools > Settings has "Check for updates (Wi-Fi)". It opens the update screen for both apps; Not now, Back or "no update" returns to Tools.
 

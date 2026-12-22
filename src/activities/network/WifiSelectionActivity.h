@@ -142,6 +142,7 @@ class WifiSelectionActivity final : public Activity {
   void renderConnectionFailed(const Rect* screen, const ThemeMetrics* metrics) const;
   void renderForgetPrompt(const Rect* screen, const ThemeMetrics* metrics) const;
 
+  void beginSelection();  // everything after the Radios off question
   void startWifiScan(bool autoScan = false);
   void releaseWifiForNetworkList();
   void showWifiScanFailure();

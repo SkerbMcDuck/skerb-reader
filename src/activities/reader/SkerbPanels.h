@@ -28,6 +28,8 @@ enum class SkerbPanelAction : int {
   BackToPage,  // return to the page saved before the first jump, then forget it
   Notes,       // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
   BookInfo,    // the book's title, author, chapter and progress
+  Updates,     // Home: check for updates over Wi-Fi
+  LockHome,    // Home: lock it behind the sigil
 };
 
 struct CockpitInfo {
@@ -78,7 +80,8 @@ class ReaderCockpitActivity final : public Activity {
     kSearch,
     kSort,
     kBook,
-    kTools,
+    kUpdates,
+    kLock,
     kBackToPage,
     kBookInfo,
     kSun,
@@ -106,7 +109,7 @@ class ReaderCockpitActivity final : public Activity {
   bool warmthSupported = false;  // the light can change color
   int panelTop = 0;
   int panelBottom = 0;
-  bool lightChanged = false;
+  bool settingsChanged = false;
 };
 
 class JumpActivity final : public Activity {

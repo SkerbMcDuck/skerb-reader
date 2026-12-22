@@ -27,6 +27,7 @@
 #include "components/icons/SkerbieArt.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "fontIds.h"
+#include "util/SkerbRadios.h"
 
 namespace fui = freeink::ui;
 
@@ -229,6 +230,30 @@ void WifiSelectionActivity::onRowEvent(const fui::ActionEvent& event, void* user
 
 void WifiSelectionActivity::onEnter() {
   Activity::onEnter();
+  if (SETTINGS.skerbRadiosOff) {
+    // Radios off is set: nothing touches the radio until he says so here.
+    state = WifiSelectionState::SCANNING;
+    auto ask = SkerbRadios::makeTurnOnPrompt(renderer, mappedInput);
+    if (ask) {
+      startActivityForResult(std::move(ask), [this](const ActivityResult& result) {
+        if (result.isCancelled) {
+          ActivityResult cancelled;
+          cancelled.isCancelled = true;
+          setResult(std::move(cancelled));
+          finish();
+          return;
+        }
+        SkerbRadios::turnOn();
+        beginSelection();
+      });
+      return;
+    }
+    LOG_ERR("WIFI", "OOM: radios prompt");
+  }
+  beginSelection();
+}
+
+void WifiSelectionActivity::beginSelection() {
   LOG_INF("WIFI", "selection enter free=%u maxAlloc=%u stack=%u", ESP.getFreeHeap(), ESP.getMaxAllocHeap(),
           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   // WiFi startup needs several contiguous driver buffers. Release the SD-font

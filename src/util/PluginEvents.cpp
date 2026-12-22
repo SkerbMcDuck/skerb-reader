@@ -560,7 +560,8 @@ void queueSleep(const char* book, int progress) {
 
 void deliverSleepEvents() {
   if (!SETTINGS.pluginsEnabled) return;
-  if (WiFi.status() != WL_CONNECTED && wantsConnectAny()) {
+  // Radios off (pull-down tray) means nothing may bring Wi-Fi up in the background.
+  if (!SETTINGS.skerbRadiosOff && WiFi.status() != WL_CONNECTED && wantsConnectAny()) {
     const auto credential = WIFI_STORE.findCredential(WIFI_STORE.getLastConnectedSsid());
     if (credential) {
       WiFi.mode(WIFI_STA);

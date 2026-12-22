@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "HyphenationPackStore.h"
 #include "SdCardFontSystem.h"
@@ -63,7 +64,7 @@ void AssetDownloadActivity::onEnter() {
     showError(StrId::STR_MEMORY_ERROR, Pending::Exit);
     return;
   }
-  WiFi.mode(WIFI_STA);
+  if (!SETTINGS.skerbRadiosOff) WiFi.mode(WIFI_STA);  // else the Wi-Fi screen asks first
   startActivityForResult(std::move(wifi), [this](const ActivityResult& result) {
     pending_ = result.isCancelled ? Pending::Exit : Pending::Fetch;
   });

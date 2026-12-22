@@ -8,7 +8,6 @@
 #include <Logging.h>
 #include <WiFi.h>
 
-#include "network/ToolsSlot.h"
 #if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
 #include <esp_bt.h>
 #endif
@@ -28,6 +27,7 @@
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
+#include "util/SkerbRadios.h"
 
 namespace {
 using SkerbPanels::Button;
@@ -93,7 +93,7 @@ void ReaderCockpitActivity::onEnter() {
 }
 
 void ReaderCockpitActivity::onExit() {
-  if (lightChanged) activityManager.persistGlobalSettings();
+  if (settingsChanged) activityManager.persistGlobalSettings();
   Activity::onExit();
 }
 
@@ -109,7 +109,7 @@ void ReaderCockpitActivity::setBrightness(const int value) {
   Frontlight.setOn(level > 0);
   SETTINGS.frontlightBrightness = savedBrightness;
   SETTINGS.frontlightOn = level > 0 ? 1 : 0;
-  lightChanged = true;
+  settingsChanged = true;
   requestUpdate();
 }
 
@@ -119,7 +119,7 @@ void ReaderCockpitActivity::setWarmth(const int value) {
 
   Frontlight.setWarmth(level);
   SETTINGS.frontlightWarmth = level;
-  lightChanged = true;
+  settingsChanged = true;
   requestUpdate();
 }
 
@@ -205,8 +205,11 @@ void ReaderCockpitActivity::loop() {
     case kBook:
       close(SkerbPanelAction::BookSettings);
       return;
-    case kTools:
-      if (!tools_slot::switchToTools()) activityManager.goToSettings();
+    case kUpdates:
+      close(SkerbPanelAction::Updates);
+      return;
+    case kLock:
+      close(SkerbPanelAction::LockHome);
       return;
     case kWarmToggle:
       setWarmth(Frontlight.warmth() >= 50 ? 0 : 100);
@@ -217,7 +220,7 @@ void ReaderCockpitActivity::loop() {
       return;
     case kDarkMode:
       SETTINGS.screenInverted = !SETTINGS.screenInverted;
-      lightChanged = true;
+      settingsChanged = true;
       requestUpdate();
       return;
     case kSun: {
@@ -243,12 +246,11 @@ void ReaderCockpitActivity::loop() {
       close(SkerbPanelAction::Rotate);
       return;
     case kRadios:
-      // Radios off: Wi-Fi stays off until Skerb connects on purpose from Connections.
-      if (WiFi.getMode() != WIFI_MODE_NULL) {
-        WiFi.disconnect(false);
-        delay(30);
-        WiFi.mode(WIFI_OFF);
-      }
+      // A real switch, saved with the settings: on, Wi-Fi stops now and stays off (every Wi-Fi screen asks first).
+      SETTINGS.skerbRadiosOff = SETTINGS.skerbRadiosOff ? 0 : 1;
+      if (SETTINGS.skerbRadiosOff) SkerbRadios::stopWifi();
+      LOG_INF("WIFI", "Radios off = %u", static_cast<unsigned>(SETTINGS.skerbRadiosOff));
+      settingsChanged = true;
       requestUpdate();
       return;
     case kHome:
@@ -375,7 +377,7 @@ void ReaderCockpitActivity::renderTray() {
   if (lightPresent) tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT), kFrontlight, Frontlight.isOn()};
   tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK), kDarkMode, SETTINGS.screenInverted != 0};
   if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
-  tiles[count++] = {&skerbie_art::RadiosOff48, tr(STR_SKERB_TRAY_RADIOS), kRadios, WiFi.getMode() == WIFI_MODE_NULL};
+  tiles[count++] = {&skerbie_art::RadiosOff48, tr(STR_SKERB_TRAY_RADIOS), kRadios, SETTINGS.skerbRadiosOff != 0};
   const int gridW = gridRight - gridLeft;
   const int tileW = (gridW - kGap) / 2;
   const int gridH = 2 * gridTileH + kGap;
@@ -417,9 +419,9 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   if (info.displayOnly)
     // cppcheck-suppress knownConditionTrueFalse
     panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
-  else if (info.inBook)
-    panelBottom += progressH + 2 * kTileH + kGap - kButtonH;  // the 2x3 grid replaces the button rows
-  if (!info.displayOnly && (info.atHome || info.library)) panelBottom += kButtonH + kGap;
+  else if (info.inBook || info.atHome)
+    panelBottom += (info.inBook ? progressH : 0) + 2 * kTileH + kGap - kButtonH;  // the 2x3 grid, not button rows
+  if (!info.displayOnly && info.library) panelBottom += kButtonH + kGap;
   panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);
   panelBottom += panelTop;
@@ -492,6 +494,32 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     }
     y += kButtonH + kGap;
   };
+  // Six labeled icon tiles, 2 rows of 3.
+  struct GridTile {
+    const skerb_style::Icon* icon;
+    const char* label;
+    Id id;
+  };
+  const auto drawGrid = [&](const GridTile(&tiles)[6]) {
+    constexpr int kCols = 3;
+    const int tileW = (innerW - (kCols - 1) * kGap) / kCols;
+    for (int i = 0; i < 6; ++i) {
+      const int col = i % kCols;
+      const int row = i / kCols;
+      const Rect r{kSide + col * (tileW + kGap), y + row * (kTileH + kGap), tileW, kTileH};
+      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
+      const auto& icon = *tiles[i].icon;
+      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+      const int contentH = icon.h + 6 + lineH;
+      const int iconY = r.y + (r.height - contentH) / 2;
+      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY);
+      const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 8);
+      const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label.c_str());
+      renderer.drawText(UI_10_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon.h + 6, label.c_str());
+      buttons.push_back({r, tiles[i].id});
+    }
+    y += 2 * kTileH + kGap;
+  };
   if (info.displayOnly) {
     // Three symbol toggles, no words: backlight, warmth and dark mode in Skerb's pixel icons. A control that is on
     // shows white on a black pixel-corner tile; off is the plain icon. The whole cell stays tappable.
@@ -522,12 +550,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     y += progressH;
     // Skerb panel (Dec 21, style C): a fixed 2x3 grid of labeled icons in reading order. Page (reading settings),
     // Seek (chapters, go to a point, back to the page before a jump), Book Info, then Quotes, Books and Home.
-    struct Tile {
-      const skerb_style::Icon* icon;
-      const char* label;
-      Id id;
-    };
-    const Tile tiles[] = {
+    const GridTile tiles[] = {
         {&skerbie_art::Page48, tr(STR_SKERB_PANEL_PAGE), kBook},
         {&skerbie_art::Seek48, tr(STR_SKERB_PANEL_SEEK), kJump},
         {&skerbie_art::Info48, tr(STR_SKERB_PANEL_BOOK_INFO), kBookInfo},
@@ -535,27 +558,18 @@ void ReaderCockpitActivity::render(RenderLock&&) {
         {&skerbie_art::Books48, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
         {&skerbie_art::Home48, tr(STR_HOME), kHome},
     };
-    constexpr int kCols = 3;
-    const int tileW = (innerW - (kCols - 1) * kGap) / kCols;
-    for (int i = 0; i < 6; ++i) {
-      const int col = i % kCols;
-      const int row = i / kCols;
-      const Rect r{kSide + col * (tileW + kGap), y + row * (kTileH + kGap), tileW, kTileH};
-      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
-      const auto& icon = *tiles[i].icon;
-      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-      const int contentH = icon.h + 6 + lineH;
-      const int iconY = r.y + (r.height - contentH) / 2;
-      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY);
-      const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 8);
-      const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label.c_str());
-      renderer.drawText(UI_10_FONT_ID, r.x + (r.width - labelW) / 2, iconY + icon.h + 6, label.c_str());
-      buttons.push_back({r, tiles[i].id});
-    }
-    y += 2 * kTileH + kGap;
+    drawGrid(tiles);
   } else if (info.atHome) {
-    drawRow(tr(STR_LIBRARY), kLibrary, tr(STR_SETTINGS_TITLE), kSettings);
-    drawRow("File Transfer", kTransfer, "Tools", kTools);
+    // The Home key on an unlocked Home pops these out: the same six-tile grid as in a book.
+    const GridTile tiles[] = {
+        {&skerbie_art::Books48, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
+        {&skerbie_art::Quotes48, tr(STR_SKERB_PANEL_QUOTES), kClips},
+        {&skerbie_art::Connections48, tr(STR_SKERB_CONNECTIONS), kTransfer},
+        {&skerbie_art::Rotate48, tr(STR_SKERB_SETTINGS_UPDATES), kUpdates},
+        {&skerbie_art::Settings48, tr(STR_SETTINGS_TITLE), kSettings},
+        {&skerbie_art::Home48, tr(STR_SKERB_HOME_LOCK), kLock},
+    };
+    drawGrid(tiles);
   } else if (info.library) {
     drawRow("Search", kSearch, "Sort", kSort);
     drawRow("Home", kHome, "Settings", kSettings);

@@ -695,7 +695,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // File browser display row style (0 = one-line theme list, 1 = two-line compact display)
   uint8_t fileBrowserDisplay = FILE_BROWSER_DISPLAY_1_LINE;
   // Remove a book from the Recent Books list when its End-of-Book screen is reached (0 = off, 1 = on)
-  // Skerb: minutes the Home sigil (hidden books) stays up before the reader sleeps. Index into 3/5/10/15 min.
+  // Skerb: minutes the locked Home (the sigil) stays up before the reader sleeps. Index into 3/5/10/15 min.
   enum SKERB_HIDDEN_SLEEP {
     HIDDEN_SLEEP_3_MIN = 0,
     HIDDEN_SLEEP_5_MIN,
@@ -709,6 +709,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t skerbHomeShowProgress = 1;  // diamond progress line
   // Skerb Library: title and author under each cover (library-local, kept out of the settings catalog).
   uint8_t skerbLibraryTitles = 0;
+  // Skerb pull-down tray: 1 = Wi-Fi stays off until he turns it back on (the tray, or the ask when a Wi-Fi screen
+  // opens). Kept out of the settings catalog.
+  uint8_t skerbRadiosOff = 0;
   // Skerb: waking within this long after sleeping inside a book goes back to the page. Index into Off/1/5/15 min.
   enum SKERB_RESUME_WINDOW {
     RESUME_WINDOW_OFF = 0,
