@@ -288,7 +288,8 @@ int ReaderCockpitActivity::railValue(const Rect& rail, const int y) const {
 
 // Pull-down tray (Dec 21 spec): two vertical rails, Brightness on the left and Warmth on the right, each with its
 // label and %, a button on top (sun: light on / off, flame: warmest, then back), + above and - below with accelerating
-// hold. The middle stacks equal tiles, level with the rails' buttons: Dark mode, Rotate (only over a book), Radios off.
+// hold. The middle stacks equal tiles: Dark mode, and Rotate over a book. Radios off is only a small line under them,
+// because Wi-Fi is already off unless something is using it.
 void ReaderCockpitActivity::renderTray() {
   const int w = renderer.getScreenWidth();
   constexpr int statusH = 40;
@@ -369,7 +370,7 @@ void ReaderCockpitActivity::renderTray() {
     Id id;
     bool on;
   };
-  Tile tiles[3];
+  Tile tiles[2];
   int count = 0;
   // Dark mode flips the whole screen, so a filled "on" tile would flip back and look the same in both modes. It is
   // never filled: its picture and name say which mode a tap goes to, and the tile flips along with the screen.
@@ -379,11 +380,13 @@ void ReaderCockpitActivity::renderTray() {
     tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK_MODE), kDarkMode, false};
   }
   if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
-  tiles[count++] = {&skerbie_art::RadiosOff48, tr(STR_SKERB_TRAY_RADIOS), kRadios, SETTINGS.skerbRadiosOff != 0};
   const int gridW = gridRight - gridLeft;
-  // From the top of the sun and flame buttons to the bottom of the - buttons, shared equally.
-  const int gridTop = top + lineH10 * 2 + 8;
-  const int tileH = (top + columnH - gridTop - (count - 1) * kGap) / count;
+  // Two tiles fill the height from the top of the sun and flame buttons to the bottom of the rails. A single one keeps
+  // the same size and sits in the middle of it.
+  const int areaTop = top + lineH10 * 2 + 8;
+  const int areaH = top + columnH - btnH - kGap - areaTop;
+  const int tileH = (areaH - kGap) / 2;
+  const int gridTop = areaTop + (areaH - count * tileH - (count - 1) * kGap) / 2;
   for (int i = 0; i < count; ++i) {
     const Rect r{gridLeft, gridTop + i * (tileH + kGap), gridW, tileH};
     SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, tiles[i].on);
@@ -396,6 +399,18 @@ void ReaderCockpitActivity::renderTray() {
                       iconY + icon.h + 6, label.c_str(), !tiles[i].on);
     buttons.push_back({r, tiles[i].id});
   }
+
+  // Radios off: small plain text level with the - buttons, with a diamond that is filled while it is set.
+  const Rect radios{gridLeft, top + columnH - btnH, gridW, btnH};
+  const char* radiosLabel = tr(STR_SKERB_TRAY_RADIOS);
+  constexpr int markGap = 8;
+  const int markW = SkerbStyle::kDiamondSize;
+  const int radiosX =
+      radios.x + (radios.width - markW - markGap - renderer.getTextWidth(UI_10_FONT_ID, radiosLabel)) / 2;
+  SkerbStyle::drawIcon(renderer, SETTINGS.skerbRadiosOff ? skerb_style::Current : skerb_style::Diamond, radiosX,
+                       radios.y + (radios.height - markW) / 2);
+  renderer.drawText(UI_10_FONT_ID, radiosX + markW + markGap, radios.y + (radios.height - lineH10) / 2, radiosLabel);
+  buttons.push_back({radios, kRadios});
 
   SkerbStyle::drawDivider(renderer, 0, panelBottom - 1, w);
   renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
