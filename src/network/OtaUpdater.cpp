@@ -218,11 +218,11 @@ esp_err_t release_manifest_event_handler(esp_http_client_event_t* event) {
   return ESP_OK;
 }
 
+#ifdef SKERB_OTA_MANIFEST_URL
 // GitHub's API allows 60 anonymous requests an hour per address, and everyone on a phone carrier can share one. The
 // release also carries latest.json with the same fields, served without that limit. This uses the certificate-checked
 // transport because its digests decide which firmware bytes are accepted.
 bool fetchReleaseManifest(ReleaseJsonParser& parser) {
-#ifdef SKERB_OTA_MANIFEST_URL
   parser.reset();
   HttpDownloader::DownloadOptions options;
   options.httpTransmitBufferSize = 2048;
@@ -236,9 +236,9 @@ bool fetchReleaseManifest(ReleaseJsonParser& parser) {
       nullptr, "", "", std::move(options));
   if (result == HttpDownloader::OK) return true;
   LOG_ERR("OTA", "Release manifest failed: %d", static_cast<int>(result));
-#endif
   return false;
 }
+#endif
 
 void notifyOtaProgress(OtaInstallContext* ctx, const bool force) {
   if (ctx == nullptr || ctx->onProgress == nullptr || ctx->processedSize == nullptr || ctx->totalSize == 0) return;
@@ -402,7 +402,11 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     LOG_ERR("OTA", "Release request refused: HTTP %d", releaseStatus);
     // A private repo answers 404 to a missing, expired or wrong-scope token.
     if (!authToken.empty()) return AUTH_ERROR;
+#ifdef SKERB_OTA_MANIFEST_URL
     if (!fetchReleaseManifest(releaseParser)) return HTTP_ERROR;
+#else
+    return HTTP_ERROR;
+#endif
   }
 
   LOG_DBG("OTA", "Response received: %zu bytes total", totalBytesReceived);
