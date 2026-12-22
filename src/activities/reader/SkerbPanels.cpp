@@ -24,6 +24,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
 #include "components/icons/SkerbieArt.h"
+#include "components/icons/SkerbieRadios.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
@@ -288,8 +289,8 @@ int ReaderCockpitActivity::railValue(const Rect& rail, const int y) const {
 
 // Pull-down tray (Dec 21 spec): two vertical rails, Brightness on the left and Warmth on the right, each with its
 // label and %, a button on top (sun: light on / off, flame: warmest, then back), + above and - below with accelerating
-// hold. The middle stacks equal tiles: Dark mode, and Rotate over a book. Radios off is only a small line under them,
-// because Wi-Fi is already off unless something is using it.
+// hold. The middle stacks equal tiles: Dark mode, and Rotate over a book. Radios off is only a small sigil under
+// them, because Wi-Fi is already off unless something is using it.
 void ReaderCockpitActivity::renderTray() {
   const int w = renderer.getScreenWidth();
   constexpr int statusH = 40;
@@ -400,16 +401,12 @@ void ReaderCockpitActivity::renderTray() {
     buttons.push_back({r, tiles[i].id});
   }
 
-  // Radios off: small plain text level with the - buttons, with a diamond that is filled while it is set.
+  // Radios: no words and no frame, level with the - buttons. The Connections sigil, inside a circle with a line through
+  // it while Radios off is set. Both pictures share a center, so a tap only adds or removes the circle and line.
   const Rect radios{gridLeft, top + columnH - btnH, gridW, btnH};
-  const char* radiosLabel = tr(STR_SKERB_TRAY_RADIOS);
-  constexpr int markGap = 8;
-  const int markW = SkerbStyle::kDiamondSize;
-  const int radiosX =
-      radios.x + (radios.width - markW - markGap - renderer.getTextWidth(UI_10_FONT_ID, radiosLabel)) / 2;
-  SkerbStyle::drawIcon(renderer, SETTINGS.skerbRadiosOff ? skerb_style::Current : skerb_style::Diamond, radiosX,
-                       radios.y + (radios.height - markW) / 2);
-  renderer.drawText(UI_10_FONT_ID, radiosX + markW + markGap, radios.y + (radios.height - lineH10) / 2, radiosLabel);
+  const auto& radiosIcon = SETTINGS.skerbRadiosOff ? skerbie_art::RadiosBlocked58 : skerbie_art::Connections48;
+  SkerbStyle::drawIcon(renderer, radiosIcon, radios.x + (radios.width - radiosIcon.w) / 2,
+                       radios.y + (radios.height - radiosIcon.h) / 2);
   buttons.push_back({radios, kRadios});
 
   SkerbStyle::drawDivider(renderer, 0, panelBottom - 1, w);

@@ -2,7 +2,7 @@
 
 ### Changed (next build)
 - The pull-down tray has one light button: the sun turns the light off, or back on where it was. The separate Light button is gone, and the middle buttons are equal in size.
-- Radios off in the tray is a small line of text with a diamond that fills in when it is set, not a big button.
+- Radios off in the tray is a small connection sigil without words, not a big button. A circle with a line through it means radios are off; tap to turn them back on.
 
 ### Fixed (next build)
 - The sun button in the tray did nothing when the light was already at full, and the light could come back too dim to see.
