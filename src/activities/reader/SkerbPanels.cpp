@@ -38,6 +38,9 @@ constexpr int kTileH = 88;  // the in-book grid: icon over a short label
 
 constexpr int kGap = 10;
 constexpr int kLightStep = 1;
+// The sun button brings the light back where it was. Below this it would look like nothing happened, so use kLightOn.
+constexpr int kLightVisible = 5;
+constexpr int kLightOn = 30;
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -87,7 +90,6 @@ void ReaderCockpitActivity::onEnter() {
   Activity::onEnter();
   warmthSupported = Frontlight.present() && Frontlight.hasColorTemperature();
   savedBrightness = Frontlight.brightness();
-  beforeMaxBrightness = savedBrightness;
   beforeMaxWarmth = Frontlight.warmth() >= 100 ? 50 : Frontlight.warmth();
   requestUpdate();
 }
@@ -220,25 +222,17 @@ void ReaderCockpitActivity::loop() {
       setWarmth(Frontlight.warmth() >= 50 ? 0 : 100);
 
       return;
-    case kFrontlight:
-      setBrightness(Frontlight.isOn() ? 0 : std::max(1, static_cast<int>(savedBrightness)));
+    case kFrontlight: {
+      // Light off, or back on where it was. A light that is on but too dim to see counts as off.
+      const bool lit = Frontlight.isOn() && Frontlight.brightness() >= kLightVisible;
+      setBrightness(lit ? 0 : savedBrightness >= kLightVisible ? savedBrightness : kLightOn);
       return;
+    }
     case kDarkMode:
       SETTINGS.screenInverted = !SETTINGS.screenInverted;
       settingsChanged = true;
       requestUpdate();
       return;
-    case kSun: {
-      // Sun: straight to full brightness, and back to where it was on the next tap.
-      const int now = Frontlight.isOn() ? Frontlight.brightness() : 0;
-      if (now >= 100) {
-        setBrightness(std::max(1, static_cast<int>(beforeMaxBrightness)));
-      } else {
-        beforeMaxBrightness = static_cast<uint8_t>(std::max(1, now));
-        setBrightness(100);
-      }
-      return;
-    }
     case kFlame:
       if (Frontlight.warmth() >= 100) {
         setWarmth(beforeMaxWarmth);
@@ -293,15 +287,14 @@ int ReaderCockpitActivity::railValue(const Rect& rail, const int y) const {
 }
 
 // Pull-down tray (Dec 21 spec): two vertical rails, Brightness on the left and Warmth on the right, each with its
-// label and %, a fixed sun / flame button on top (max, then back), + above and - below with accelerating hold. The
-// middle holds a 2x2 grid: Light (off / previous), Dark, Rotate (only over a book) and Radios off.
+// label and %, a button on top (sun: light on / off, flame: warmest, then back), + above and - below with accelerating
+// hold. The middle stacks equal tiles, level with the rails' buttons: Dark mode, Rotate (only over a book), Radios off.
 void ReaderCockpitActivity::renderTray() {
   const int w = renderer.getScreenWidth();
   constexpr int statusH = 40;
   constexpr int colW = 100;
   constexpr int btnH = 44;
   constexpr int railH = 176;
-  constexpr int gridTileH = 104;
   buttons.clear();
   lightBar = {};
   warmBar = {};
@@ -310,7 +303,7 @@ void ReaderCockpitActivity::renderTray() {
   constexpr int topBtnH = 60;  // sun / flame carry the 48 px Art 01 icons
   const int columnH = lineH10 * 2 + 8 + topBtnH + kGap + btnH + kGap + railH + kGap + btnH;
   panelTop = 0;
-  panelBottom = statusH + std::max(columnH, 2 * gridTileH + kGap) + 28;
+  panelBottom = statusH + columnH + 28;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
   char battery[8];
@@ -360,8 +353,8 @@ void ReaderCockpitActivity::renderTray() {
   // cppcheck-suppress knownConditionTrueFalse
   if (lightPresent) {
     const int brightness = Frontlight.isOn() ? Frontlight.brightness() : 0;
-    drawColumn(kSide, tr(STR_BRIGHTNESS), brightness, skerbie_art::Sun48, kSun, lightBar, kBrightnessDown,
-               kBrightnessUp, brightness >= 100);
+    drawColumn(kSide, tr(STR_BRIGHTNESS), brightness, skerbie_art::Sun48, kFrontlight, lightBar, kBrightnessDown,
+               kBrightnessUp, brightness > 0);
     gridLeft = kSide + colW + kGap;
   }
   if (warmthSupported) {
@@ -376,19 +369,23 @@ void ReaderCockpitActivity::renderTray() {
     Id id;
     bool on;
   };
-  Tile tiles[4];
+  Tile tiles[3];
   int count = 0;
-  // cppcheck-suppress knownConditionTrueFalse
-  if (lightPresent) tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT), kFrontlight, Frontlight.isOn()};
-  tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK), kDarkMode, SETTINGS.screenInverted != 0};
+  // Dark mode flips the whole screen, so a filled "on" tile would flip back and look the same in both modes. It is
+  // never filled: its picture and name say which mode a tap goes to, and the tile flips along with the screen.
+  if (SETTINGS.screenInverted) {
+    tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT_MODE), kDarkMode, false};
+  } else {
+    tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK_MODE), kDarkMode, false};
+  }
   if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
   tiles[count++] = {&skerbie_art::RadiosOff48, tr(STR_SKERB_TRAY_RADIOS), kRadios, SETTINGS.skerbRadiosOff != 0};
   const int gridW = gridRight - gridLeft;
-  const int tileW = (gridW - kGap) / 2;
-  const int gridH = 2 * gridTileH + kGap;
-  const int gridTop = top + std::max(0, (columnH - gridH) / 2);
+  // From the top of the sun and flame buttons to the bottom of the - buttons, shared equally.
+  const int gridTop = top + lineH10 * 2 + 8;
+  const int tileH = (top + columnH - gridTop - (count - 1) * kGap) / count;
   for (int i = 0; i < count; ++i) {
-    const Rect r{gridLeft + (i % 2) * (tileW + kGap), gridTop + (i / 2) * (gridTileH + kGap), tileW, gridTileH};
+    const Rect r{gridLeft, gridTop + i * (tileH + kGap), gridW, tileH};
     SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, tiles[i].on);
     const auto& icon = *tiles[i].icon;
     const int contentH = icon.h + 6 + lineH10;

@@ -84,15 +84,13 @@ class ReaderCockpitActivity final : public Activity {
     kLock,
     kBackToPage,
     kBookInfo,
-    kSun,
     kFlame,
     kRotate,
     kRadios
   };
   void renderTray();
   int railValue(const Rect& rail, int y) const;
-  uint8_t beforeMaxBrightness = 0;  // sun: max, then back to this
-  uint8_t beforeMaxWarmth = 0;      // flame: max, then back to this
+  uint8_t beforeMaxWarmth = 0;  // flame: max, then back to this
   void stepLight(int id, int step);
   int heldLightButton = 0;
   unsigned long lightHoldStart = 0;

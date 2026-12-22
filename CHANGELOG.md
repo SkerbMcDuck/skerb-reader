@@ -1,5 +1,12 @@
 ## [Unreleased] - Skerb Reader
 
+### Changed (next build)
+- The pull-down tray has one light button: the sun turns the light off, or back on where it was. The separate Light button is gone, and the middle buttons are equal in size and line up with the sides.
+
+### Fixed (next build)
+- The sun button in the tray did nothing when the light was already at full, and the light could come back too dim to see.
+- The Dark button in the tray looked the same in both modes. It now shows the mode a tap switches to.
+
 ### Changed (Dec 22 build 29)
 - Tools sleeps on the dormant relic, shown in shades of gray like the Reader's sleep pictures.
 
