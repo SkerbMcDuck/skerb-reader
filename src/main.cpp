@@ -385,6 +385,7 @@ constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
 constexpr uint32_t SILENT_REBOOT_FRONTLIGHT_VALID = 1U << 31;
 constexpr uint32_t SILENT_REBOOT_FRONTLIGHT_ON = 1U << 30;
 constexpr uint32_t SILENT_REBOOT_READER_CLEAN_IMAGE_BASE = 1U << 0;
+constexpr uint32_t OTA_PAYLOAD_FROM_TOOLS = 1;  // NetworkBootTarget::OTA: leaving the screen goes back to Tools
 constexpr uint32_t SILENT_READER_PAGE_BUILD_MAGIC = 0xC1EAB017;
 constexpr uint32_t SILENT_READER_PAGE_BUILD_AUTO_TURN = 1U << 0;
 constexpr uint32_t NETWORK_RENDER_TASK_STACK_BYTES = 8192;
@@ -1444,6 +1445,13 @@ void setup() {
   BoardConfig::holdPowerRails();
 
   const esp_reset_reason_t rawResetReason = esp_reset_reason();
+  // "Check for updates" in Tools restarts into the Reader. Arm the same minimal network boot that Settings > Check for
+  // updates uses. The RTC words are ours to set here: Tools ran in between, so whatever they held is stale.
+  if (tools_slot::consumeUpdateRequest() && rawResetReason == ESP_RST_SW) {
+    silentRebootMagic = SILENT_REBOOT_MAGIC;
+    silentRebootTarget = static_cast<uint32_t>(NetworkBootTarget::OTA);
+    silentRebootPayload = OTA_PAYLOAD_FROM_TOOLS;
+  }
   if (rawResetReason != ESP_RST_DEEPSLEEP &&
       !(rawResetReason == ESP_RST_SW && silentRebootMagic == SILENT_REBOOT_MAGIC)) {
     ProgressBookIterator::resetLegacyLookups();
@@ -1868,7 +1876,8 @@ void setup() {
     bool launched = false;
     switch (static_cast<NetworkBootTarget>(snapshotTarget)) {
       case NetworkBootTarget::OTA: {
-        auto otaActivity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInputManager);
+        auto otaActivity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInputManager,
+                                                                snapshotPayload == OTA_PAYLOAD_FROM_TOOLS);
         if (otaActivity) {
           activityManager.replaceActivity(std::move(otaActivity));
           launched = true;

@@ -28,13 +28,15 @@ class OtaUpdateActivity : public Activity {
   unsigned int lastUpdaterPercentage = UNINITIALIZED_PERCENTAGE;
   StrId failureMessage = StrId::STR_UPDATE_FAILED;
   OtaUpdater updater;
+  bool returnToTools;  // opened from the Tools app: leaving goes back there, not Home
 
   void onWifiSelectionComplete(bool success);
   void runUpdateInstall();
+  void leave();
 
  public:
-  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("OtaUpdate", renderer, mappedInput), updater() {}
+  explicit OtaUpdateActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const bool returnToTools = false)
+      : Activity("OtaUpdate", renderer, mappedInput), updater(), returnToTools(returnToTools) {}
   void onEnter() override;
   void onExit() override;
   void loop() override;

@@ -1,5 +1,11 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (Dec 22 build 27, wireless updates from Tools)
+- Tools > Settings has "Check for updates (Wi-Fi)". It opens the update screen for both apps; Not now, Back or "no update" returns to Tools.
+
+### Fixed (Dec 22 build 27)
+- The update check still works when GitHub refuses it because too many people share the phone carrier's address: it falls back to a small file published with each release.
+
 ### Changed (Dec 21 build 26)
 - Wireless updates use the public skerb-reader releases; `github-token.txt` is optional.
 - The update confirm is short: build date, Reader and Tools lines, Install or Not now.

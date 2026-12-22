@@ -23,4 +23,8 @@ bool restoreNeeded();
 // Writes tools.bin into the other slot without switching to it. Takes a few seconds; call with a progress popup.
 firmware_flash::Result restore(firmware_flash::ProgressCb onProgress, void* ctx);
 
+// True once after Tools restarted the device with its "Check for updates" row. Tools has no updater of its own: it
+// leaves a one-shot flag in NVS (shared by both apps) and the Reader opens its update screen, which covers both.
+bool consumeUpdateRequest();
+
 }  // namespace tools_slot

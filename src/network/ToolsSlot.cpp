@@ -5,6 +5,9 @@
 #include <Logging.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
+#ifndef SIMULATOR
+#include <nvs.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -21,6 +24,7 @@ bool otherSlotHasTools() { return false; }
 bool switchToTools() { return false; }
 bool restoreNeeded() { return false; }
 firmware_flash::Result restore(firmware_flash::ProgressCb, void*) { return firmware_flash::Result::NO_PARTITION; }
+bool consumeUpdateRequest() { return false; }
 }  // namespace tools_slot
 #else
 namespace tools_slot {
@@ -32,6 +36,9 @@ constexpr size_t kAppDescOffset = 32;
 constexpr size_t kElfShaOffset = kAppDescOffset + 144;
 constexpr uint32_t kAppDescMagic = 0xABCD5432;
 constexpr char kRecordPath[] = "/.crosspoint/tools-slot.sha";
+// Same names in skerb-tools src/main.cpp (requestReaderUpdateScreen).
+constexpr char kHandoffNamespace[] = "skerb";
+constexpr char kUpdateRequestKey[] = "checkUpdates";
 constexpr const char* kToolsPaths[] = {"/firmware/tools.bin", "/tools.bin"};
 
 const char* toolsImagePath() {
@@ -141,6 +148,22 @@ firmware_flash::Result restore(firmware_flash::ProgressCb onProgress, void* ctx)
   if (readFileSha(image, sha)) recordSha(sha);
   LOG_INF("TOOLS", "Tools restored from %s", image);
   return result;
+}
+
+bool consumeUpdateRequest() {
+  // Read-only first: an ordinary boot must not write to flash.
+  nvs_handle_t handle;
+  if (nvs_open(kHandoffNamespace, NVS_READONLY, &handle) != ESP_OK) return false;
+  uint8_t requested = 0;
+  const bool found = nvs_get_u8(handle, kUpdateRequestKey, &requested) == ESP_OK;
+  nvs_close(handle);
+  if (!found) return false;
+  // Clear before acting, so a crash on the update screen cannot bring it back on every boot.
+  if (nvs_open(kHandoffNamespace, NVS_READWRITE, &handle) != ESP_OK) return false;
+  const bool cleared = nvs_erase_key(handle, kUpdateRequestKey) == ESP_OK && nvs_commit(handle) == ESP_OK;
+  nvs_close(handle);
+  if (!cleared) LOG_ERR("TOOLS", "Could not clear the update request");
+  return cleared && requested != 0;
 }
 
 }  // namespace tools_slot

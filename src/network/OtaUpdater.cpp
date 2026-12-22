@@ -218,6 +218,28 @@ esp_err_t release_manifest_event_handler(esp_http_client_event_t* event) {
   return ESP_OK;
 }
 
+// GitHub's API allows 60 anonymous requests an hour per address, and everyone on a phone carrier can share one. The
+// release also carries latest.json with the same fields, served without that limit. This uses the certificate-checked
+// transport because its digests decide which firmware bytes are accepted.
+bool fetchReleaseManifest(ReleaseJsonParser& parser) {
+#ifdef SKERB_OTA_MANIFEST_URL
+  parser.reset();
+  HttpDownloader::DownloadOptions options;
+  options.httpTransmitBufferSize = 2048;
+  options.maxBytes = 8192;
+  const auto result = HttpDownloader::streamUrl(
+      SKERB_OTA_MANIFEST_URL,
+      [&parser](const uint8_t* data, const size_t len) {
+        parser.feed(reinterpret_cast<const char*>(data), len);
+        return true;
+      },
+      nullptr, "", "", std::move(options));
+  if (result == HttpDownloader::OK) return true;
+  LOG_ERR("OTA", "Release manifest failed: %d", static_cast<int>(result));
+#endif
+  return false;
+}
+
 void notifyOtaProgress(OtaInstallContext* ctx, const bool force) {
   if (ctx == nullptr || ctx->onProgress == nullptr || ctx->processedSize == nullptr || ctx->totalSize == 0) return;
 
@@ -371,17 +393,16 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     return HTTP_ERROR;
   }
   const int releaseStatus = esp_http_client_get_status_code(client_handle);
-  if (releaseStatus == 401 || releaseStatus == 403 || releaseStatus == 404) {
-    // A private repo answers 404 to a missing, expired or wrong-scope token.
-    LOG_ERR("OTA", "Release request refused: HTTP %d", releaseStatus);
-    esp_http_client_cleanup(client_handle);
-    return authToken.empty() ? HTTP_ERROR : AUTH_ERROR;
-  }
-
   esp_err = esp_http_client_cleanup(client_handle);
   if (esp_err != ESP_OK) {
     LOG_ERR("OTA", "esp_http_client_cleanup Failed : %s", esp_err_to_name(esp_err));
     return INTERNAL_UPDATE_ERROR;
+  }
+  if (releaseStatus != 200) {
+    LOG_ERR("OTA", "Release request refused: HTTP %d", releaseStatus);
+    // A private repo answers 404 to a missing, expired or wrong-scope token.
+    if (!authToken.empty()) return AUTH_ERROR;
+    if (!fetchReleaseManifest(releaseParser)) return HTTP_ERROR;
   }
 
   LOG_DBG("OTA", "Response received: %zu bytes total", totalBytesReceived);
