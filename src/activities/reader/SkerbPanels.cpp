@@ -137,6 +137,11 @@ void ReaderCockpitActivity::loop() {
     close();
     return;
   }
+  // Holding the Home key locks Home from its button panel too, so the hold always means the same thing there.
+  if (info.atHome && !info.displayOnly && mappedInput.wasReaderMenuHold()) {
+    close(SkerbPanelAction::LockHome);
+    return;
+  }
   int x = 0;
   int y = 0;
   const bool held = mappedInput.isScreenTouchHeld(x, y);
