@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <memory>
 
 #include "CrossPointSettings.h"
@@ -22,6 +23,19 @@
 namespace fui = freeink::ui;
 namespace {
 constexpr fui::ActionId ACTION_ROW = 1;
+
+// Dictionaries of a period of English, by folder name. Everything else (a series' names and places, a glossary) is
+// lore and waits behind "More dictionaries".
+bool isEraDictionary(const std::string& folder) {
+  static constexpr const char* ERA_WORDS[] = {"modern",      "victorian", "regency", "georgian",
+                                              "elizabethan", "medieval",  "archaic", "webster",
+                                              "wiktionary",  "wordnet",   "english", "en-en"};
+  std::string name = folder;
+  std::transform(name.begin(), name.end(), name.begin(),
+                 [](const char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+  return std::any_of(std::begin(ERA_WORDS), std::end(ERA_WORDS),
+                     [&name](const char* word) { return name.find(word) != std::string::npos; });
+}
 }  // namespace
 
 DictionarySelectActivity::DictionarySelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -98,20 +112,14 @@ void DictionarySelectActivity::onEnter() {
     if (currentEffectiveDictPath.empty()) currentEffectiveDictPath = Dictionary::readDictPath(bookCachePath.c_str());
   }
 
-  totalItems = 1 + static_cast<int>(dictFolders.size());
+  // Only worth a second step when there is something on both sides, and not when the pick is already lore.
+  showsMoreRow = eraCount > 0 && eraCount < static_cast<int>(dictFolders.size()) && selectedIndex <= eraCount;
+  totalItems = 1 + (showsMoreRow ? eraCount + 1 : static_cast<int>(dictFolders.size()));
   if (disableCurrentSelection) {
     selectedIndex = firstSelectableIndexFrom(selectedIndex);
   }
   if (usesPopup()) {
-    std::vector<std::string> options;
-    options.reserve(totalItems);
-    for (int i = 0; i < totalItems; ++i) options.emplace_back(nameForIndex(i));
-    optionPopup.show(StrId::STR_BOOK_DICTIONARY, options, selectedIndex, [this](const int index) {
-      selectedIndex = index;
-      popupSelectionMade = true;
-      finishSelection();
-    });
-    requestUpdate();
+    showPopup();
     return;
   }
   topIndex = 0;
@@ -144,9 +152,14 @@ void DictionarySelectActivity::scanDictionaries() {
   const auto& entries = dictionaryRegistry.getEntries();
   dictFolders.reserve(entries.size());
   dictStems.reserve(entries.size());
-  for (const auto& e : entries) {
-    dictFolders.push_back(e.name);
-    dictStems.push_back(e.stem);
+  // Eras first, lore after; each group keeps the registry's alphabetical order.
+  for (const bool era : {true, false}) {
+    for (const auto& e : entries) {
+      if (isEraDictionary(e.name) != era) continue;
+      dictFolders.push_back(e.name);
+      dictStems.push_back(e.stem);
+    }
+    if (era) eraCount = static_cast<int>(dictFolders.size());
   }
 }
 
@@ -155,7 +168,7 @@ void DictionarySelectActivity::scanDictionaries() {
 // ---------------------------------------------------------------------------
 
 std::string DictionarySelectActivity::folderForIndex(int index) const {
-  if (index <= 0 || index > static_cast<int>(dictFolders.size())) return "";
+  if (index <= 0 || index > static_cast<int>(dictFolders.size()) || isMoreRow(index)) return "";
   return dictRoot + "/" + dictFolders[index - 1] + "/" + dictStems[index - 1];
 }
 
@@ -165,6 +178,7 @@ std::string DictionarySelectActivity::effectiveFolderForIndex(int index) const {
 }
 
 bool DictionarySelectActivity::rowIsDisabled(int index) const {
+  if (isMoreRow(index)) return false;
   if (!disableCurrentSelection || currentEffectiveDictPath.empty()) return false;
   return effectiveFolderForIndex(index) == currentEffectiveDictPath;
 }
@@ -179,6 +193,7 @@ int DictionarySelectActivity::firstSelectableIndexFrom(int start) const {
 }
 
 const char* DictionarySelectActivity::nameForIndex(int index) const {
+  if (isMoreRow(index)) return tr(STR_SKERB_MORE_DICTIONARIES);
   if (index == 0) return bookCachePath.empty() ? tr(STR_NONE_OPT) : useGlobalLabel.c_str();
   if (index <= static_cast<int>(dictFolders.size())) return dictFolders[index - 1].c_str();
   return "";
@@ -206,7 +221,38 @@ bool DictionarySelectActivity::applySelection() {
 // Input
 // ---------------------------------------------------------------------------
 
+void DictionarySelectActivity::showPopup() {
+  std::vector<std::string> options;
+  options.reserve(totalItems);
+  for (int i = 0; i < totalItems; ++i) options.emplace_back(nameForIndex(i));
+  optionPopup.show(StrId::STR_BOOK_DICTIONARY, options, selectedIndex, [this](const int index) {
+    if (isMoreRow(index)) {
+      openMorePending = true;  // this popup is still closing; loop() opens the longer one
+      return;
+    }
+    selectedIndex = index;
+    popupSelectionMade = true;
+    finishSelection();
+  });
+  requestUpdate();
+}
+
+void DictionarySelectActivity::showLoreRows() {
+  RenderLock lock(*this);
+  // The first lore dictionary takes the place "More dictionaries" had.
+  selectedIndex = eraCount + 1;
+  showsMoreRow = false;
+  totalItems = 1 + static_cast<int>(dictFolders.size());
+  selectedIndex = firstSelectableIndexFrom(selectedIndex);
+}
+
 void DictionarySelectActivity::finishSelection() {
+  if (isMoreRow(selectedIndex)) {
+    showLoreRows();
+    topIndex = followListSelection(selectedIndex, topIndex, visibleRows, totalItems);
+    requestUpdate();
+    return;
+  }
   if (temporarySelection) {
     if (rowIsDisabled(selectedIndex)) {
       ActivityResult result;
@@ -238,6 +284,12 @@ void DictionarySelectActivity::onRowEvent(const fui::ActionEvent& event, void* u
 void DictionarySelectActivity::loop() {
   if (usesPopup()) {
     optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
+    if (openMorePending) {
+      openMorePending = false;
+      showLoreRows();
+      showPopup();
+      return;
+    }
     if (!optionPopup.isActive() && !popupSelectionMade) {
       ActivityResult result;
       result.isCancelled = true;
@@ -334,8 +386,7 @@ void DictionarySelectActivity::buildListScreen(UiApp::ScreenType& screen) {
     const std::string folder = folderForIndex(i);
     fui::ListItem item;
     item.label = nameForIndex(i);
-    if ((folder.empty() && activePath.empty()) || (!folder.empty() && folder == activePath))
-      item.value = tr(STR_SELECTED);
+    if ((i == 0 && activePath.empty()) || (!folder.empty() && folder == activePath)) item.value = tr(STR_SELECTED);
     if (rowIsDisabled(i)) item.state = fui::StateDisabled;
     item.actionValue = static_cast<int16_t>(i);
     items.push_back(item);

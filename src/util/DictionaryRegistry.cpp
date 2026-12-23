@@ -208,10 +208,17 @@ void DictionaryRegistry::maybeAutoSelectDefaultDictionary() const {
   if (entries_.empty()) return;
 
   const std::string activePath = Dictionary::readConfiguredDictPath();
-  if (activePath == entries_[0].basePath) return;
   if (activePath.empty() && Dictionary::hasGlobalDictPathFile()) return;
   if (!activePath.empty() && indexOf(activePath) >= 0) return;
 
-  LOG_INF("DREG", "Auto-selecting first discovered dictionary: %s", entries_[0].basePath.c_str());
-  Dictionary::saveGlobalDictPath(entries_[0].basePath.c_str());
+  // Modern English is the starting point whatever else is installed; without one, the first by name.
+  const auto modern = std::find_if(entries_.begin(), entries_.end(), [](const DictionaryEntry& entry) {
+    static constexpr char WORD[] = "modern";
+    return std::search(entry.name.begin(), entry.name.end(), WORD, WORD + sizeof(WORD) - 1,
+                       [](const char a, const char b) { return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b; }) !=
+           entry.name.end();
+  });
+  const DictionaryEntry& pick = modern != entries_.end() ? *modern : entries_[0];
+  LOG_INF("DREG", "Default dictionary: %s", pick.basePath.c_str());
+  Dictionary::saveGlobalDictPath(pick.basePath.c_str());
 }

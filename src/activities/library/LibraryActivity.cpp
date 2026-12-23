@@ -1002,10 +1002,24 @@ void LibraryActivity::openSettings() {
              });
 }
 
+void LibraryActivity::goBack() {
+  if (!query.empty()) {
+    query.clear();
+    applyFilter();
+    resetViewport();
+    requestUpdate();
+  } else if (scope.active()) {
+    finish();
+  } else {
+    onGoHome();
+  }
+}
+
 void LibraryActivity::activateControl(const int control) {
   app.clearTapFlash();
   if (control == CONTROL_BACK) {
-    queueInput(LibraryInputBuffer::Type::BackRelease);
+    // Not queued: the tap being handled clears the queue once it has found its control.
+    goBack();
     return;
   }
   if (isSkerbTheme() && control == 2) {
@@ -1057,7 +1071,7 @@ void LibraryActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
 
 void LibraryActivity::onControlEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<LibraryActivity*>(user);
-  self->selection = event.value;
+  if (event.value < CONTROL_COUNT) self->selection = event.value;  // the Back key is not in the control row
   self->showSelection = false;
   self->activateControl(event.value);
 }
@@ -1283,15 +1297,7 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
   }
   if (input.type == Type::BackRelease) {
     pendingInput.clear();
-    if (!query.empty()) {
-      query.clear();
-      applyFilter();
-      resetViewport();
-      requestUpdate();
-    } else if (scope.active())
-      finish();
-    else
-      onGoHome();
+    goBack();
     return;
   }
   const auto swipe = input.type == Type::SwipeUp      ? MappedInputManager::SwipeDir::Up

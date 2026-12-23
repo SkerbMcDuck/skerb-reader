@@ -509,7 +509,9 @@ void WifiSelectionActivity::processWifiScanResults() {
     return a.rssi > b.rssi;
   });
 
-  realNetworkCount = networks.size();
+  // What the header calls "found": saved networks that were not heard are listed, not found.
+  realNetworkCount =
+      std::count_if(networks.begin(), networks.end(), [](const WifiNetworkInfo& n) { return n.inRange; });
   appendHiddenNetworkEntry();
 
   WiFi.scanDelete();

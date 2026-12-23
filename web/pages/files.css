@@ -58,7 +58,7 @@ h2 {
 .upload-action-btn {
       background-color: var(--accent-color);
       border-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
     }
 .upload-action-btn:hover {
       background-color: var(--accent-hover-color);
@@ -253,7 +253,7 @@ dialog.modal-overlay {
     }
 .upload-form input[type="file"]::file-selector-button {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       border: none;
       padding: 8px 16px;
       border-radius: var(--radius-sm);
@@ -288,7 +288,7 @@ dialog.modal-overlay {
     }
 .upload-btn {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       padding: 12px 20px;
       border: none;
       border-radius: var(--radius-sm);
@@ -561,7 +561,7 @@ dialog.modal-overlay {
     }
 .quality-preset.active {
       background: var(--accent-color);
-      color: white;
+      color: var(--bg);
       box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     }
 /* Toggle Switch */
@@ -691,7 +691,7 @@ dialog.modal-overlay {
     }
 .rotation-btn.active {
       background: var(--accent-color);
-      color: white;
+      color: var(--bg);
       box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     }
 .rotation-btn .rot-icon {
@@ -723,7 +723,7 @@ dialog.modal-overlay {
     }
 .overlap-btn.active {
       background: var(--accent-color);
-      color: white;
+      color: var(--bg);
       box-shadow: 0 1px 3px rgba(0,0,0,0.2);
     }
 /* Image Picker Grid Styles */
@@ -1039,7 +1039,7 @@ dialog.modal-overlay {
     }
 .folder-btn {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       padding: 12px 20px;
       border: none;
       border-radius: var(--radius-sm);
@@ -1227,7 +1227,7 @@ dialog.modal-overlay {
     }
 .rename-btn-confirm {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       padding: 12px 20px;
       border: none;
       border-radius: var(--radius-sm);
@@ -1242,7 +1242,7 @@ dialog.modal-overlay {
     }
 .move-btn-confirm {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       padding: 12px 20px;
       border: none;
       border-radius: var(--radius-sm);

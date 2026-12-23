@@ -209,6 +209,7 @@ class LibraryActivity final : public Activity {
   void showShelfMenu(size_t bookIndex);
   uint32_t letterChoice = UINT32_MAX;
   void openSettings();
+  void goBack();
   void activateControl(int control);
   // Owns the allocation-failure check and render lock for every child result.
   void openDialog(std::unique_ptr<Activity>&& activity, ActivityResultHandler handler);

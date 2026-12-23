@@ -1,5 +1,26 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (Dec 23, build 31)
+- Page setup in a book is a small drawer under the page: Type (font, size, darkness), Layout (spacing, margins, alignment) and More for the rest. The check saves, Back drops the changes.
+- Seek is a full screen with chapters and a percentage bar. It keeps one bookmark per book that you place, move or remove yourself, and the Return key goes back through your last five jumps. Hold Return for the bookmark.
+- Book info shows the book's own description when it has one.
+- The File Transfer page can add or replace sleep photos (any photo is cropped to the screen for you) and set the reader's clock from your phone or computer.
+- "More dictionaries" in the dictionary list keeps lore dictionaries apart from the everyday ones.
+- Books without a cover get the Skerbie cover with their title on it.
+
+### Changed (Dec 23, build 31)
+- New start screen: the relic powers on with the Skerbie lettering, and shows progress only while Tools is being prepared. Home uses the powered relic, or a shelf when there are books.
+- Menus are dark and book pages are light, each with its own setting under Display.
+- Books has no top bar. Back and one Sort key sit at the bottom.
+- The pull-down tray has new keys: tap the sun or flame for off and back, hold for full and back. The level in between is remembered.
+- Settings is four tiles (Display, Reading, Sleep, System) plus the Updates and SD Card Firmware Update buttons.
+- Saved networks are at the top of the Join Wi-Fi list, also when out of range. Tap one to join, hold one to forget it. The Saved Wi-Fi tile is gone.
+- Quotes from every book are under Settings > Reading > Saved quotes. In a book, its own quotes stay in the menu.
+- The File Transfer page has a dark CRT look.
+
+### Fixed (Dec 23, build 31)
+- With several dictionaries on the card and none chosen, the first by name became the default. It is now the Modern one.
+
 ### Added (Dec 22, build 30)
 - Saved Wi-Fi: a page in Connections that lists the networks the reader remembers. Tap one to join it first from now on, or to forget it.
 - The network list has a scan again button and a saved networks button, both sigils without words.

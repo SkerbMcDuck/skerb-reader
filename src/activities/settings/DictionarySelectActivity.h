@@ -36,6 +36,11 @@ class DictionarySelectActivity final : public Activity {
   // Index into the full list including "None" at position 0.
   int selectedIndex = 0;
   int totalItems = 0;
+  int eraCount = 0;           // the first of dictFolders; the rest are lore
+  bool showsMoreRow = false;  // the last row is "More dictionaries" and the lore is not listed yet
+  bool isMoreRow(const int index) const { return showsMoreRow && index == eraCount + 1; }
+  void showLoreRows();
+  void showPopup();
 
   // Suppresses the Confirm release that bleeds through from the parent activity launch.
   bool ignoreNextConfirmRelease = false;
@@ -64,6 +69,7 @@ class DictionarySelectActivity final : public Activity {
   bool initialViewportPending = true;
   OptionPopup optionPopup;
   bool popupSelectionMade = false;
+  bool openMorePending = false;
 
   static void listScreen(UiApp::ScreenType& screen, void* user);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
