@@ -13,10 +13,10 @@ class EpubLinkReturnStateTest : public testing::Test {
   void SetUp() override { Storage = {}; }
 };
 
-TEST_F(EpubLinkReturnStateTest, FourthJumpKeepsThreeNewestOrigins) {
-  for (int i = 1; i <= 4; ++i) push(positions, depth, {i, i * 11});
+TEST_F(EpubLinkReturnStateTest, SixthJumpKeepsFiveNewestOrigins) {
+  for (int i = 1; i <= 6; ++i) push(positions, depth, {i, i * 11});
   ASSERT_EQ(depth, MAX_DEPTH);
-  for (int i = 4; i >= 2; --i) {
+  for (int i = 6; i >= 2; --i) {
     const auto pos = positions[--depth];
     EXPECT_EQ(pos.spineIndex, i);
     EXPECT_EQ(pos.pageNumber, i * 11);

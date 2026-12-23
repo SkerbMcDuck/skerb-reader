@@ -1910,10 +1910,9 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     }
     if (!drawn) {
       renderer.fillRoundedRect(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-      const auto& fallback = skerbie_art::Cover120;
-      if (isSkerbTheme() && coverWidth >= fallback.w && coverHeight >= fallback.h) {
-        // One static Art 01 fallback cover for books without a picture; the book file is never changed.
-        SkerbStyle::drawIcon(renderer, fallback, x + (coverWidth - fallback.w) / 2, y + (coverHeight - fallback.h) / 2);
+      if (isSkerbTheme() && readBook(row, rowScratch) &&
+          SkerbStyle::drawFallbackCover(renderer, x, y, coverWidth, coverHeight, rowScratch.title.c_str())) {
+        // The book file is never changed.
       } else if (coverWidth >= 36 && coverHeight >= 36) {
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
       }

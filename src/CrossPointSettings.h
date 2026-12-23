@@ -462,7 +462,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t sleepScreen = CUSTOM;  // Skerb Reader: a picture from the sleep folder
   // Night mode: inverted output polarity, applied to every activity per render
   // by ActivityManager. Quick Resume preserves it; other sleep screens remain normal.
-  uint8_t screenInverted = 0;
+  uint8_t screenInverted = 1;  // Skerb: menus are dark, books are light (skerbBookDark)
   // Sleep screen cover mode settings
   uint8_t sleepScreenCoverMode = FIT;
   // Sleep screen cover filter
@@ -674,7 +674,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
   // Skerb Reader: which set of Skerb defaults has been applied to saved settings (see fromJson).
-  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 6;
+  static constexpr uint8_t SKERB_DEFAULTS_VERSION = 7;
   uint8_t skerbDefaultsVersion = SKERB_DEFAULTS_VERSION;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
@@ -709,6 +709,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t skerbHomeShowProgress = 1;  // diamond progress line
   // Skerb Library: title and author under each cover (library-local, kept out of the settings catalog).
   uint8_t skerbLibraryTitles = 0;
+  // Skerb: dark pages while a book is open. Everything else follows screenInverted.
+  uint8_t skerbBookDark = 0;
+  // Skerb pull-down tray: the last light and warmth levels between off and full (1..99), kept while either sits at an
+  // end. Kept out of the settings catalog.
+  uint8_t skerbLightMid = 37;
+  uint8_t skerbWarmMid = 50;
   // Skerb pull-down tray: 1 = Wi-Fi stays off until he turns it back on (the tray, or the ask when a Wi-Fi screen
   // opens). Kept out of the settings catalog.
   uint8_t skerbRadiosOff = 0;

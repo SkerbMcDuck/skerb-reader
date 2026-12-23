@@ -27,17 +27,11 @@ constexpr ThemeMetrics values = [] {
 
 class SkerbTheme : public LyraTheme {
  public:
-  // Height of the icon row along the bottom of Home (Library, Settings, Reading Stats).
-  static constexpr int kMenuTabHeight = 72;
-  // Touch ids of the Home icons, in order.
-  static constexpr int kHomeIconLibrary = 10;
-  static constexpr int kHomeIconSettings = 11;
-  static constexpr int kHomeIconGetBooks = 12;
+  // The strip along the bottom of Home with one diamond per recent book.
+  static constexpr int kPageRowHeight = 26;
 
   // The screen-height cover thumbnail of the book Home shows; empty draws the small thumbnail instead.
   static void setHomeCoverThumb(std::string path);
-  // Whether Home draws its icon tray this frame (hidden only while the sigil hides the books).
-  static void setHomeIconsShown(bool shown);
   // Four segments across: one filled per quarter of the book read (25, 50, 75, 100%). Full width when width is 0.
   static void drawProgressLine(const GfxRenderer& renderer, int y, float percent, int x = 0, int width = 0);
 

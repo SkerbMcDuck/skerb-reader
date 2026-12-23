@@ -105,7 +105,6 @@ class HomeActivity final : public Activity {
   // Follows the finger on the cover wall so a short or slow swipe is not mistaken for a tap on a cover.
   void trackSkerbTouch();
   static constexpr int kSkerbTapTravelPx = 30;
-  static constexpr int kSkerbMenuStripPx = 72;  // bottom icon row (Library, Settings, Stats)
   bool skerbTouchHeld = false;
   // Skerb Home: a Home key press pops out the button panel; holding the Home key locks Home behind the full-screen
   // sigil, books or not, until the Home key is held again.

@@ -82,7 +82,7 @@ void FrontlightPanelActivity::onEnter() {
   brightness = Frontlight.brightness();
   warmth = Frontlight.warmth();
   observedLightOn = Frontlight.isOn();
-  initialInversion = SETTINGS.screenInverted;
+  initialInversion = activityManager.isDarkTheme();
   initialTouchscreenDisabled = SETTINGS.disableReaderTouchscreen;
   mappedInput.setReaderTouchscreenOverride(true);
   // Picco also locks touch outside readers. Keep this recovery panel usable,
@@ -106,7 +106,7 @@ void FrontlightPanelActivity::onEnter() {
 
 void FrontlightPanelActivity::onExit() {
   // Debounced persistence: one SPIFFS write on close, never per slider tick.
-  const bool inversionChanged = initialInversion != static_cast<bool>(SETTINGS.screenInverted);
+  const bool inversionChanged = initialInversion != activityManager.isDarkTheme();
   const bool touchscreenChanged = initialTouchscreenDisabled != static_cast<bool>(SETTINGS.disableReaderTouchscreen);
   const bool frontlightChanged = !context.showReaderDetails &&
                                  (SETTINGS.frontlightBrightness != brightness || SETTINGS.frontlightWarmth != warmth ||
@@ -283,8 +283,8 @@ void FrontlightPanelActivity::activateQuickAction(const int index) {
       openSyncDialog();
       return;
     case 2:
-      SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
-      display.setInverted(SETTINGS.screenInverted != 0);
+      activityManager.toggleDarkTheme();
+      display.setInverted(activityManager.isDarkTheme());
       requestUpdate();
       return;
     case 3:

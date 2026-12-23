@@ -8,6 +8,8 @@
 #include <Logging.h>
 #include <WiFi.h>
 
+#include "SkerbLightKeys.h"
+
 #if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED && !defined(SIMULATOR) && __has_include(<esp_bt.h>)
 #include <esp_bt.h>
 #endif
@@ -16,6 +18,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -24,7 +27,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/ActivityResult.h"
 #include "components/icons/SkerbieArt.h"
-#include "components/icons/SkerbieRadios.h"
+#include "components/icons/SkerbieControls.h"
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
@@ -39,9 +42,7 @@ constexpr int kTileH = 88;  // the in-book grid: icon over a short label
 
 constexpr int kGap = 10;
 constexpr int kLightStep = 1;
-// The sun button brings the light back where it was. Below this it would look like nothing happened, so use kLightOn.
-constexpr int kLightVisible = 5;
-constexpr int kLightOn = 30;
+constexpr unsigned long kHoldMs = 400;  // sun, flame and Return: a hold instead of a tap
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -90,13 +91,18 @@ ReaderCockpitActivity::ReaderCockpitActivity(GfxRenderer& renderer, MappedInputM
 void ReaderCockpitActivity::onEnter() {
   Activity::onEnter();
   warmthSupported = Frontlight.present() && Frontlight.hasColorTemperature();
-  savedBrightness = Frontlight.brightness();
-  beforeMaxWarmth = Frontlight.warmth() >= 100 ? 50 : Frontlight.warmth();
+  lightMid = SkerbLightKeys::remember(Frontlight.brightness(), SETTINGS.skerbLightMid);
+  warmMid = SkerbLightKeys::remember(Frontlight.warmth(), SETTINGS.skerbWarmMid);
   requestUpdate();
 }
 
 void ReaderCockpitActivity::onExit() {
-  if (settingsChanged) activityManager.persistGlobalSettings();
+  if (settingsChanged) {
+    // One write when the tray closes, however long a key was held.
+    SETTINGS.skerbLightMid = static_cast<uint8_t>(lightMid);
+    SETTINGS.skerbWarmMid = static_cast<uint8_t>(warmMid);
+    activityManager.persistGlobalSettings();
+  }
   Activity::onExit();
 }
 
@@ -106,11 +112,11 @@ void ReaderCockpitActivity::setBrightness(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
   if (Frontlight.isOn() == (level > 0) && (level == 0 || Frontlight.brightness() == level)) return;
   if (level > 0) {
-    savedBrightness = level;
     Frontlight.setBrightness(level);
+    SETTINGS.frontlightBrightness = level;
   }
   Frontlight.setOn(level > 0);
-  SETTINGS.frontlightBrightness = savedBrightness;
+  lightMid = SkerbLightKeys::remember(level, lightMid);
   SETTINGS.frontlightOn = level > 0 ? 1 : 0;
   settingsChanged = true;
   requestUpdate();
@@ -119,8 +125,8 @@ void ReaderCockpitActivity::setBrightness(const int value) {
 void ReaderCockpitActivity::setWarmth(const int value) {
   const auto level = static_cast<uint8_t>(std::clamp(value, 0, 100));
   if (Frontlight.warmth() == level) return;
-
   Frontlight.setWarmth(level);
+  warmMid = SkerbLightKeys::remember(level, warmMid);
   SETTINGS.frontlightWarmth = level;
   settingsChanged = true;
   requestUpdate();
@@ -166,6 +172,22 @@ void ReaderCockpitActivity::loop() {
     }
     return;
   }
+  if (heldButton == kFrontlight || heldButton == kFlame) {
+    // Sun and flame: a hold goes to full and back. It acts once, and its release is not a tap.
+    if (heldLightButton != heldButton) {
+      heldLightButton = heldButton;
+      lightHoldStart = millis();
+      repeatedLight = false;
+    } else if (!repeatedLight && millis() - lightHoldStart >= kHoldMs) {
+      repeatedLight = true;
+      if (heldButton == kFrontlight) {
+        setBrightness(SkerbLightKeys::afterHold(Frontlight.isOn() ? Frontlight.brightness() : 0, lightMid));
+      } else {
+        setWarmth(SkerbLightKeys::afterHold(Frontlight.warmth(), warmMid));
+      }
+    }
+    return;
+  }
   const bool consumedTap = repeatedLight;
   heldLightButton = 0;
   repeatedLight = false;
@@ -200,9 +222,6 @@ void ReaderCockpitActivity::loop() {
     case kWarmthUp:
       stepLight(hit(buttons, x, y), kLightStep);
       return;
-    case kBackToPage:
-      close(SkerbPanelAction::BackToPage);
-      return;
     case kSearch:
       close(SkerbPanelAction::Search);
       return;
@@ -219,28 +238,17 @@ void ReaderCockpitActivity::loop() {
     case kLock:
       close(SkerbPanelAction::LockHome);
       return;
-    case kWarmToggle:
-      setWarmth(Frontlight.warmth() >= 50 ? 0 : 100);
-
+    case kFrontlight:
+      setBrightness(SkerbLightKeys::afterTap(Frontlight.isOn() ? Frontlight.brightness() : 0, lightMid));
       return;
-    case kFrontlight: {
-      // Light off, or back on where it was. A light that is on but too dim to see counts as off.
-      const bool lit = Frontlight.isOn() && Frontlight.brightness() >= kLightVisible;
-      setBrightness(lit ? 0 : savedBrightness >= kLightVisible ? savedBrightness : kLightOn);
-      return;
-    }
     case kDarkMode:
-      SETTINGS.screenInverted = !SETTINGS.screenInverted;
+      // Over a book this turns the pages dark or light, anywhere else the menus.
+      activityManager.toggleDarkTheme();
       settingsChanged = true;
       requestUpdate();
       return;
     case kFlame:
-      if (Frontlight.warmth() >= 100) {
-        setWarmth(beforeMaxWarmth);
-      } else {
-        beforeMaxWarmth = Frontlight.warmth();
-        setWarmth(100);
-      }
+      setWarmth(SkerbLightKeys::afterTap(Frontlight.warmth(), warmMid));
       return;
     case kRotate:
       close(SkerbPanelAction::Rotate);
@@ -287,127 +295,76 @@ int ReaderCockpitActivity::railValue(const Rect& rail, const int y) const {
   return std::clamp(fromBottom * 100 / std::max(1, rail.height - 1), 0, 100);
 }
 
-// Pull-down tray (Dec 21 spec): two vertical rails, Brightness on the left and Warmth on the right, each with its
-// label and %, a button on top (sun: light on / off, flame: warmest, then back), + above and - below with accelerating
-// hold. The middle stacks equal tiles: Dark mode, and Rotate over a book. Radios off is only a small sigil under
-// them, because Wi-Fi is already off unless something is using it.
+// Pull-down tray (Dec 23 design): the light on the left, warmth on the right. Each side is a column with its picture
+// (tap: off and back, hold: full and back), a + key, a rail to drag and a - key. Between the rails sit the theme,
+// Rotate over a book, and the radios, all without words.
 void ReaderCockpitActivity::renderTray() {
   const int w = renderer.getScreenWidth();
-  constexpr int statusH = 40;
-  constexpr int colW = 100;
-  constexpr int btnH = 44;
-  constexpr int railH = 176;
+  constexpr int kTopRow = 36;  // battery and Wi-Fi
+  constexpr int kIconH = 56;
+  constexpr int kColumnW = 128;  // hit area; the keys are 80 px
+  constexpr int kRailH = 156;
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  const int keyH = skerbie03::Plus.h;
+  const int plusY = kTopRow + kIconH + lineH + 6;
+  const int railY = plusY + keyH + 10;
+  const int minusY = railY + kRailH + 10;
   buttons.clear();
   lightBar = {};
   warmBar = {};
-  const bool lightPresent = Frontlight.present();
-  const int lineH10 = renderer.getLineHeight(UI_10_FONT_ID);
-  constexpr int topBtnH = 60;  // sun / flame carry the 48 px Art 01 icons
-  const int columnH = lineH10 * 2 + 8 + topBtnH + kGap + btnH + kGap + railH + kGap + btnH;
   panelTop = 0;
-  panelBottom = statusH + columnH + 28;
+  panelBottom = minusY + keyH + 28;
   renderer.fillRect(0, 0, w, panelBottom, false);
 
-  char battery[8];
-  snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
-  drawSmallCentered(renderer, 12, battery);
-  if (WiFi.getMode() != WIFI_MODE_NULL) SkerbStyle::drawIcon(renderer, skerb_style::Wifi, kSide, 8);
+  char text[8];
+  snprintf(text, sizeof(text), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
+  drawSmallCentered(renderer, 12, text);
+  if (WiFi.getMode() != WIFI_MODE_NULL) SkerbStyle::drawIcon(renderer, skerb_style::Wifi, w / 2 + 40, 8);
 
-  const int top = statusH;
-  const auto drawColumn = [&](const int x, const char* label, const int value, const skerb_style::Icon& topIcon,
-                              const Id topId, Rect& rail, const Id downId, const Id upId, const bool topOn) {
-    int y = top;
-    // The rail label may be a little wider than its column; keep it whole and inside the screen.
-    const int nameW = renderer.getTextWidth(UI_10_FONT_ID, label);
-    const int nameX = std::clamp(x + (colW - nameW) / 2, 2, w - 2 - nameW);
-    renderer.drawText(UI_10_FONT_ID, nameX, y, label);
-    y += lineH10;
+  const auto drawColumn = [&](const int x, const skerb_style::Icon& icon, const int value, const Id iconId, Rect& rail,
+                              const Id upId, const Id downId) {
+    const int mid = x + kColumnW / 2;
+    const auto centered = [&](const skerb_style::Icon& picture, const int y) {
+      SkerbStyle::drawIcon(renderer, picture, mid - picture.w / 2, y);
+    };
+    centered(icon, kTopRow + (kIconH - icon.h) / 2);
     char percent[8];
     snprintf(percent, sizeof(percent), "%d%%", value);
-    renderer.drawText(UI_10_FONT_ID, x + (colW - renderer.getTextWidth(UI_10_FONT_ID, percent)) / 2, y, percent);
-    y += lineH10 + 8;
-    const auto iconButton = [&](const Rect& r, const skerb_style::Icon& icon, const bool on, const int id) {
-      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, on);
-      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2, on);
-      buttons.push_back({r, id});
-    };
-    iconButton(Rect{x + (colW - 72) / 2, y, 72, topBtnH}, topIcon, topOn, topId);
-    y += topBtnH + kGap;
-    iconButton(Rect{x + (colW - 64) / 2, y, 64, btnH}, skerb_style::Plus, false, upId);
-    y += btnH + kGap;
-    // The rail: a framed track filled from the bottom to the value, with a bar thumb. The touch zone is the whole
-    // column width so a thumb can drag it.
-    rail = Rect{x, y, colW, railH};
-    constexpr int trackW = 14;
-    const int trackX = x + (colW - trackW) / 2;
-    renderer.drawRect(trackX, y, trackW, railH, true);
-    const int fillH = (railH - 4) * std::clamp(value, 0, 100) / 100;
-    if (fillH > 0) renderer.fillRect(trackX + 2, y + railH - 2 - fillH, trackW - 4, fillH, true);
-    const int thumbY = std::clamp(y + railH - 2 - fillH - 4, y, y + railH - 8);
-    renderer.fillRect(trackX - 10, thumbY, trackW + 20, 8, true);
-    renderer.fillRect(trackX - 8, thumbY + 2, trackW + 16, 4, false);
-    y += railH + kGap;
-    iconButton(Rect{x + (colW - 64) / 2, y, 64, btnH}, skerb_style::Minus, false, downId);
+    renderer.drawText(UI_10_FONT_ID, mid - renderer.getTextWidth(UI_10_FONT_ID, percent) / 2, kTopRow + kIconH,
+                      percent);
+    buttons.push_back({Rect{x, 0, kColumnW, plusY}, iconId});
+    centered(skerbie03::Plus, plusY);
+    buttons.push_back({Rect{x, plusY, kColumnW, keyH + 5}, upId});
+    // A fine rail, thick from the bottom up to the value, under a T-shaped thumb.
+    rail = Rect{x, railY, kColumnW, kRailH};
+    const int filled = (kRailH - 10) * std::clamp(value, 0, 100) / 100;
+    const int thumbY = railY + kRailH - 10 - filled;
+    renderer.fillRect(mid - 1, railY, 2, kRailH, true);
+    renderer.fillRect(mid - 4, thumbY, 8, railY + kRailH - thumbY, true);
+    renderer.fillRect(mid - 13, thumbY, 26, 10, true);
+    centered(skerbie03::Minus, minusY);
+    buttons.push_back({Rect{x, minusY - 5, kColumnW, keyH + 15}, downId});
   };
-
-  int gridLeft = kSide;
-  int gridRight = w - kSide;
-  // cppcheck-suppress knownConditionTrueFalse
-  if (lightPresent) {
-    const int brightness = Frontlight.isOn() ? Frontlight.brightness() : 0;
-    drawColumn(kSide, tr(STR_BRIGHTNESS), brightness, skerbie_art::Sun48, kFrontlight, lightBar, kBrightnessDown,
-               kBrightnessUp, brightness > 0);
-    gridLeft = kSide + colW + kGap;
+  if (Frontlight.present()) {
+    drawColumn(0, skerbie05::Sun48, Frontlight.isOn() ? Frontlight.brightness() : 0, kFrontlight, lightBar,
+               kBrightnessUp, kBrightnessDown);
   }
   if (warmthSupported) {
-    drawColumn(w - kSide - colW, tr(STR_WARMTH), Frontlight.warmth(), skerbie_art::Flame48, kFlame, warmBar,
-               kWarmthDown, kWarmthUp, Frontlight.warmth() >= 100);
-    gridRight = w - kSide - colW - kGap;
+    drawColumn(w - kColumnW, skerbie_art::Flame48, Frontlight.warmth(), kFlame, warmBar, kWarmthUp, kWarmthDown);
   }
 
-  struct Tile {
-    const skerb_style::Icon* icon;
-    const char* label;
-    Id id;
-    bool on;
+  // The middle row keeps its places: theme, Rotate (only over a book), radios.
+  const int middleX = kColumnW;
+  const int middleW = w - 2 * kColumnW;
+  const auto drawMiddle = [&](const int slot, const skerb_style::Icon& icon, const Id id) {
+    const Rect cell{middleX + middleW * slot / 3, railY, middleW / 3, kRailH};
+    SkerbStyle::drawIcon(renderer, icon, cell.x + (cell.width - icon.w) / 2, cell.y + (cell.height - icon.h) / 2);
+    buttons.push_back({cell, id});
   };
-  Tile tiles[2];
-  int count = 0;
-  // Dark mode flips the whole screen, so a filled "on" tile would flip back and look the same in both modes. It is
-  // never filled: its picture and name say which mode a tap goes to, and the tile flips along with the screen.
-  if (SETTINGS.screenInverted) {
-    tiles[count++] = {&skerbie_art::Light48, tr(STR_SKERB_TRAY_LIGHT_MODE), kDarkMode, false};
-  } else {
-    tiles[count++] = {&skerbie_art::Dark48, tr(STR_SKERB_TRAY_DARK_MODE), kDarkMode, false};
-  }
-  if (info.canRotate) tiles[count++] = {&skerbie_art::Rotate48, tr(STR_SKERB_TRAY_ROTATE), kRotate, false};
-  const int gridW = gridRight - gridLeft;
-  // Two tiles fill the height from the top of the sun and flame buttons to the bottom of the rails. A single one keeps
-  // the same size and sits in the middle of it.
-  const int areaTop = top + lineH10 * 2 + 8;
-  const int areaH = top + columnH - btnH - kGap - areaTop;
-  const int tileH = (areaH - kGap) / 2;
-  const int gridTop = areaTop + (areaH - count * tileH - (count - 1) * kGap) / 2;
-  for (int i = 0; i < count; ++i) {
-    const Rect r{gridLeft, gridTop + i * (tileH + kGap), gridW, tileH};
-    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, tiles[i].on);
-    const auto& icon = *tiles[i].icon;
-    const int contentH = icon.h + 6 + lineH10;
-    const int iconY = r.y + (r.height - contentH) / 2;
-    SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY, tiles[i].on);
-    const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 6);
-    renderer.drawText(UI_10_FONT_ID, r.x + (r.width - renderer.getTextWidth(UI_10_FONT_ID, label.c_str())) / 2,
-                      iconY + icon.h + 6, label.c_str(), !tiles[i].on);
-    buttons.push_back({r, tiles[i].id});
-  }
-
-  // Radios: no words and no frame, level with the - buttons. The Connections sigil, inside a circle with a line through
-  // it while Radios off is set. Both pictures share a center, so a tap only adds or removes the circle and line.
-  const Rect radios{gridLeft, top + columnH - btnH, gridW, btnH};
-  const auto& radiosIcon = SETTINGS.skerbRadiosOff ? skerbie_art::RadiosBlocked58 : skerbie_art::Connections48;
-  SkerbStyle::drawIcon(renderer, radiosIcon, radios.x + (radios.width - radiosIcon.w) / 2,
-                       radios.y + (radios.height - radiosIcon.h) / 2);
-  buttons.push_back({radios, kRadios});
+  // The theme picture shows the look a tap switches to.
+  drawMiddle(0, activityManager.isDarkTheme() ? skerbie_art::Light48 : skerbie_art::Dark48, kDarkMode);
+  if (info.canRotate) drawMiddle(1, skerbie_art::Rotate48, kRotate);
+  drawMiddle(2, SETTINGS.skerbRadiosOff ? skerbie05::RadiosOff48 : skerbie_art::Connections48, kRadios);
 
   SkerbStyle::drawDivider(renderer, 0, panelBottom - 1, w);
   renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
@@ -421,22 +378,16 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   }
   const int w = renderer.getScreenWidth();
   const int innerW = w - 2 * kSide;
-  const bool lightPresent = info.displayOnly && Frontlight.present();
-  const bool showWarmth = info.displayOnly && warmthSupported;
   constexpr int statusH = 40;
-  constexpr int lightRowH = 80;
   constexpr int progressH = 64;
   buttons.clear();
   lightBar = {};
   warmBar = {};
   panelBottom = statusH + 20 + kButtonH;
-  if (info.displayOnly)
-    // cppcheck-suppress knownConditionTrueFalse
-    panelBottom += 14 + (lightPresent ? lightRowH : 0) + (showWarmth ? lightRowH : 0);
-  else if (info.inBook || info.atHome)
+  if (info.inBook || info.atHome)
     panelBottom += (info.inBook ? progressH : 0) + 2 * kTileH + kGap - kButtonH;  // the 2x3 grid, not button rows
-  if (!info.displayOnly && info.library) panelBottom += kButtonH + kGap;
-  panelTop = info.displayOnly ? 0 : std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
+  if (info.library) panelBottom += kButtonH + kGap;
+  panelTop = std::max(0, static_cast<int>(renderer.getScreenHeight()) - panelBottom);
   renderer.fillRect(0, panelTop, w, panelBottom, false);
   panelBottom += panelTop;
 
@@ -457,42 +408,6 @@ void ReaderCockpitActivity::render(RenderLock&&) {
 #endif
 
   int y = panelTop + statusH;
-  const auto drawLightRow = [&](const char* label, const int value, Rect& bar, const Id downId, const Id upId) {
-    char percent[8];
-    snprintf(percent, sizeof(percent), "%d%%", value);
-    renderer.drawText(UI_12_FONT_ID, kSide, y, label);
-    renderer.drawText(UI_10_FONT_ID, w - kSide - renderer.getTextWidth(UI_10_FONT_ID, percent), y + 2, percent);
-
-    constexpr int stepW = 48;
-    constexpr int controlH = 44;
-    const Rect down{kSide, y + 24, stepW, controlH};
-    const Rect up{w - kSide - stepW, y + 24, stepW, controlH};
-    bar = Rect{down.x + stepW + kGap, y + 24, innerW - 2 * (stepW + kGap), controlH};
-    const auto drawStep = [&](const Rect& bounds, const bool plus) {
-      SkerbTheme::drawPixelButton(renderer, bounds.x, bounds.y, bounds.width, bounds.height, false);
-      const skerb_style::Icon& icon = plus ? skerb_style::Plus : skerb_style::Minus;
-      SkerbStyle::drawIcon(renderer, icon, bounds.x + (bounds.width - icon.w) / 2,
-                           bounds.y + (bounds.height - icon.h) / 2);
-    };
-    drawStep(down, false);
-    drawStep(up, true);
-    buttons.push_back({down, downId});
-    buttons.push_back({up, upId});
-    // Skerb Style slider: a fine track, filled to the value, with a diamond thumb. The touch zone stays the full
-    // 44 px bar.
-    SkerbStyle::drawProgress(renderer, bar.x + 4, bar.y + (bar.height - SkerbStyle::kProgressHeight) / 2, bar.width - 8,
-                             value);
-    y += lightRowH;
-  };
-  // cppcheck-suppress knownConditionTrueFalse
-  if (lightPresent) {
-    drawLightRow(tr(STR_BRIGHTNESS), Frontlight.isOn() ? Frontlight.brightness() : 0, lightBar, kBrightnessDown,
-                 kBrightnessUp);
-  }
-  if (showWarmth) {
-    drawLightRow(tr(STR_WARMTH), Frontlight.warmth(), warmBar, kWarmthDown, kWarmthUp);
-  }
-
   const auto drawRow = [&](const char* first, const Id firstId, const char* second, const Id secondId,
                            const bool firstOn = false, const bool secondOn = false) {
     const int halfW = (innerW - kGap) / 2;
@@ -508,24 +423,23 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     }
     y += kButtonH + kGap;
   };
-  // Six labeled icon tiles, 2 rows of 3.
+  // Labeled icons in two rows; a second row with fewer is centred.
   struct GridTile {
     const skerb_style::Icon* icon;
     const char* label;
     Id id;
   };
-  const auto drawGrid = [&](const GridTile(&tiles)[6]) {
+  const auto drawGrid = [&](const GridTile* tiles, const int count) {
     constexpr int kCols = 3;
     const int tileW = (innerW - (kCols - 1) * kGap) / kCols;
-    for (int i = 0; i < 6; ++i) {
-      const int col = i % kCols;
+    const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+    for (int i = 0; i < count; ++i) {
       const int row = i / kCols;
-      const Rect r{kSide + col * (tileW + kGap), y + row * (kTileH + kGap), tileW, kTileH};
-      SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
+      const int inRow = std::min(kCols, count - row * kCols);
+      const int rowX = kSide + (innerW - inRow * tileW - (inRow - 1) * kGap) / 2;
+      const Rect r{rowX + (i % kCols) * (tileW + kGap), y + row * (kTileH + kGap), tileW, kTileH};
       const auto& icon = *tiles[i].icon;
-      const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
-      const int contentH = icon.h + 6 + lineH;
-      const int iconY = r.y + (r.height - contentH) / 2;
+      const int iconY = r.y + (r.height - icon.h - 6 - lineH) / 2;
       SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, iconY);
       const std::string label = renderer.truncatedText(UI_10_FONT_ID, tiles[i].label, r.width - 8);
       const int labelW = renderer.getTextWidth(UI_10_FONT_ID, label.c_str());
@@ -534,27 +448,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     }
     y += 2 * kTileH + kGap;
   };
-  if (info.displayOnly) {
-    // Three symbol toggles, no words: backlight, warmth and dark mode in Skerb's pixel icons. A control that is on
-    // shows white on a black pixel-corner tile; off is the plain icon. The whole cell stays tappable.
-    const int count = warmthSupported ? 3 : 2;
-    const int iconW = (innerW - (count - 1) * kGap) / count;
-    int x = kSide;
-    const auto drawIconButton = [&](const skerb_style::Icon& icon, const bool on, const Id id) {
-      const Rect r{x, y, iconW, kButtonH};
-      constexpr int kTile = 44;
-      const int tileX = r.x + (r.width - kTile) / 2;
-      const int tileY = r.y + (r.height - kTile) / 2;
-      if (on) SkerbTheme::drawPixelButton(renderer, tileX, tileY, kTile, kTile, true);
-      SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2, on);
-      buttons.push_back({r, id});
-      x += iconW + kGap;
-    };
-    drawIconButton(skerb_style::Backlight, Frontlight.isOn(), kFrontlight);
-    if (warmthSupported) drawIconButton(skerb_style::Warmth, Frontlight.warmth() >= 50, kWarmToggle);
-    drawIconButton(skerb_style::DarkMode, SETTINGS.screenInverted, kDarkMode);
-    y += kButtonH + kGap;
-  } else if (info.inBook) {
+  if (info.inBook) {
     if (info.percent >= 0.0f) SkerbTheme::drawProgressLine(renderer, y + 8, info.percent, kSide, innerW);
     if (info.pagesLeftInChapter >= 0) {
       char left[48];
@@ -566,24 +460,23 @@ void ReaderCockpitActivity::render(RenderLock&&) {
     // Seek (chapters, go to a point, back to the page before a jump), Book Info, then Quotes, Books and Home.
     const GridTile tiles[] = {
         {&skerbie_art::Page48, tr(STR_SKERB_PANEL_PAGE), kBook},
-        {&skerbie_art::Seek48, tr(STR_SKERB_PANEL_SEEK), kJump},
+        {&skerbie05::Seek48, tr(STR_SKERB_PANEL_SEEK), kJump},
         {&skerbie_art::Info48, tr(STR_SKERB_PANEL_BOOK_INFO), kBookInfo},
         {&skerbie_art::Quotes48, tr(STR_SKERB_PANEL_QUOTES), kClips},
         {&skerbie_art::Books48, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
         {&skerbie_art::Home48, tr(STR_HOME), kHome},
     };
-    drawGrid(tiles);
+    drawGrid(tiles, static_cast<int>(std::size(tiles)));
   } else if (info.atHome) {
-    // The Home key on an unlocked Home pops these out: the same six-tile grid as in a book.
+    // The Home key on an unlocked Home pops these out, laid out like the book's panel.
     const GridTile tiles[] = {
         {&skerbie_art::Books48, tr(STR_SKERB_PANEL_BOOKS), kLibrary},
-        {&skerbie_art::Quotes48, tr(STR_SKERB_PANEL_QUOTES), kClips},
         {&skerbie_art::Connections48, tr(STR_SKERB_CONNECTIONS), kTransfer},
         {&skerbie_art::Rotate48, tr(STR_SKERB_SETTINGS_UPDATES), kUpdates},
         {&skerbie_art::Settings48, tr(STR_SETTINGS_TITLE), kSettings},
         {&skerbie_art::Home48, tr(STR_SKERB_HOME_LOCK), kLock},
     };
-    drawGrid(tiles);
+    drawGrid(tiles, static_cast<int>(std::size(tiles)));
   } else if (info.library) {
     drawRow("Search", kSearch, "Sort", kSort);
     drawRow("Home", kHome, "Settings", kSettings);
@@ -592,8 +485,7 @@ void ReaderCockpitActivity::render(RenderLock&&) {
   }
 
   // Skerb Style: a thin divider between the panel and the page.
-  SkerbStyle::drawDivider(renderer, 0, info.displayOnly ? panelBottom - 1 : panelTop, w);
-  if (info.displayOnly) renderer.fillRect(w / 2 - 24, panelBottom - 12, 48, 4, true);
+  SkerbStyle::drawDivider(renderer, 0, panelTop, w);
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
@@ -602,10 +494,11 @@ void ReaderCockpitActivity::render(RenderLock&&) {
 // ---------------------------------------------------------------------------------------------------------------
 
 JumpActivity::JumpActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub,
-                           const int currentTocIndex, const float currentPercent, const bool canReturnToPage)
+                           const int currentTocIndex, const float currentPercent, SeekInfo seek, MarkHandler onMark)
     : Activity("Jump", renderer, mappedInput),
       epub(std::move(epub)),
-      canReturnToPage(canReturnToPage),
+      seek(std::move(seek)),
+      onMark(std::move(onMark)),
       currentTocIndex(currentTocIndex),
       targetPercent(std::clamp(currentPercent, 0.0f, 100.0f)) {}
 
@@ -645,6 +538,23 @@ void JumpActivity::loop() {
     finishWith(*this, SkerbPanelAction::None);
     return;
   }
+  int x = 0;
+  int y = 0;
+  // Holding Return goes to the bookmark; its release is not a tap.
+  if (mappedInput.isScreenTouchLongPress(x, y, kHoldMs) && hit(buttons, x, y) == kReturn) {
+    if (!returnHeld && !seek.mark.empty()) {
+      mappedInput.suppressCurrentTouchContact();
+      finishWith(*this, SkerbPanelAction::GoToMark);
+      return;
+    }
+    returnHeld = true;
+    return;
+  }
+  if (returnHeld) {
+    if (mappedInput.isScreenTouchHeld(x, y)) return;
+    returnHeld = false;
+    if (mappedInput.wasScreenTapped(x, y)) return;
+  }
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
     const int step = std::max(1, visibleRows - 1);
@@ -653,8 +563,6 @@ void JumpActivity::loop() {
     requestUpdate();
     return;
   }
-  int x = 0;
-  int y = 0;
   if (mappedInput.isScreenTouchHeld(x, y) && contains(scrubber, x, y)) {
     const float value = std::clamp(100.0f * (x - scrubber.x) / std::max(1, scrubber.width), 0.0f, 100.0f);
     if (std::abs(value - targetPercent) >= 1.0f) {
@@ -670,9 +578,25 @@ void JumpActivity::loop() {
     return;
   }
   const int id = hit(buttons, x, y);
-  if (id == kClose) {
+  if (markMenuOpen && id != kMoveMark && id != kRemoveMark) {
+    markMenuOpen = false;
+    requestUpdate();
+    return;
+  }
+  if (id == kMark) {
+    if (seek.mark.empty()) {
+      changeMark(MarkAction::Place);
+    } else {
+      markMenuOpen = true;
+      requestUpdate();
+    }
+  } else if (id == kMoveMark) {
+    changeMark(MarkAction::Place);
+  } else if (id == kRemoveMark) {
+    changeMark(MarkAction::Remove);
+  } else if (id == kClose) {
     finishWith(*this, SkerbPanelAction::None);
-  } else if (id == kBack && canReturnToPage) {
+  } else if (id == kReturn && !seek.returnTo.empty()) {
     finishWith(*this, SkerbPanelAction::BackToPage);
   } else if (id == kNotes && notesTocIndex >= 0) {
     finishWith(*this, SkerbPanelAction::Notes, static_cast<float>(bookNumber), notesTocIndex);
@@ -683,32 +607,53 @@ void JumpActivity::loop() {
   }
 }
 
+void JumpActivity::changeMark(const MarkAction action) {
+  markMenuOpen = false;
+  if (onMark) seek = onMark(action);
+  requestUpdate();
+}
+
+// Keys along the top: Back, then Return with where it leads beside it, and the bookmark. Returns the y below them.
+int JumpActivity::drawHeader() {
+  constexpr int kTop = 12;
+  const int w = renderer.getScreenWidth();
+  const auto key = [&](const skerb_style::Icon& icon, const int x, const Id id) {
+    SkerbStyle::drawIcon(renderer, icon, x, kTop);
+    buttons.push_back({Rect{x - 8, 0, icon.w + 16, kTop + icon.h + 8}, id});
+  };
+  const int markX = w - kSide - skerbie03::Mark.w;
+  key(skerbie03::Back, kSide, kClose);
+  key(seek.mark.empty() ? skerbie03::Mark : skerbie03::Marked, markX, kMark);
+  const int bottom = kTop + skerbie03::Back.h + 10;
+  if (!seek.returnTo.empty() || !seek.mark.empty()) {
+    const int returnX = kSide + skerbie03::Back.w + kGap;
+    const int textX = returnX + skerbie03::Return.w + 8;
+    const int textW = markX - kGap - textX;
+    const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+    SkerbStyle::drawIcon(renderer, skerbie03::Return, returnX, kTop);
+    buttons.push_back({Rect{returnX, 0, markX - kGap - returnX, bottom}, kReturn});
+    // First line: a tap. Second line: a hold, when a bookmark is placed.
+    std::string lines[2];
+    int count = 0;
+    if (!seek.returnTo.empty()) lines[count++] = seek.returnTo;
+    if (!seek.mark.empty()) lines[count++] = std::string(tr(STR_SKERB_SEEK_HOLD)) + " " + seek.mark;
+    int y = kTop + (skerbie03::Return.h - count * lineH) / 2;
+    for (int i = 0; i < count; ++i, y += lineH) {
+      renderer.drawText(UI_10_FONT_ID, textX, y,
+                        renderer.truncatedText(UI_10_FONT_ID, lines[i].c_str(), textW).c_str());
+    }
+  }
+  renderer.fillRect(kSide, bottom, w - 2 * kSide, 2, true);
+  return bottom + 2;
+}
+
 void JumpActivity::render(RenderLock&&) {
   const int w = renderer.getScreenWidth();
   const int h = renderer.getScreenHeight();
   const int innerW = w - 2 * kSide;
   buttons.clear();
   renderer.clearScreen();
-
-  // Header: the title and a close button.
-  renderer.drawText(UI_12_FONT_ID, kSide, 24, tr(STR_SKERB_PANEL_SEEK), true, EpdFontFamily::BOLD);
-  const Rect closeRect{w - kSide - 90, 12, 90, 44};
-  drawButton(renderer, closeRect, tr(STR_DONE));
-  buttons.push_back({closeRect, kClose});
-  int headerX = closeRect.x;
-  if (notesTocIndex >= 0) {
-    const Rect notesRect{headerX - 12 - 100, 12, 100, 44};
-    drawButton(renderer, notesRect, tr(STR_SKERB_BOOK_NOTES));
-    buttons.push_back({notesRect, kNotes});
-    headerX = notesRect.x;
-  }
-  if (canReturnToPage) {
-    // Back to the page before the first jump (one saved spot). Tapping it returns there and forgets it.
-    const Rect backRect{headerX - 12 - 100, 12, 100, 44};
-    drawButton(renderer, backRect, tr(STR_SKERB_BACK_SHORT));
-    buttons.push_back({backRect, kBack});
-  }
-  renderer.fillRect(kSide, 66, innerW, 2, true);
+  const int headerBottom = drawHeader();
 
   // Scrubber at the bottom: tap or drag anywhere on the bar, then Go.
   const int goH = kButtonH;
@@ -719,13 +664,20 @@ void JumpActivity::render(RenderLock&&) {
   renderer.fillRect(kSide + 4, barY + 4, static_cast<int>((innerW - 8) * targetPercent / 100.0f), 24, true);
   char go[32];
   snprintf(go, sizeof(go), tr(STR_GO_TO_PERCENT_FORMAT), static_cast<int>(targetPercent + 0.5f));
-  const Rect goRect{kSide, goY, innerW, goH};
+  Rect goRect{kSide, goY, innerW, goH};
+  if (notesTocIndex >= 0) {
+    const Rect notesRect{kSide, goY, 110, goH};
+    drawButton(renderer, notesRect, tr(STR_SKERB_BOOK_NOTES));
+    buttons.push_back({notesRect, kNotes});
+    goRect.x += notesRect.width + kGap;
+    goRect.width -= notesRect.width + kGap;
+  }
   drawButton(renderer, goRect, go, true);
   buttons.push_back({goRect, kGo});
 
   // Chapters between the header and the scrubber.
   constexpr int kRowH = 48;
-  const int listTop = 78;
+  const int listTop = headerBottom + 8;
   const int listBottom = barY - 24;
   visibleRows = std::max(1, (listBottom - listTop) / kRowH);
   if (tocCount == 0) {
@@ -748,6 +700,19 @@ void JumpActivity::render(RenderLock&&) {
     char pos[24];
     snprintf(pos, sizeof(pos), "%d-%d / %d", topIndex + 1, std::min(tocCount, topIndex + visibleRows), tocCount);
     drawSmallCentered(renderer, listBottom, pos);
+  }
+  if (markMenuOpen) {
+    // Under the bookmark key: move it to the page being read, or take it away.
+    constexpr int kMenuW = 220;
+    const Rect menu{w - kSide - kMenuW, headerBottom - 2, kMenuW, 2 * kButtonH + 3 * kGap};
+    renderer.fillRect(menu.x, menu.y, menu.width, menu.height, false);
+    renderer.drawRect(menu.x, menu.y, menu.width, menu.height, 2, true);
+    const Rect move{menu.x + kGap, menu.y + kGap, menu.width - 2 * kGap, kButtonH};
+    const Rect remove{move.x, move.y + kButtonH + kGap, move.width, kButtonH};
+    drawButton(renderer, move, tr(STR_SKERB_SEEK_MOVE_HERE));
+    drawButton(renderer, remove, tr(STR_SKERB_SEEK_REMOVE));
+    // In front of the rows underneath.
+    buttons.insert(buttons.begin(), {{move, kMoveMark}, {remove, kRemoveMark}});
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
@@ -800,6 +765,22 @@ void BookInfoActivity::render(RenderLock&&) {
     char left[48];
     snprintf(left, sizeof(left), tr(STR_PAGES_LEFT_IN_CHAPTER_FORMAT), pagesLeftInChapter);
     renderer.drawText(UI_10_FONT_ID, kSide, y, left);
+    y += renderer.getLineHeight(UI_10_FONT_ID) + 18;
+  }
+  // The description the book file carries, as much as fits.
+  const int lineH = renderer.getLineHeight(UI_10_FONT_ID);
+  int room = (renderer.getScreenHeight() - kSide - y) / lineH;
+  for (size_t start = 0; start < description.size() && room > 0;) {
+    const size_t end = std::min(description.find('\n', start), description.size());
+    const auto lines =
+        renderer.wrappedText(UI_10_FONT_ID, description.substr(start, end - start).c_str(), innerW, room);
+    for (const auto& line : lines) {
+      renderer.drawText(UI_10_FONT_ID, kSide, y, line.c_str());
+      y += lineH;
+    }
+    room -= static_cast<int>(lines.size()) + 1;
+    y += lineH / 2;
+    start = end + 1;
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

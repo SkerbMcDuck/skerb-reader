@@ -108,6 +108,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "SilentRestart.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/boot_sleep/BootActivity.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/boot_sleep/SleepActivity.h"
 #include "activities/home/BookActions.h"
@@ -923,22 +924,19 @@ void putTiltSensorToSleepForDeepSleep() {
 }
 
 // A reader SD update writes the other app slot, which is where the Tools app lives. Put Tools back from the card
-// (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
+// (/firmware/tools.bin) once, with progress on the boot picture; every later boot only compares two 32-byte hashes.
 void restoreToolsSlot() {
   RenderLock lock;
-  SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
-  struct Progress {
-    Rect popup;
-    int shownTenth;
-  } progress{GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
+  SkerbStyle::showBootPreparing(renderer);
+  int shownTenth = 0;
   const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
-    auto* p = static_cast<Progress*>(ctx);
+    int& shown = *static_cast<int*>(ctx);
     const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
-    if (tenth == p->shownTenth) return;
-    p->shownTenth = tenth;
-    GUI.fillPopupProgress(renderer, p->popup, tenth * 10);
+    if (tenth == shown) return;
+    shown = tenth;
+    SkerbStyle::setBootProgress(renderer, tenth * 10);
   };
-  if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
+  if (tools_slot::restore(onProgress, &shownTenth) != firmware_flash::Result::OK) {
     LOG_ERR("MAIN", "Tools app was not restored");
     SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Failed64);
     GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
@@ -1849,7 +1847,11 @@ void setup() {
       break;
   }
 
-  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
+  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) {
+    restoreToolsSlot();
+  } else if (resume == BootResume::Splash) {
+    BootActivity::powerUp(renderer);
+  }
   // Holding Down while waking opens the SD firmware recovery picker (no hidden jump to Tools; switch from the menu).
   // Skerb: holding BOTH page buttons once the device is starting also opens it. Up is a boot strap pin, so this is
   // read here, after the chip has started, and never at the moment of the power press.
@@ -2012,7 +2014,7 @@ static bool handleSlideSwitch() {
       SETTINGS.frontlightOn = Frontlight.isOn();
       break;
     case CrossPointSettings::SlideSwitchAction::NightMode:
-      SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
+      activityManager.toggleDarkTheme();
       break;
     case CrossPointSettings::SlideSwitchAction::TouchControls:
       SETTINGS.disableReaderTouchscreen = SETTINGS.disableReaderTouchscreen ? 0 : 1;

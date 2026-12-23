@@ -8,7 +8,7 @@
 // Bounded, allocation-free navigation history. Page numbers have the same
 // u16 limits as progress.bin and can shift if the reader layout is changed.
 namespace EpubLinkReturnState {
-constexpr int MAX_DEPTH = 3;
+constexpr int MAX_DEPTH = 5;
 struct Position {
   int spineIndex;
   int pageNumber;

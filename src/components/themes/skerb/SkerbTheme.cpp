@@ -20,7 +20,6 @@
 #include "fontIds.h"
 
 namespace {
-constexpr int kIconRowHeight = SkerbTheme::kMenuTabHeight;
 constexpr int kMarksGap = 10;  // between the cover and its quarter marks
 constexpr int kMarksHeight = 6;
 constexpr int kCoverSide = 16;  // margin left and right of the Home cover
@@ -47,48 +46,18 @@ void drawCoverBox(GfxRenderer& renderer, const RecentBook& book, const int x, co
     }
   }
   if (!hasCover) {
-    // One static Art 01 fallback cover, the largest that fits the box. The book file is never changed.
-    const skerb_style::Icon& fallback =
-        (w >= skerbie_art::Cover320.w && h >= skerbie_art::Cover320.h) ? skerbie_art::Cover320 : skerbie_art::Cover120;
-    if (w >= fallback.w && h >= fallback.h) {
-      SkerbStyle::drawIcon(renderer, fallback, x + (w - fallback.w) / 2, y + (h - fallback.h) / 2);
-    } else {
-      renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
-      if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
-    }
+    // The book file is never changed; the fallback cover carries the title.
+    const std::string title = book.title.empty() ? book.path.substr(book.path.find_last_of('/') + 1) : book.title;
+    if (SkerbStyle::drawFallbackCover(renderer, x, y, w, h, title.c_str())) return;
+    renderer.fillRect(x, y + h / 3, w, h * 2 / 3, true);
+    if (w > 48) drawLucideIcon(renderer, icon_book_open_32, x + (w - 32) / 2, y + 12);
   }
   renderer.drawRect(x, y, w, h, 1, true);
-}
-
-bool homeIconsShown = false;  // set by Home before each draw
-
-// The tray along the bottom of Home: Books, Connections and Settings in Skerb's pixel icons. No words. Always
-// shown while the books are showing. Tools has no icon on purpose (Skerb: it stays a secret, see HomeActivity).
-void drawIconRow(const GfxRenderer& renderer) {
-  if (!homeIconsShown) return;
-  const int w = renderer.getScreenWidth();
-  const int top = renderer.getScreenHeight() - kIconRowHeight;
-  renderer.fillRect(0, top, w, kIconRowHeight, false);
-  // Home is between books: Library, Get books and Settings. Reading tools live inside the book.
-  renderer.fillRect(0, top, w, 2, true);
-  const skerb_style::Icon* icons[] = {&skerbie_art::Books48, &skerbie_art::Connections48, &skerbie_art::Settings48};
-  constexpr int ids[] = {SkerbTheme::kHomeIconLibrary, SkerbTheme::kHomeIconGetBooks, SkerbTheme::kHomeIconSettings};
-  constexpr int kIcons = 3;
-  auto& touch = TouchRegistry::getInstance();
-  for (int i = 0; i < kIcons; ++i) {
-    const int cellX = w * i / kIcons;
-    const int cellW = w / kIcons;
-    SkerbStyle::drawIcon(renderer, *icons[i], cellX + (cellW - icons[i]->w) / 2,
-                         top + (kIconRowHeight - icons[i]->h) / 2);
-    touch.add(Rect{cellX, top, cellW, kIconRowHeight}, ids[i], TouchRegistry::Item);
-  }
 }
 
 }  // namespace
 
 void SkerbTheme::setHomeCoverThumb(std::string path) { homeCoverThumb = std::move(path); }
-
-void SkerbTheme::setHomeIconsShown(const bool shown) { homeIconsShown = shown; }
 
 void SkerbTheme::drawProgressLine(const GfxRenderer& renderer, const int y, const float percent, int x, int width) {
   if (width <= 0) {
@@ -115,13 +84,11 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
                                      const BookReadingStats* /*stats*/, float /*progressPercent*/,
                                      const GlobalReadingStats* /*globalStats*/, const char* currentChapterTitle) const {
   if (recentBooks.empty()) {
-    // Home with no book: the full-screen sigil is already behind the header (HomeActivity draws it first).
-    drawIconRow(renderer);
-    return;
+    return;  // the full-screen Home art is already there (HomeActivity draws it)
   }
 
-  // One book: the whole cover, scaled to fit, with four riveted corners, and only the diamond progress line under
-  // it (Skerb: no title, author or chapter on Home). The cover opens the book.
+  // The shelf art along the top, then one book: the whole cover, scaled to fit, with four riveted corners, and only the
+  // diamond progress line under it (Skerb: no title, author or chapter on Home). The cover opens the book.
   const RecentBook& book = recentBooks[0];
   constexpr int kCornerRoom = 6;  // SkerbStyle::drawCoverCorners reaches 5 px outside the cover
   const int labelH = renderer.getLineHeight(UI_10_FONT_ID);
@@ -131,11 +98,12 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       (showProgress ? std::max(SkerbStyle::kProgressHeight, labelH) : 0) + (showInfo ? labelH + kMarksGap : 0);
   const int boxX = rect.x + kCoverSide;
   const int boxW = rect.width - 2 * kCoverSide;
-  const int boxY = rect.y + kCornerRoom + 8;
-  const int boxH = renderer.getScreenHeight() - kIconRowHeight - kMarksGap - progressH - kCornerRoom - 8 - boxY;
+  const int boxY = SkerbStyle::kShelfArtHeight + kCornerRoom + 6;
+  const int boxH = renderer.getScreenHeight() - SkerbTheme::kPageRowHeight - kMarksGap - progressH - kCornerRoom - boxY;
 
   // The cover is the slow part (an SD read and a bitmap decode): draw it once and let Home restore the snapshot.
   if (!coverRendered) {
+    SkerbStyle::drawShelfArt(renderer);
     bool drawn = false;
     int coverBottom = boxY + boxH;
     if (!homeCoverThumb.empty()) {
@@ -163,8 +131,6 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
       const int w = std::min(boxW, h * 2 / 3);
       drawCoverBox(renderer, book, boxX + (boxW - w) / 2, boxY, w, h);
     }
-    // Edge circuits (Dec 21 spec): quiet Conduit traces in the side margins only, never behind the cover.
-    SkerbStyle::drawConduitEdges(renderer, rect.y, renderer.getScreenHeight() - kIconRowHeight, kCoverSide - 4);
     int lineY = coverBottom + kCornerRoom + kMarksGap;
     if (showInfo) {
       // Title and author on one line, only when Skerb turns it on (Settings > Display > Home title and author).
@@ -184,7 +150,6 @@ void SkerbTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std
   }
 
   TouchRegistry::getInstance().add(Rect{boxX, boxY, boxW, boxH}, 0, TouchRegistry::Cover);
-  drawIconRow(renderer);
 }
 
 namespace {

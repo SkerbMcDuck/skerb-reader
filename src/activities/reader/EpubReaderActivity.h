@@ -34,6 +34,8 @@
 #include "ReaderProgressSaveDebouncer.h"
 #include "ReadingSessionJournal.h"
 #include "ReadingSessionStats.h"
+#include "SeekBookmark.h"
+#include "SkerbPanels.h"
 #include "StableReadingPace.h"
 #include "activities/Activity.h"
 #include "activities/reader/TouchReaderPreviewModel.h"
@@ -256,10 +258,16 @@ class EpubReaderActivity final : public Activity {
   std::string pendingNotesPrefix;
   uint16_t notesScanPage = 0;
   void scanForPendingNotes();
-  // Panel "Back to page": one saved spot, the page before the first jump (footnoteDepth > 0).
+  // Seek's Return: the pages the last jumps left from (footnoteDepth > 0).
   bool canReturnToPage() const;
   void pushJumpReturnPosition();
-  void returnToFirstJumpPage();
+  void returnFromJump();
+  // Seek's one bookmark, and the words Seek shows for it and for Return.
+  SeekInfo seekInfo();
+  std::string describePlace(int spineIndex, float chapterProgress) const;
+  void changeSeekMark(bool place);
+  void goToSeekMark();
+  void goToStoredPlace(uint16_t spineIndex, float progress, uint16_t paragraphIndex);
   // The status bar's page total changes while a chapter is still being laid out; a frame drawn with an
   // older total must not be shown. Negative while the total is still an estimate.
   int predrawStatusBarPages() const {

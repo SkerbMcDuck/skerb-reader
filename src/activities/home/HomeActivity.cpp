@@ -51,7 +51,6 @@
 #include "components/themes/skerb/SkerbStyle.h"
 #include "components/themes/skerb/SkerbTheme.h"
 #include "fontIds.h"
-#include "images/SkerbHomeSigil.h"
 #include "network/ToolsSlot.h"
 
 namespace {
@@ -1509,20 +1508,19 @@ void HomeActivity::openSkerbTools() {
   skerbCrestShownAt = 0;
   if (tools_slot::switchToTools()) return;  // restarts into Tools
   if (tools_slot::restoreNeeded()) {
-    // Tools has to be put back from the card first: "Preparing..." with real progress, then switch.
+    // Tools has to be put back from the card first: the boot picture with real progress, then switch.
     RenderLock lock(*this);
-    SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
+    SkerbStyle::showBootPreparing(renderer);
     struct Progress {
       GfxRenderer* gfx;
-      Rect popup;
       int shownTenth;
-    } progress{&renderer, GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
+    } progress{&renderer, 0};
     const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
       auto* p = static_cast<Progress*>(ctx);
       const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
       if (tenth == p->shownTenth) return;
       p->shownTenth = tenth;
-      GUI.fillPopupProgress(*p->gfx, p->popup, tenth * 10);
+      SkerbStyle::setBootProgress(*p->gfx, tenth * 10);
     };
     if (tools_slot::restore(onProgress, &progress) == firmware_flash::Result::OK && tools_slot::switchToTools()) {
       return;
@@ -2391,8 +2389,8 @@ void HomeActivity::render(RenderLock&&) {
     renderer.clearScreen();
 
     if (isSkerbTheme() && skerbHomeLocked) {
-      // Locked: only the sigil, no header, covers, progress or page diamonds.
-      SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
+      // Locked: the same picture as an empty Home, so it gives nothing away.
+      SkerbStyle::drawHomeArt(renderer);
       drawSkerbCrestIfShown();
       displayHomeBuffer();
       return;
@@ -2437,24 +2435,31 @@ void HomeActivity::render(RenderLock&&) {
       return;
     }
 
+    if (isSkerbTheme() && recentBooks.empty()) {
+      SkerbStyle::drawHomeArt(renderer);
+      drawSkerbCrestIfShown();
+      displayHomeBuffer();
+      return;
+    }
+
     coverRectX = safe.x;
     coverRectY = homeTop;
     coverRectW = safe.width;
-    // Skerb's snapshot reaches down to the pull tab.
-    coverRectH = isSkerbTheme() ? std::max(0, renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight - homeTop)
-                                : metrics.homeCoverTileHeight;
+    coverRectH = metrics.homeCoverTileHeight;
+    if (isSkerbTheme()) {
+      // Skerb's snapshot is the whole screen (shelf art, cover, progress) above the row of page diamonds.
+      coverRectX = 0;
+      coverRectY = 0;
+      coverRectW = renderer.getScreenWidth();
+      coverRectH = renderer.getScreenHeight() - SkerbTheme::kPageRowHeight;
+    }
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    // Empty Skerb Home: the full-screen sigil sits behind the header and the icon row.
-    if (isSkerbTheme() && recentBooks.empty()) {
-      SkerbStyle::drawFullScreenArt(renderer, SkerbHomeSigil);
-      drawSkerbCrestIfShown();
-    }
-    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
+    // Skerb Home has no header: battery and status live in the pull-down tray and the Home panel.
+    if (!isSkerbTheme()) GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     const std::vector<RecentBook>* shownBooks = &recentBooks;
     if (isSkerbTheme()) {
-      SkerbTheme::setHomeIconsShown(!skerbHomeLocked);
       // Skerb's shelf draws one page of covers; the theme sees that page only.
       skerbShelfPage = std::clamp(skerbShelfPage, 0, skerbShelfPageCount() - 1);
       const size_t first = std::min(recentBooks.size(), static_cast<size_t>(skerbShelfPage * kSkerbShelfPageSize));
@@ -2473,9 +2478,9 @@ void HomeActivity::render(RenderLock&&) {
                             (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
                             currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
     if (isSkerbTheme() && skerbShelfPageCount() > 1) {
-      // Diamonds along the top of the icon row, one per recent book, filled for the book on screen.
+      // Diamonds along the bottom, one per recent book, filled for the book on screen.
       SkerbStyle::drawDiamondRow(renderer, renderer.getScreenWidth() / 2,
-                                 renderer.getScreenHeight() - SkerbTheme::kMenuTabHeight + 2, skerbShelfPageCount(),
+                                 renderer.getScreenHeight() - SkerbTheme::kPageRowHeight + 4, skerbShelfPageCount(),
                                  skerbShelfPage);
     }
 
@@ -2701,23 +2706,6 @@ bool HomeActivity::handleSkerbPageButtons() {
 }
 
 bool HomeActivity::handleSkerbCoverTouch() {
-  // The Library and Settings icons work with or without a book on Home.
-  int icon = -1;
-  if (mappedInput.wasItemTapped(icon)) {
-    if (icon == SkerbTheme::kHomeIconLibrary) {
-      onLibraryOpen();
-      return true;
-    }
-    if (icon == SkerbTheme::kHomeIconSettings) {
-      onSettingsOpen();
-      return true;
-    }
-    if (icon == SkerbTheme::kHomeIconGetBooks) {
-      // Get books: the File Transfer page (Calibre Wireless, Wi-Fi page, hotspot, USB Drive).
-      onFileTransferOpen();
-      return true;
-    }
-  }
   if (recentBooks.empty()) {
     // Empty Home shows the sigil too, so the secret double tap works here as well.
     expireSkerbCrest();
@@ -2762,10 +2750,9 @@ bool HomeActivity::handleSkerbCoverTouch() {
     return true;
   }
   // A tap that misses every cover (gaps, margins, empty slots) flips the page: left half back, right half forward.
-  // A tap on a cover always opens that cover. The bottom strip stays the menu's.
+  // A tap on a cover always opens that cover.
   int hitCover = -1;
-  if (tapY < renderer.getScreenHeight() - kSkerbMenuStripPx &&
-      !TouchRegistry::getInstance().hitTest(tapX, tapY, TouchRegistry::Cover, hitCover)) {
+  if (!TouchRegistry::getInstance().hitTest(tapX, tapY, TouchRegistry::Cover, hitCover)) {
     if (tapX >= renderer.getScreenWidth() / 2) {
       if (skerbShelfPage + 1 < skerbShelfPageCount()) {
         turnSkerbShelfPage(true);

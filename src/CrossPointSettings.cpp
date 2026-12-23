@@ -525,6 +525,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["libraryShowMarkdown"] = libraryShowMarkdown;
   doc["skerbLibraryTitles"] = skerbLibraryTitles;
   doc["skerbRadiosOff"] = skerbRadiosOff;
+  doc["skerbLightMid"] = skerbLightMid;
+  doc["skerbWarmMid"] = skerbWarmMid;
   doc["libraryHideFinishedBooks"] = libraryHideFinishedBooks;
 
   doc["disablePageTurnGestures"] = disablePageTurnGestures;
@@ -777,6 +779,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   readLibraryChoice("libraryShowMarkdown", libraryShowMarkdown, 2);
   readLibraryChoice("skerbLibraryTitles", skerbLibraryTitles, 2);
   readLibraryChoice("skerbRadiosOff", skerbRadiosOff, 2);
+  // Cards from before these existed start from the saved light, when it is between the ends.
+  if (doc["skerbLightMid"].isNull()) skerbLightMid = frontlightBrightness;
+  if (doc["skerbWarmMid"].isNull()) skerbWarmMid = frontlightWarmth;
+  readLibraryChoice("skerbLightMid", skerbLightMid, 100);
+  readLibraryChoice("skerbWarmMid", skerbWarmMid, 100);
+  if (skerbLightMid == 0 || skerbLightMid > 99) skerbLightMid = 37;
+  if (skerbWarmMid == 0 || skerbWarmMid > 99) skerbWarmMid = 50;
   readLibraryChoice("libraryHideFinishedBooks", libraryHideFinishedBooks, 2);
 
   // Only the generic-file fallback imports CrossPoint's combined touch mode.
@@ -1060,6 +1069,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   // Settings saved by earlier builds would otherwise keep their old reading and Library choices after a clean
   // install. Apply the Skerb Reader defaults once per defaults version; later changes on the device stick.
   skerbDefaultsVersion = doc["skerbDefaultsVersion"] | uint8_t{0};
+  if (skerbDefaultsVersion < 7) {
+    // Skerb (Dec 23): dark menus and light book pages, each with its own switch from now on.
+    screenInverted = 1;
+    skerbBookDark = 0;
+  }
   if (skerbDefaultsVersion < 6) {
     // Skerb (Dec 20): left-aligned body text by default. Justified publisher text left stretched gaps on the narrow
     // panel. Books with their own alignment choice keep it.
