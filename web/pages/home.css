@@ -62,3 +62,51 @@ details.card[open] > summary::after {
 details.card[open] > summary {
         margin-bottom: 12px;
       }
+
+/* The relic tile. Its Light button wakes the relic and touches nothing else on the page. */
+.relic {
+        text-align: center;
+      }
+.relic-art {
+        width: 110px;
+        height: 220px;
+        margin: 0 auto 12px;
+        background: url(/logo.png?v=relic) 0 0 / 220px 220px;
+        image-rendering: pixelated;
+      }
+.relic.lit {
+        background: #fff;
+      }
+.relic.lit .relic-art {
+        background-position: -110px 0;
+      }
+#sendBins, #sendBooks, #sendSleep {
+        width: 100%;
+        background: var(--accent-color);
+        color: var(--bg);
+      }
+#stage input, #books input, #sleepForm input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 9px;
+      }
+.photos {
+        list-style: none;
+        margin: 12px 0;
+        padding: 0;
+        max-height: 260px;
+        overflow: auto;
+      }
+.photos li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border-color);
+      }
+.photos span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }

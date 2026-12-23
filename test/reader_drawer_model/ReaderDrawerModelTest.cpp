@@ -138,9 +138,8 @@ TEST(ReaderDrawerModel, CatalogOrderAndConditionalRowsMatchTouchDesign) {
   EXPECT_EQ(stableMore.items[2], ReaderDrawerCatalogItem::GoToStablePage);
 
   const auto& minimalLocation = minimal[static_cast<size_t>(ReaderDrawerTab::Location)];
-  EXPECT_EQ(minimalLocation.count, 4);
+  EXPECT_EQ(minimalLocation.count, 3);
   EXPECT_EQ(minimalLocation.items[0], ReaderDrawerCatalogItem::BookmarkToggle);
-  EXPECT_EQ(minimalLocation.items[3], ReaderDrawerCatalogItem::DisplayQr);
 
   const ReaderDrawerCatalog complete = makeReaderDrawerCatalog({true, true, true, true, true, true});
   const auto& more = complete[static_cast<size_t>(ReaderDrawerTab::More)];
@@ -153,22 +152,61 @@ TEST(ReaderDrawerModel, CatalogOrderAndConditionalRowsMatchTouchDesign) {
   EXPECT_EQ(more.items[5], ReaderDrawerCatalogItem::AutoPageTurn);
 
   const auto& location = complete[static_cast<size_t>(ReaderDrawerTab::Location)];
-  EXPECT_EQ(location.count, 7);
+  EXPECT_EQ(location.count, 6);
   EXPECT_EQ(location.items[0], ReaderDrawerCatalogItem::BookmarkToggle);
   EXPECT_EQ(location.items[1], ReaderDrawerCatalogItem::ViewBookmarks);
   EXPECT_EQ(location.items[2], ReaderDrawerCatalogItem::DeleteBookmarks);
   EXPECT_EQ(location.items[3], ReaderDrawerCatalogItem::SaveClipping);
   EXPECT_EQ(location.items[4], ReaderDrawerCatalogItem::ViewClippings);
   EXPECT_EQ(location.items[5], ReaderDrawerCatalogItem::Screenshot);
-  EXPECT_EQ(location.items[6], ReaderDrawerCatalogItem::DisplayQr);
 
   const auto& settings = complete[static_cast<size_t>(ReaderDrawerTab::Settings)];
-  EXPECT_EQ(settings.count, 11);
+  EXPECT_EQ(settings.count, 10);
   EXPECT_EQ(settings.items[0], ReaderDrawerCatalogItem::StatusBar);
   EXPECT_EQ(settings.items[1], ReaderDrawerCatalogItem::Controls);
   EXPECT_EQ(settings.items[6], ReaderDrawerCatalogItem::TrackBookStats);
-  EXPECT_EQ(settings.items[7], ReaderDrawerCatalogItem::ResetReadingPace);
-  EXPECT_EQ(settings.items[10], ReaderDrawerCatalogItem::ResetBookReaderSettings);
+  EXPECT_EQ(settings.items[7], ReaderDrawerCatalogItem::DeleteCache);
+  EXPECT_EQ(settings.items[9], ReaderDrawerCatalogItem::ResetBookReaderSettings);
+}
+
+TEST(ReaderDrawerModel, PageSetupKeepsThreeChoicesInFrontAndTheRestBehindMore) {
+  using Item = ReaderDrawerCatalogItem;
+  ReaderDrawerAvailability all{};
+  all.hasFootnotes = all.hasDictionary = all.hasBookmarks = all.hasClippings = all.hasStablePageNumbers = true;
+  const ReaderDrawerCatalog catalog = makePageSetupCatalog(all);
+  const auto& type = catalog[static_cast<size_t>(ReaderDrawerTab::Font)];
+  ASSERT_EQ(type.count, 3);
+  EXPECT_EQ(type.items[0], Item::FontFamily);
+  EXPECT_EQ(type.items[1], Item::FontSize);
+  EXPECT_EQ(type.items[2], Item::TextDarkness);
+  const auto& layout = catalog[static_cast<size_t>(ReaderDrawerTab::Layout)];
+  ASSERT_EQ(layout.count, 3);
+  EXPECT_EQ(layout.items[0], Item::Spacing);
+  EXPECT_EQ(layout.items[1], Item::Margins);
+  EXPECT_EQ(layout.items[2], Item::Alignment);
+
+  const auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
+  const auto has = [&more](const Item item) {
+    for (uint8_t i = 0; i < more.count; ++i)
+      if (more.items[i] == item) return true;
+    return false;
+  };
+  EXPECT_LE(more.count, more.items.size());
+  // Seek replaced the keypads.
+  EXPECT_FALSE(has(Item::SelectChapter));
+  EXPECT_FALSE(has(Item::GoToPercent));
+  EXPECT_FALSE(has(Item::GoToStablePage));
+  // Nothing else the old tabs offered may get lost.
+  const ReaderDrawerCatalog old = makeReaderDrawerCatalog(all);
+  for (const auto& tab : old) {
+    for (uint8_t i = 0; i < tab.count; ++i) {
+      const Item item = tab.items[i];
+      if (item == Item::SelectChapter || item == Item::GoToPercent || item == Item::GoToStablePage) continue;
+      const bool inFront =
+          item == Item::TextDarkness || item == Item::Spacing || item == Item::Margins || item == Item::Alignment;
+      EXPECT_TRUE(inFront || has(item)) << static_cast<int>(item);
+    }
+  }
 }
 
 TEST(ReaderDrawerModel, StatsRowsFollowGlobalAndBookTrackingChoices) {
@@ -199,18 +237,17 @@ TEST(ReaderDrawerModel, ButtonDevicesRestoreStatsAndTransfersInTheirTabs) {
   EXPECT_EQ(more.items[3], ReaderDrawerCatalogItem::ReadingStats);
 
   const auto& location = catalog[static_cast<size_t>(ReaderDrawerTab::Location)];
-  EXPECT_EQ(location.count, 7);
+  EXPECT_EQ(location.count, 6);
   EXPECT_EQ(location.items[2], ReaderDrawerCatalogItem::SyncProgress);
   EXPECT_EQ(location.items[3], ReaderDrawerCatalogItem::NearbyPositionSync);
   EXPECT_EQ(location.items[4], ReaderDrawerCatalogItem::SendNearbyBook);
   EXPECT_EQ(location.items[5], ReaderDrawerCatalogItem::Screenshot);
-  EXPECT_EQ(location.items[6], ReaderDrawerCatalogItem::DisplayQr);
 
   available.hasBookmarks = true;
   available.hasClippings = true;
   const ReaderDrawerCatalog fullCatalog = makeReaderDrawerCatalog(available);
   const auto& fullLocation = fullCatalog[static_cast<size_t>(ReaderDrawerTab::Location)];
-  EXPECT_EQ(fullLocation.count, 10);
+  EXPECT_EQ(fullLocation.count, 9);
   EXPECT_EQ(fullLocation.items[5], ReaderDrawerCatalogItem::SyncProgress);
 }
 

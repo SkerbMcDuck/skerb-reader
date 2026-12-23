@@ -1,43 +1,28 @@
 /* Shared chrome for all CrossInk web portal pages.
    Page-specific rules live in each page's own inline <style>. */
+/* One dark CRT look, whatever the phone or computer is set to. */
 :root {
-  --font-color: #1f2933;
-  --bg: #f3f4f6;
-  --title-color: #111827;
-  --card-bg: #ffffff;
-  --label-color: #6b7280;
-  --border-color: #e6e8ec;
-  --accent-color: #6e9a82;
-  --accent-hover-color: #5a8c73;
-  --accent-soft: rgba(110, 154, 130, 0.12);
-  --accent-color-10: rgba(110, 154, 130, 0.1);
-  --logo-filter: brightness(0);
-  --success-color: #16a34a;
-  --success-hover: #15803d;
-  --danger-color: #dc2626;
-  --danger-hover: #b91c1c;
-  --toggle-bg: #d1d5db;
-  --radius-lg: 16px;
-  --radius-md: 10px;
-  --radius-sm: 4px;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.05);
-  --shadow-md: 0 6px 24px rgba(16, 24, 40, 0.12);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --font-color: #e4e7eb;
-    --bg: #16181d;
-    --title-color: #f3f4f6;
-    --card-bg: #21242a;
-    --label-color: #9aa3af;
-    --border-color: #343941;
-    --accent-soft: rgba(110, 154, 130, 0.2);
-    --logo-filter: none;
-    --toggle-bg: #4b5563;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.5);
-    color-scheme: dark;
-  }
+  color-scheme: dark;
+  --font-color: #c9f7d0;
+  --bg: #050805;
+  --title-color: #e4ffe8;
+  --card-bg: #0a100b;
+  --label-color: #7fb58a;
+  --border-color: #3f7a4b;
+  --accent-color: #7dff97;
+  --accent-hover-color: #b4ffc2;
+  --accent-soft: #163a1e;
+  --radius-lg: 0;
+  --radius-md: 0;
+  --radius-sm: 0;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --accent-color-10: rgba(125, 255, 151, 0.1);
+  --success-color: #7dff97;
+  --success-hover: #b4ffc2;
+  --danger-color: #ff7a6b;
+  --danger-hover: #ff9c91;
+  --toggle-bg: #2b4431;
 }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -62,12 +47,6 @@ h1 {
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 0 0 18px;
-}
-.logo-mark {
-  height: 1em;
-  width: auto;
-  flex-shrink: 0;
-  filter: var(--logo-filter);
 }
 .card {
   background: var(--card-bg);
@@ -99,9 +78,10 @@ h1 {
   font-weight: 500;
   transition: background-color 0.15s, color 0.15s;
 }
+.nav-links a { display: inline-flex; align-items: center; }
 .nav-links a.active {
   background: var(--accent-color);
-  color: #fff;
+  color: var(--bg);
 }
 .nav-links a:not(.active):hover {
   background: var(--accent-soft);
@@ -192,7 +172,7 @@ h1 {
   border: 0;
   border-radius: 6px;
   background: var(--accent-color);
-  color: white;
+  color: var(--bg);
   cursor: pointer;
 }
 
@@ -209,7 +189,7 @@ h1 {
 
 .web-dialog { box-sizing: border-box; }
 .web-dialog button[hidden] { display: none; }
-#webToast { display: none; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 48px); padding: 12px 20px; border-radius: var(--radius-sm); background: var(--accent-color); color: white; z-index: 10001; }
+#webToast { display: none; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 48px); padding: 12px 20px; border-radius: var(--radius-sm); background: var(--accent-color); color: var(--bg); z-index: 10001; }
 #webToast.error { background: var(--danger-color); }
 @media (max-width: 600px) { .web-dialog-actions { flex-direction: column-reverse; } }
 
@@ -224,13 +204,23 @@ select:not([multiple]):not([size])  {
   background-size: 14px;
 }
 
-/* Skerb pixel-edge controls */
-:root {--font-color:#111;--bg:#fff;--title-color:#111;--card-bg:#fff;--label-color:#444;--border-color:#111;--accent-color:#222;--accent-hover-color:#444;--accent-soft:#ddd;--radius-lg:0;--radius-md:0;--radius-sm:0;--shadow-sm:none;--shadow-md:none}
-@media(prefers-color-scheme:dark){:root{--bg:#101010;--card-bg:#101010;--font-color:#fff;--title-color:#fff;--label-color:#ccc;--border-color:#eee;--accent-soft:#444;--accent-color:#666}}
-body{font-family:system-ui,sans-serif;filter:grayscale(1)}
-h1,.wordmark{font-weight:900;letter-spacing:-.04em}
-.card,.nav-links a,button,input,select{border:2px solid var(--border-color);border-radius:0;box-shadow:none}
-button,.nav-links a,#sendBins,#sendBooks{min-height:44px;font-weight:700;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
-.nav-links a.active,#sendBins,#sendBooks{background:var(--font-color);color:var(--bg)}
-#stage input,#books input{box-sizing:border-box;width:100%;padding:9px;background:var(--bg);color:var(--font-color)}
-#sendBins,#sendBooks{width:100%}
+/* Skerbie Manager: the CRT look. */
+body { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace; background: var(--bg); }
+/* Scanlines: painted once over the page, never in the way of a tap. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
+}
+h1, .wordmark { font-weight: 900; letter-spacing: -.04em; text-shadow: 0 0 8px rgba(125, 255, 151, 0.45); }
+.card, .nav-links a, button, input, select { border: 2px solid var(--border-color); border-radius: 0; box-shadow: none; }
+button, .nav-links a { min-height: 44px; font-weight: 700; font-family: inherit; clip-path: polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px); }
+.nav-links a { display: inline-flex; align-items: center; }
+.nav-links a.active { background: var(--accent-color); color: var(--bg); }
+button { background: var(--card-bg); color: var(--font-color); }
+a { color: var(--accent-color); }
+input, select, textarea { background: var(--bg); color: var(--font-color); }
+input::file-selector-button { background: var(--accent-soft); color: var(--font-color); border: 1px solid var(--border-color); padding: 6px 10px; font: inherit; }

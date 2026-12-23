@@ -75,6 +75,7 @@ class ActivityManager {
  protected:
   GfxRenderer& renderer;
   MappedInputManager& mappedInput;
+  bool isBookOpen() const;
   std::vector<std::unique_ptr<Activity>> stackActivities;
   std::unique_ptr<Activity> currentActivity;
 #if CROSSINK_APP_CAP_TOUCH
@@ -221,6 +222,10 @@ class ActivityManager {
   bool canSyncOpenEpubOverUsb() const;
   bool closeOpenEpubForUsbSync(std::string& path);
   bool isReaderActivity() const;
+  // Books and menus have separate themes. A book and everything opened over it follow the book's; the rest of the
+  // reader follows the menus'. Both return / flip the one that applies to the current screen.
+  bool isDarkTheme() const;
+  void toggleDarkTheme();
   bool openReaderSettingsForTouchscreenEscapeHatch();
   bool handleHomeButtonBackOrHome();
   bool openReaderMenuFromShortcut();

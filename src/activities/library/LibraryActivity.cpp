@@ -31,7 +31,6 @@
 #include "activities/home/BookActions.h"
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
-#include "activities/home/SavedItemsHomeActivity.h"
 #include "activities/library/BookCoverActivity.h"
 #include "activities/library/LetterJumpActivity.h"
 #include "activities/library/LibrarySettingsActivity.h"
@@ -43,7 +42,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "components/icons/SkerbieArt.h"
+#include "components/icons/SkerbieControls.h"
 #include "components/icons/libraryIcons.h"
 #include "components/icons/listIcons.h"
 #include "sync/BookSyncFile.h"
@@ -60,6 +59,8 @@ constexpr unsigned long ACTION_FEEDBACK_MS = 1000;
 constexpr int HEADER_CONTROL_SIZE = 44;
 constexpr int HEADER_CONTROL_GAP = 10;
 constexpr int FOOTER_HEIGHT = 28;
+constexpr int KEY_ROW_HEIGHT = 64;  // Skerb: the Back and Sort keys along the bottom
+constexpr int KEY_ROW_MARGIN = 16;
 constexpr int GRID_COLUMNS = 3;
 constexpr int GRID_PAGE_SIZE = 9;
 constexpr int GRID_GAP = 8;
@@ -851,17 +852,13 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
   requestUpdate();
 }
 
-void LibraryActivity::openQuotes() {
-  // Quotes across every book (the saved passages list); never a book or a recent of its own.
-  openDialog(makeUniqueNoThrow<SavedItemsHomeActivity>(renderer, mappedInput), [this](const ActivityResult&) {});
-}
-
 void LibraryActivity::openSkerbViewMenu() {
   const bool covers = SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
   const char* options[] = {tr(STR_SKERB_SORT_TITLE),
                            tr(STR_SKERB_SORT_AUTHOR),
                            tr(STR_SKERB_SORT_ADDED),
                            SETTINGS.skerbLibraryTitles ? tr(STR_SKERB_LIB_TITLES_OFF) : tr(STR_SKERB_LIB_TITLES_ON),
+                           tr(STR_SEARCH),
                            covers ? tr(STR_LIBRARY_SHOW_LIST) : tr(STR_LIBRARY_SHOW_COVERS),
                            letterGrouped() ? tr(STR_LIBRARY_JUMP_TO_LETTER) : tr(STR_LIBRARY_RESCAN),
                            tr(STR_SETTINGS_SHORT)};
@@ -869,7 +866,7 @@ void LibraryActivity::openSkerbViewMenu() {
   if (sort == Sort::Title) current = 0;
   if (sort == Sort::AuthorLast || sort == Sort::AuthorFirst) current = 1;
   actionPopup.setDismissOnOutsideTouchDown(true);
-  actionPopup.show(tr(STR_SKERB_LIB_VIEW), options, 7, current, [this](const int selected) {
+  actionPopup.show(tr(STR_SORT), options, 8, current, [this](const int selected) {
     if (selected <= 2) {
       sort = selected == 0 ? Sort::Title : selected == 1 ? Sort::AuthorLast : Sort::DateAdded;
       descending = sort == Sort::DateAdded;
@@ -891,15 +888,16 @@ void LibraryActivity::openSkerbViewMenu() {
       requestUpdate();
       return;
     }
-    if (selected == 4) toggleCoverView();
-    if (selected == 5) {
+    if (selected == 4) openSearch();
+    if (selected == 5) toggleCoverView();
+    if (selected == 6) {
       if (letterGrouped()) {
         openLetterJump();
       } else {
         refreshLibrary();
       }
     }
-    if (selected == 6) openSettings();
+    if (selected == 7) openSettings();
   });
   requestUpdate();
 }
@@ -1004,10 +1002,24 @@ void LibraryActivity::openSettings() {
              });
 }
 
+void LibraryActivity::goBack() {
+  if (!query.empty()) {
+    query.clear();
+    applyFilter();
+    resetViewport();
+    requestUpdate();
+  } else if (scope.active()) {
+    finish();
+  } else {
+    onGoHome();
+  }
+}
+
 void LibraryActivity::activateControl(const int control) {
   app.clearTapFlash();
-  if (isSkerbTheme() && control == 0) {
-    openQuotes();
+  if (control == CONTROL_BACK) {
+    // Not queued: the tap being handled clears the queue once it has found its control.
+    goBack();
     return;
   }
   if (isSkerbTheme() && control == 2) {
@@ -1059,7 +1071,7 @@ void LibraryActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
 
 void LibraryActivity::onControlEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<LibraryActivity*>(user);
-  self->selection = event.value;
+  if (event.value < CONTROL_COUNT) self->selection = event.value;  // the Back key is not in the control row
   self->showSelection = false;
   self->activateControl(event.value);
 }
@@ -1285,15 +1297,7 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
   }
   if (input.type == Type::BackRelease) {
     pendingInput.clear();
-    if (!query.empty()) {
-      query.clear();
-      applyFilter();
-      resetViewport();
-      requestUpdate();
-    } else if (scope.active())
-      finish();
-    else
-      onGoHome();
+    goBack();
     return;
   }
   const auto swipe = input.type == Type::SwipeUp      ? MappedInputManager::SwipeDir::Up
@@ -1646,29 +1650,32 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   int bounds[4]{};
   renderer.getOrientedViewableTRBL(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
-  const int16_t headerBottom = static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput));
+  const bool keyRow = usesKeyRow();
+  const int16_t headerBottom = keyRow ? static_cast<int16_t>(bounds[0] + KEY_ROW_MARGIN)
+                                      : static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput));
   const int buttonHintsHeight =
       mappedInput.hasTouchHardware() ? 0 : UITheme::getInstance().getMetrics().buttonHintsHeight;
-  screen.setContentMarginFromScreen(fui::Insets{headerBottom, static_cast<int16_t>(bounds[1]),
-                                                static_cast<int16_t>(FOOTER_HEIGHT + buttonHintsHeight + bounds[2]),
-                                                static_cast<int16_t>(bounds[3])});
+  screen.setContentMarginFromScreen(
+      fui::Insets{headerBottom, static_cast<int16_t>(bounds[1]),
+                  static_cast<int16_t>((keyRow ? KEY_ROW_HEIGHT : FOOTER_HEIGHT) + buttonHintsHeight + bounds[2]),
+                  static_cast<int16_t>(bounds[3])});
   // Every header icon owns a 44px touch box, with 10px of clearance.
   const int16_t controlSize = HEADER_CONTROL_SIZE;
   const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
   const int16_t right = static_cast<int16_t>(renderer.getScreenWidth() - bounds[1] - headerControlRightInset());
-  if (mappedInput.hasTouchHardware()) {
+  if (keyRow) {
+    // Skerb: no header. Back and Sort sit along the bottom, drawn by drawKeyRow().
+    const int16_t top = static_cast<int16_t>(renderer.getScreenHeight() - bounds[2] - KEY_ROW_HEIGHT);
+    const int16_t half = static_cast<int16_t>(renderer.getScreenWidth() / 2);
+    screen.frame().hit(fui::Rect{0, top, half, KEY_ROW_HEIGHT}, ACTION_CONTROL, CONTROL_BACK, fui::InputTouch);
+    screen.frame().hit(fui::Rect{half, top, half, KEY_ROW_HEIGHT}, ACTION_CONTROL, 2, fui::InputTouch);
+  } else if (mappedInput.hasTouchHardware()) {
     fui::ButtonProps action;
     action.action = ACTION_CONTROL;
     action.inputMask = fui::InputTouch;
     action.styles = fui::plainStyles();
     action.styles.selected = screen.theme().button.selected;
-    // Skerb header (Dec 21 spec): Quotes | search | View. The letter sorts' A-Z jump and Refresh move into View.
-    const bool skerbHeader = isSkerbTheme();
-    if (skerbHeader) {
-      action.label = tr(STR_SKERB_LIB_QUOTES);
-      action.text = screen.theme().smallText;
-      action.text.bold = true;
-    } else if (letterGrouped()) {
+    if (letterGrouped()) {
       action.label = "A-Z";
       action.text = screen.theme().smallText;
       action.text.bold = true;
@@ -1678,10 +1685,8 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.value = 0;
     action.state = showSelection && selection == 0 ? fui::StateSelected : fui::StateNormal;
     // "A-Z" needs more room than an icon; the extra width grows leftwards into the empty header.
-    const int16_t jumpExtra = skerbHeader ? 40 : letterGrouped() ? 20 : 0;
-    const int16_t viewExtra = skerbHeader ? 28 : 0;  // "View" needs more room than the overflow icon
-    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra -
-                                                         viewExtra),
+    const int16_t jumpExtra = letterGrouped() ? 20 : 0;
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - 3 * controlSize - 2 * HEADER_CONTROL_GAP - jumpExtra),
                                     static_cast<int16_t>(header.y + header.height - controlSize),
                                     static_cast<int16_t>(controlSize + jumpExtra), controlSize});
     action.label = nullptr;
@@ -1689,25 +1694,19 @@ void LibraryActivity::buildListScreen(UiApp::ScreenType& screen) {
     action.value = 1;
     action.state = showSelection && selection == 1 ? fui::StateSelected : fui::StateNormal;
     screen.button(action,
-                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - HEADER_CONTROL_GAP - viewExtra),
+                  fui::Rect{static_cast<int16_t>(right - 2 * controlSize - HEADER_CONTROL_GAP),
                             static_cast<int16_t>(header.y + header.height - controlSize), controlSize, controlSize});
     action.icon = fui::bitmapFromIcon(icon_ellipsis_vertical_32);
-    if (skerbHeader) {
-      action.icon = {};
-      action.label = tr(STR_SKERB_LIB_VIEW);
-      action.text = screen.theme().smallText;
-      action.text.bold = true;
-    }
     action.value = 2;
     action.state = showSelection && selection == 2 ? fui::StateSelected : fui::StateNormal;
     // Give the small overflow icon a 56px touch target. Keep its bottom edge at
     // the header boundary so the expanded target cannot steal taps from sorting.
     action.hitPadding = fui::Insets{12, 6, 0, 6};
-    screen.button(action, fui::Rect{static_cast<int16_t>(right - controlSize - viewExtra),
+    screen.button(action, fui::Rect{static_cast<int16_t>(right - controlSize),
                                     static_cast<int16_t>(header.y + header.height - controlSize),
-                                    static_cast<int16_t>(controlSize + viewExtra), controlSize});
+                                    static_cast<int16_t>(controlSize), controlSize});
   }
-  buildSortHeader(screen);
+  if (!keyRow) buildSortHeader(screen);
   // Status lines share the sort row's side padding instead of touching the bezel.
   const int16_t statusPadding = static_cast<int16_t>(metrics.contentSidePadding);
   const fui::Insets statusInsets{0, statusPadding, 0, statusPadding};
@@ -1789,8 +1788,10 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int count = rowCount();
   const int pageCount = (count + GRID_PAGE_SIZE - 1) / GRID_PAGE_SIZE;
-  const auto title = screen.take(fui::LayoutAnchor::Top,
-                                 static_cast<int16_t>(uiTarget.lineHeight(screen.theme().bodyText.font) + GRID_GAP));
+  // Without a selected cover there is no title line to make room for.
+  const auto title = screen.take(
+      fui::LayoutAnchor::Top,
+      usesKeyRow() ? 0 : static_cast<int16_t>(uiTarget.lineHeight(screen.theme().bodyText.font) + GRID_GAP));
   fui::Rect pageIndicator{};
   if (pageCount > 1) pageIndicator = screen.take(fui::LayoutAnchor::Bottom, 16, GRID_GAP);
   const fui::Rect area = screen.body();
@@ -1910,10 +1911,9 @@ void LibraryActivity::buildGrid(UiApp::ScreenType& screen) {
     }
     if (!drawn) {
       renderer.fillRoundedRect(x, y, coverWidth, coverHeight, GRID_COVER_CORNER_RADIUS, Color::White);
-      const auto& fallback = skerbie_art::Cover120;
-      if (isSkerbTheme() && coverWidth >= fallback.w && coverHeight >= fallback.h) {
-        // One static Art 01 fallback cover for books without a picture; the book file is never changed.
-        SkerbStyle::drawIcon(renderer, fallback, x + (coverWidth - fallback.w) / 2, y + (coverHeight - fallback.h) / 2);
+      if (isSkerbTheme() && readBook(row, rowScratch) &&
+          SkerbStyle::drawFallbackCover(renderer, x, y, coverWidth, coverHeight, rowScratch.title.c_str())) {
+        // The book file is never changed.
       } else if (coverWidth >= 36 && coverHeight >= 36) {
         drawLucideIcon(renderer, icon_book_marked_32, x + (coverWidth - 32) / 2, y + (coverHeight - 32) / 2);
       }
@@ -2063,6 +2063,30 @@ bool LibraryActivity::loadGridCover(const int row) {
   return true;
 }
 
+bool LibraryActivity::usesKeyRow() const { return isSkerbTheme() && mappedInput.hasTouchHardware(); }
+
+void LibraryActivity::drawKeyRow() const {
+  int bounds[4]{};
+  renderer.getOrientedViewableTRBL(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
+  const int y = renderer.getScreenHeight() - bounds[2] - KEY_ROW_HEIGHT + (KEY_ROW_HEIGHT - skerbie03::Back.h) / 2;
+  SkerbStyle::drawIcon(renderer, skerbie03::Back, bounds[3] + KEY_ROW_MARGIN, y);
+  SkerbStyle::drawIcon(renderer, skerbie03::Sort,
+                       renderer.getScreenWidth() - bounds[1] - KEY_ROW_MARGIN - skerbie03::Sort.w, y);
+}
+
+void LibraryActivity::drawFileCount() const {
+  char footer[32];
+  snprintf(footer, sizeof(footer), tr(STR_LIBRARY_FILES_COUNT), static_cast<unsigned>(rowCount()));
+  int bounds[4]{};
+  renderer.getOrientedViewableTRBL(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
+  const int buttonHintsHeight =
+      mappedInput.hasTouchHardware() ? 0 : UITheme::getInstance().getMetrics().buttonHintsHeight;
+  renderer.drawCenteredText(SMALL_FONT_ID,
+                            renderer.getScreenHeight() - bounds[2] - buttonHintsHeight -
+                                (FOOTER_HEIGHT + renderer.getLineHeight(SMALL_FONT_ID)) / 2,
+                            footer);
+}
+
 void LibraryActivity::render(RenderLock&&) {
   gridFrameOwed = false;
   uiReady = false;
@@ -2075,7 +2099,9 @@ void LibraryActivity::render(RenderLock&&) {
   for (int pass = 0; pass < 8; ++pass) {
     renderer.clearScreen();
     const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
-    if (mappedInput.hasTouchHardware())
+    if (usesKeyRow())
+      drawKeyRow();
+    else if (mappedInput.hasTouchHardware())
       TouchHeaderBackButton::draw(renderer, uiTarget, header, headerTitle, false,
                                   3 * HEADER_CONTROL_SIZE + 2 * HEADER_CONTROL_GAP + headerControlRightInset() + 10);
     else
@@ -2096,16 +2122,7 @@ void LibraryActivity::render(RenderLock&&) {
                             confirmLabel, mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_DOWN) : tr(STR_MENU));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  char footer[32];
-  snprintf(footer, sizeof(footer), tr(STR_LIBRARY_FILES_COUNT), static_cast<unsigned>(rowCount()));
-  int bounds[4]{};
-  renderer.getOrientedViewableTRBL(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
-  const int buttonHintsHeight =
-      mappedInput.hasTouchHardware() ? 0 : UITheme::getInstance().getMetrics().buttonHintsHeight;
-  renderer.drawCenteredText(SMALL_FONT_ID,
-                            renderer.getScreenHeight() - bounds[2] - buttonHintsHeight -
-                                (FOOTER_HEIGHT + renderer.getLineHeight(SMALL_FONT_ID)) / 2,
-                            footer);
+  if (!usesKeyRow()) drawFileCount();
   // drawPopup() refreshes the panel itself; avoid repeating the same frame.
   if (pendingCacheDeletedFeedback) {
     GUI.drawPopup(renderer, tr(STR_BOOK_CACHE_DELETED));

@@ -66,8 +66,9 @@ enum class SettingAction {
   ClockSync,
   UsbDrive,
   SwitchToTools,
-  SkerbSleep,    // Skerb Settings tile: sleep picture + timers in one page
-  SkerbUpdates,  // Skerb Settings tile: wireless update, SD card update, changelog, about
+  SkerbSleep,     // Skerb Settings tile: sleep picture + timers in one page
+  SkerbControls,  // Skerb Settings > Reading: the Controls page
+  SavedQuotes,    // Skerb Settings > Reading: quotes and bookmarks from every book
 };
 
 struct SettingInfo {
@@ -258,14 +259,16 @@ class SettingsActivity final : public Activity {
   // firmware update. A tile opens that category's list; Back from the list returns here.
   bool skerbGridEnabled = false;
   bool skerbGrid = false;
-  static constexpr int kSkerbTileCount = 8;
-  Rect skerbGridTiles[kSkerbTileCount + 1]{};            // eight tiles plus the SD card update button
+  // Skerb Settings landing: four tiles, then the wireless and SD card update buttons.
+  enum SkerbGridItem { TileDisplay, TileReading, TileSleep, TileSystem, ButtonUpdates, ButtonSdUpdate, SkerbGridItems };
+  static constexpr int kSkerbTileCount = ButtonUpdates;
+  Rect skerbGridTiles[SkerbGridItems]{};
   int skerbTile = -1;                                    // the tile whose page is open, -1 on the grid
-  SettingAction skerbTileSubmenu = SettingAction::None;  // a tile that is one submenu (Light, Sleep, Updates)
+  SettingAction skerbTileSubmenu = SettingAction::None;  // a tile that is one submenu (Sleep)
   std::vector<SettingInfo> skerbSleepSettings;
   // Display tile: the Display page without Sleep Screen / Frontlight, which have their own tiles.
   std::vector<SettingInfo> skerbDisplaySettings;
-  std::vector<SettingInfo> skerbUpdatesSettings;
+  std::vector<SettingInfo> skerbReadingSettings;
   bool skerbPageMode() const { return skerbGridEnabled && !skerbGrid && skerbTile >= 0; }
   const char* skerbTileTitle(int tile) const;
   void loopSkerbGrid();

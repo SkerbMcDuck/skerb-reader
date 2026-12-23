@@ -258,6 +258,10 @@ void NearbyStatsSyncActivity::loop() {
 }
 
 bool NearbyStatsSyncActivity::beginEspNow() {
+  if (SETTINGS.skerbRadiosOff) {
+    LOG_ERR("WIFI", "Radios off is set; nearby sync not started");
+    return false;
+  }
   WiFi.mode(WIFI_STA);
   // A saved station can begin reconnecting as soon as STA mode starts. ESP-IDF
   // cannot change channels while it is associating, which is especially easy

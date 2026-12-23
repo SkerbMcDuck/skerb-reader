@@ -1,5 +1,60 @@
 ## [Unreleased] - Skerb Reader
 
+### Added (Dec 23, build 31)
+- Page setup in a book is a small drawer under the page: Type (font, size, darkness), Layout (spacing, margins, alignment) and More for the rest. The check saves, Back drops the changes.
+- Seek is a full screen with chapters and a percentage bar. It keeps one bookmark per book that you place, move or remove yourself, and the Return key goes back through your last five jumps. Hold Return for the bookmark.
+- Book info shows the book's own description when it has one.
+- The File Transfer page can add or replace sleep photos (any photo is cropped to the screen for you) and set the reader's clock from your phone or computer.
+- "More dictionaries" in the dictionary list keeps lore dictionaries apart from the everyday ones.
+- Books without a cover get the Skerbie cover with their title on it.
+
+### Changed (Dec 23, build 31)
+- New start screen: the relic powers on with the Skerbie lettering, and shows progress only while Tools is being prepared. Home uses the powered relic, or a shelf when there are books.
+- Menus are dark and book pages are light, each with its own setting under Display.
+- Books has no top bar. Back and one Sort key sit at the bottom.
+- The pull-down tray has new keys: tap the sun or flame for off and back, hold for full and back. The level in between is remembered.
+- Settings is four tiles (Display, Reading, Sleep, System) plus the Updates and SD Card Firmware Update buttons.
+- Saved networks are at the top of the Join Wi-Fi list, also when out of range. Tap one to join, hold one to forget it. The Saved Wi-Fi tile is gone.
+- Quotes from every book are under Settings > Reading > Saved quotes. In a book, its own quotes stay in the menu.
+- The File Transfer page has a dark CRT look.
+
+### Fixed (Dec 23, build 31)
+- With several dictionaries on the card and none chosen, the first by name became the default. It is now the Modern one.
+
+### Added (Dec 22, build 30)
+- Saved Wi-Fi: a page in Connections that lists the networks the reader remembers. Tap one to join it first from now on, or to forget it.
+- The network list has a scan again button and a saved networks button, both sigils without words.
+
+### Changed (Dec 22, build 30)
+- The Updates tile in Settings goes straight to the wireless check. It joins a saved network once; if none is around, it shows the list, where scan again tries once more.
+- The pull-down tray has one light button: the sun turns the light off, or back on where it was. The separate Light button is gone, and the middle buttons are equal in size.
+- Radios off in the tray is a small connection sigil without words, not a big button. A circle with a line through it means radios are off; tap to turn them back on.
+
+### Fixed (Dec 22, build 30)
+- The sun button in the tray did nothing when the light was already at full, and the light could come back too dim to see.
+- The Dark button in the tray looked the same in both modes. It now shows the mode a tap switches to.
+
+### Changed (Dec 22 build 29)
+- Tools sleeps on the dormant relic, shown in shades of gray like the Reader's sleep pictures.
+
+### Added (Dec 22 build 28)
+- Pressing the Home key on an unlocked Home pops out six buttons: Books, Quotes, Connections, Updates, Settings and Lock. Press it again to put them away.
+- Tools opens on a tile Home with Skerbie art. SD card update and Switch to Reader are always on it.
+
+### Changed (Dec 22 build 28)
+- "Hide books" is now Lock Home, and it works on an empty shelf too. Home also starts locked after a wake or restart when the shelf is empty.
+- Tools Labs is one screen with Bluetooth and Wi-Fi tabs. It scans when opened, any row opens its details, codes sit behind Technical details, and Back is always at the bottom left.
+- Tools has a fixed sleep screen. Pictures in `/sleep-tools` are no longer used.
+
+### Fixed (Dec 22 build 28)
+- Radios off in the pull-down tray did nothing. It is now a real switch that is remembered: Wi-Fi stops at once and stays off, and any screen that needs it asks before turning it back on.
+
+### Added (Dec 22 build 27, wireless updates from Tools)
+- Tools > Settings has "Check for updates (Wi-Fi)". It opens the update screen for both apps; Not now, Back or "no update" returns to Tools.
+
+### Fixed (Dec 22 build 27)
+- The update check still works when GitHub refuses it because too many people share the phone carrier's address: it falls back to a small file published with each release.
+
 ### Changed (Dec 21 build 26)
 - Wireless updates use the public skerb-reader releases; `github-token.txt` is optional.
 - The update confirm is short: build date, Reader and Tools lines, Install or Not now.

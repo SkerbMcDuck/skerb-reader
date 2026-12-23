@@ -13,6 +13,7 @@
 
 #include <cstddef>
 
+#include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "FilenameFontSystem.h"
 #include "MappedInputManager.h"
@@ -31,6 +32,7 @@
 #include "fontIds.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
+#include "util/SkerbRadios.h"
 
 namespace {
 // AP Mode configuration
@@ -159,6 +161,24 @@ void CrossPointWebServerActivity::onExit() {
 }
 
 void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) {
+  if (SETTINGS.skerbRadiosOff && mode != NetworkMode::USB_DRIVE) {
+    // Radios off is set: ask before anything here turns Wi-Fi on. Every option but USB needs it.
+    auto ask = SkerbRadios::makeTurnOnPrompt(renderer, mappedInput);
+    if (!ask) {
+      LOG_ERR("WEBACT", "OOM: radios prompt");
+      exitToOrigin();
+      return;
+    }
+    startActivityForResult(std::move(ask), [this, mode](const ActivityResult& result) {
+      if (result.isCancelled) {
+        exitToOrigin();
+        return;
+      }
+      SkerbRadios::turnOn();
+      onNetworkModeSelected(mode);
+    });
+    return;
+  }
   const char* modeName = "Join Network";
   if (mode == NetworkMode::CONNECT_CALIBRE) {
     modeName = "Connect to Calibre";

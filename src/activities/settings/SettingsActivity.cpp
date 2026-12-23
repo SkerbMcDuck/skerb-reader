@@ -47,6 +47,7 @@
 #include "SettingsList.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
+#include "activities/home/SavedItemsHomeActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/reader/GlobalReadingStats.h"
@@ -365,15 +366,16 @@ void SettingsActivity::rebuildSettingsLists() {
 #endif
   skerbDisplaySettings.clear();
   skerbDisplaySettings.reserve(displaySettings.size());
-  std::copy_if(
-      displaySettings.begin(), displaySettings.end(), std::back_inserter(skerbDisplaySettings),
-      [](const SettingInfo& setting) {
-        return !(setting.type == SettingType::SUBMENU && (setting.action == SettingAction::DisplaySleepScreen ||
-                                                          setting.action == SettingAction::DisplayFrontlight));
-      });
+  std::copy_if(displaySettings.begin(), displaySettings.end(), std::back_inserter(skerbDisplaySettings),
+               [](const SettingInfo& setting) {
+                 return !(setting.type == SettingType::SUBMENU && setting.action == SettingAction::DisplaySleepScreen);
+               });
   displaySleepSettings = buildDisplaySleepSettingsList(allSettings);
   displayFrontlightSettings = buildDisplayFrontlightSettingsList(allSettings);
   readerSettings = buildReaderSettingsParentList(allSettings);
+  skerbReadingSettings = readerSettings;
+  skerbReadingSettings.push_back(SettingInfo::Action(StrId::STR_CAT_CONTROLS, SettingAction::SkerbControls));
+  skerbReadingSettings.push_back(SettingInfo::Action(StrId::STR_SKERB_SAVED_QUOTES, SettingAction::SavedQuotes));
   readerFontSettings = buildReaderFontSettingsList(allSettings);
 #if CROSSINK_SCALABLE_FONTS
   if (needsFonts && sdFontSystem.isScalableFamily(SETTINGS.sdFontFamilyName)) {
@@ -400,14 +402,6 @@ void SettingsActivity::rebuildSettingsLists() {
                         setting.nameId == StrId::STR_SKERB_RESUME_WINDOW ||
                         setting.nameId == StrId::STR_CUSTOM_BOOTSCREEN;
                });
-  // Skerb Updates tile: wireless update first, the SD card update always beside it.
-  skerbUpdatesSettings.clear();
-  skerbUpdatesSettings.reserve(4);
-#ifdef SKERB_ENABLE_UPSTREAM_OTA
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates));
-#endif
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate));
-  skerbUpdatesSettings.push_back(SettingInfo::Action(StrId::STR_ABOUT, SettingAction::About));
   controlsSettings = buildControlsSettingsParentList(allSettings);
   controlsPowerSettings = buildControlsPowerSettingsList(allSettings);
   controlsHomeButtonSettings = buildControlsHomeButtonSettingsList(allSettings);
@@ -459,8 +453,8 @@ void SettingsActivity::setCurrentSettingsForCategory() {
     return;
   }
 
-  if (activeSubmenu == SettingAction::SkerbSleep || activeSubmenu == SettingAction::SkerbUpdates) {
-    currentSettings = activeSubmenu == SettingAction::SkerbSleep ? &skerbSleepSettings : &skerbUpdatesSettings;
+  if (activeSubmenu == SettingAction::SkerbSleep) {
+    currentSettings = &skerbSleepSettings;
     settingsCount = static_cast<int>(currentSettings->size());
     return;
   }
@@ -487,7 +481,7 @@ void SettingsActivity::setCurrentSettingsForCategory() {
           currentSettings = &readerScreenMarginSettings;
           break;
         default:
-          currentSettings = &readerSettings;
+          currentSettings = skerbPageMode() ? &skerbReadingSettings : &readerSettings;
           break;
       }
       break;
@@ -613,7 +607,7 @@ void SettingsActivity::openSubmenu(SettingAction action) {
 
 void SettingsActivity::closeSubmenu() {
   if (skerbPageMode() && skerbTileSubmenu != SettingAction::None && activeSubmenu == skerbTileSubmenu) {
-    // Back from a one-submenu tile (Light, Sleep, Updates) goes straight back to the Settings tiles.
+    // Back from a one-submenu tile (Sleep) goes straight back to the Settings tiles.
     activeSubmenu = SettingAction::None;
     parentSubmenu = SettingAction::None;
     skerbTileSubmenu = SettingAction::None;
@@ -1123,22 +1117,18 @@ void SettingsActivity::onEnter() {
 
 const char* SettingsActivity::skerbTileTitle(const int tile) const {
   switch (tile) {
-    case 0:
+    case TileDisplay:
       return tr(STR_CAT_DISPLAY);
-    case 1:
-      return tr(STR_SKERB_SETTINGS_READING);
-    case 2:
-      return tr(STR_CAT_CONTROLS);
-    case 3:
-      return tr(STR_SKERB_TRAY_LIGHT);
-    case 4:
+    case TileReading:
+      return !skerbGrid && selectedCategoryIndex == 2 ? tr(STR_CAT_CONTROLS) : tr(STR_SKERB_SETTINGS_READING);
+    case TileSleep:
       return tr(STR_SKERB_SETTINGS_SLEEP);
-    case 5:
-      return tr(STR_SKERB_SETTINGS_UPDATES);
-    case 6:
+    case TileSystem:
       return tr(STR_CAT_SYSTEM);
-    case 7:
-      return tr(STR_ABOUT);
+    case ButtonUpdates:
+      return tr(STR_SKERB_SETTINGS_UPDATES);
+    case ButtonSdUpdate:
+      return tr(STR_SD_FIRMWARE_UPDATE);
     default:
       return tr(STR_SETTINGS_TITLE);
   }
@@ -1154,59 +1144,46 @@ void SettingsActivity::loopSkerbGrid() {
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return;
   int picked = -1;
-  for (int i = 0; i <= kSkerbTileCount; ++i) {
+  for (int i = 0; i < SkerbGridItems; ++i) {
     const Rect& r = skerbGridTiles[i];
     if (r.width > 0 && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) picked = i;
   }
   if (picked < 0) return;
   app.clearTapFlash();
-  if (picked == kSkerbTileCount) {
+  if (picked == ButtonSdUpdate) {
     // SD card firmware update, always one tap from the Settings landing.
     startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput),
                            [this](const ActivityResult&) { requestUpdate(); });
     return;
   }
-  if (picked == 7) {
-    auto about = makeUniqueNoThrow<AboutActivity>(renderer, mappedInput);
-    if (!about) {
-      LOG_ERR("SET", "OOM: About activity");
-      return;
-    }
-    startActivityForResult(std::move(about), [this](const ActivityResult&) { requestUpdate(); });
+#if defined(SKERB_ENABLE_UPSTREAM_OTA) || defined(SIMULATOR)
+  if (picked == ButtonUpdates) {
+    // Straight to the wireless check, which joins a saved network by itself.
+    SETTINGS.saveToFile();
+    silentRestartToNetwork(NetworkBootTarget::OTA);
     return;
   }
-  // Every other tile opens its own page with every one of its options; no category tabs.
+#endif
+  // Every tile opens its own page; no category tabs.
   selectedSettingIndex = 0;
   topIndex = 0;
   skerbGrid = false;
   skerbTile = picked;
   skerbTileSubmenu = SettingAction::None;
   switch (picked) {
-    case 0:  // Display
+    case TileDisplay:  // the light has its own row in here
       enterCategory(0);
       break;
-    case 1:  // Reading
+    case TileReading:  // Controls and Saved quotes are the last rows
       enterCategory(1);
       break;
-    case 2:  // Controls
-      enterCategory(2);
-      break;
-    case 3:  // Light: the frontlight page
-      enterCategory(0);
-      skerbTileSubmenu = SettingAction::DisplayFrontlight;
-      openSubmenu(SettingAction::DisplayFrontlight);
-      break;
-    case 4:  // Sleep: sleep picture + time to sleep, hidden books sleep, wake back to page
+    case TileSleep:  // sleep picture + time to sleep, locked Home sleep, wake back to page
       enterCategory(0);
       skerbTileSubmenu = SettingAction::SkerbSleep;
       openSubmenu(SettingAction::SkerbSleep);
       break;
-    case 5:  // Updates: wireless, SD card, changelog, about
-      enterCategory(categoryCount - 1);
-      skerbTileSubmenu = SettingAction::SkerbUpdates;
-      openSubmenu(SettingAction::SkerbUpdates);
-      break;
-    default:  // System
+    default:  // System, and Updates on devices without wireless updates
+      skerbTile = TileSystem;
       enterCategory(categoryCount - 1);
       break;
   }
@@ -1220,15 +1197,14 @@ void SettingsActivity::renderSkerbGrid() {
   const int h = renderer.getScreenHeight();
   constexpr int kSide = 20;
   constexpr int kGap = 12;
-  constexpr int kSdH = 52;
+  constexpr int kButtonH = 60;
   const int top = TouchHeaderBackButton::compactHeaderRect(renderer).y +
                   TouchHeaderBackButton::compactHeaderRect(renderer).height + kGap;
   const int rows = kSkerbTileCount / 2;
   const int tileW = (w - 2 * kSide - kGap) / 2;
-  const int tileH = std::max(80, (h - top - kSdH - kGap * (rows + 1) - 8) / rows);
-  const skerb_style::Icon* icons[kSkerbTileCount] = {
-      &skerbie_art::Display64, &skerbie_art::Page64,   &skerbie_art::Settings64, &skerbie_art::Light64,
-      &skerbie_art::Sleep64,   &skerbie_art::Rotate64, &skerbie_art::System64,   &skerbie_art::Info64};
+  const int tileH = std::max(80, (h - top - 2 * kButtonH - kGap * (rows + 2) - 8) / rows);
+  const skerb_style::Icon* icons[kSkerbTileCount] = {&skerbie_art::Display64, &skerbie_art::Page64,
+                                                     &skerbie_art::Sleep64, &skerbie_art::System64};
   const int lineH = renderer.getLineHeight(UI_12_FONT_ID);
   for (int i = 0; i < kSkerbTileCount; ++i) {
     const Rect r{kSide + (i % 2) * (tileW + kGap), top + (i / 2) * (tileH + kGap), tileW, tileH};
@@ -1242,14 +1218,17 @@ void SettingsActivity::renderSkerbGrid() {
     const int labelW = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, r.x + (r.width - labelW) / 2, iy + icon.h + 8, label, true, EpdFontFamily::BOLD);
   }
-  // SD card firmware update stays one tap away (standing rule: recovery never behind deep menus).
-  const int sdY = top + rows * (tileH + kGap);
-  const Rect sd{kSide, sdY, w - 2 * kSide, kSdH};
-  skerbGridTiles[kSkerbTileCount] = sd;
-  SkerbTheme::drawPixelButton(renderer, sd.x, sd.y, sd.width, sd.height, false);
-  const char* sdLabel = tr(STR_SD_FIRMWARE_UPDATE);
-  renderer.drawText(UI_12_FONT_ID, sd.x + (sd.width - renderer.getTextWidth(UI_12_FONT_ID, sdLabel)) / 2,
-                    sd.y + (sd.height - lineH) / 2, sdLabel);
+  // Both ways to update stay one tap away (standing rule: recovery is never behind deep menus).
+  int y = top + rows * (tileH + kGap);
+  for (const int item : {ButtonUpdates, ButtonSdUpdate}) {
+    const Rect r{kSide, y, w - 2 * kSide, kButtonH};
+    skerbGridTiles[item] = r;
+    SkerbTheme::drawPixelButton(renderer, r.x, r.y, r.width, r.height, false);
+    const char* label = skerbTileTitle(item);
+    renderer.drawText(UI_12_FONT_ID, r.x + (r.width - renderer.getTextWidth(UI_12_FONT_ID, label)) / 2,
+                      r.y + (r.height - lineH) / 2, label);
+    y += kButtonH + kGap;
+  }
   renderer.displayBuffer();
 }
 
@@ -1293,6 +1272,13 @@ void SettingsActivity::onExit() {
 }
 
 void SettingsActivity::closeRootSettings() {
+  if (skerbPageMode() && skerbTile == TileReading && selectedCategoryIndex == 2) {
+    // Back from Controls returns to the Reading page it was opened from.
+    enterCategory(1);
+    selectedSettingIndex = settingsCount - 1;
+    requestUpdate();
+    return;
+  }
   if (skerbGridEnabled && !skerbGrid) {
     // Back from a category list returns to the Skerb Settings grid.
     skerbGrid = true;
@@ -1748,6 +1734,21 @@ void SettingsActivity::toggleCurrentSetting() {
           return;
         }
         startActivityForResult(std::move(about), [this](const ActivityResult&) { requestUpdate(); });
+        break;
+      }
+      case SettingAction::SkerbControls:
+        topIndex = 0;
+        enterCategory(2);
+        selectedSettingIndex = 1;
+        requestUpdate();
+        break;
+      case SettingAction::SavedQuotes: {
+        auto quotes = makeUniqueNoThrow<SavedItemsHomeActivity>(renderer, mappedInput);
+        if (!quotes) {
+          LOG_ERR("SET", "OOM: saved quotes");
+          return;
+        }
+        startActivityForResult(std::move(quotes), [this](const ActivityResult&) { requestUpdate(); });
         break;
       }
       case SettingAction::RemapFrontButtons:

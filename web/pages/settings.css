@@ -140,7 +140,7 @@ h2 {
     }
 .save-btn {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
       padding: 13px 44px;
       border: none;
       border-radius: var(--radius-sm);
@@ -206,7 +206,7 @@ h2 {
     }
 .btn-add {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
     }
 .btn-add:hover {
       background-color: var(--accent-hover-color);
@@ -223,7 +223,7 @@ h2 {
     }
 .btn-save-server {
       background-color: var(--accent-color);
-      color: white;
+      color: var(--bg);
     }
 .btn-save-server:hover {
       background-color: var(--accent-hover-color);

@@ -65,11 +65,12 @@ jobs:
 
       # Skerb wireless updates (Dec 21): publish a full release v2.0.0.<build> that the Reader's
       # "Check for updates" finds through /releases/latest (prereleases are skipped there).
-      # Only for the Skerb dev branch and main, once per RELEASE_NOTES_REVISION. Assets:
-      # firmware-x4-pro.bin (this build) and skerb-tools.bin (release/skerb-tools.bin in the repo).
+      # Only for the Skerb thread branches and main, once per RELEASE_NOTES_REVISION. Assets:
+      # firmware-x4-pro.bin (this build), skerb-tools.bin (release/skerb-tools.bin in the repo) and
+      # latest.json (the same facts, for when the GitHub API is rate limited).
       # GitHub adds a sha256 digest per asset, which the Reader checks before installing.
       - name: Publish wireless update release
-        if: github.ref_name == 'claude/project-thread-gr3nh2' || github.ref_name == 'main'
+        if: startsWith(github.ref_name, 'claude/project-thread-') || github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -84,9 +85,10 @@ jobs:
           mkdir -p upload
           cp .pio/build/x4-pro/firmware.bin upload/firmware-x4-pro.bin
           if [ -f release/skerb-tools.bin ]; then cp release/skerb-tools.bin upload/skerb-tools.bin; fi
+          python3 scripts/make_update_manifest.py "$tag" "$GITHUB_REPOSITORY" upload
           notes=release/NOTES.md
           [ -f "$notes" ] || { echo "Build ${rev}" > /tmp/notes.md; notes=/tmp/notes.md; }
-          gh release create "$tag" upload/*.bin \
+          gh release create "$tag" upload/*.bin upload/latest.json \
             --target "$GITHUB_SHA" --latest \
             --title "Skerb Reader build ${rev}" \
             --notes-file "$notes"

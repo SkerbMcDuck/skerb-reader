@@ -108,6 +108,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "SilentRestart.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/boot_sleep/BootActivity.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/boot_sleep/SleepActivity.h"
 #include "activities/home/BookActions.h"
@@ -385,6 +386,7 @@ constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
 constexpr uint32_t SILENT_REBOOT_FRONTLIGHT_VALID = 1U << 31;
 constexpr uint32_t SILENT_REBOOT_FRONTLIGHT_ON = 1U << 30;
 constexpr uint32_t SILENT_REBOOT_READER_CLEAN_IMAGE_BASE = 1U << 0;
+constexpr uint32_t OTA_PAYLOAD_FROM_TOOLS = 1;  // NetworkBootTarget::OTA: leaving the screen goes back to Tools
 constexpr uint32_t SILENT_READER_PAGE_BUILD_MAGIC = 0xC1EAB017;
 constexpr uint32_t SILENT_READER_PAGE_BUILD_AUTO_TURN = 1U << 0;
 constexpr uint32_t NETWORK_RENDER_TASK_STACK_BYTES = 8192;
@@ -922,22 +924,19 @@ void putTiltSensorToSleepForDeepSleep() {
 }
 
 // A reader SD update writes the other app slot, which is where the Tools app lives. Put Tools back from the card
-// (/firmware/tools.bin) once, with a progress popup; every later boot only compares two 32-byte hashes.
+// (/firmware/tools.bin) once, with progress on the boot picture; every later boot only compares two 32-byte hashes.
 void restoreToolsSlot() {
   RenderLock lock;
-  SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Preparing64);
-  struct Progress {
-    Rect popup;
-    int shownTenth;
-  } progress{GUI.drawPopup(renderer, tr(STR_SKERB_PREPARING)), 0};
+  SkerbStyle::showBootPreparing(renderer);
+  int shownTenth = 0;
   const auto onProgress = [](const size_t written, const size_t total, void* ctx) {
-    auto* p = static_cast<Progress*>(ctx);
+    int& shown = *static_cast<int*>(ctx);
     const int tenth = total ? static_cast<int>(written * 10 / total) : 10;
-    if (tenth == p->shownTenth) return;
-    p->shownTenth = tenth;
-    GUI.fillPopupProgress(renderer, p->popup, tenth * 10);
+    if (tenth == shown) return;
+    shown = tenth;
+    SkerbStyle::setBootProgress(renderer, tenth * 10);
   };
-  if (tools_slot::restore(onProgress, &progress) != firmware_flash::Result::OK) {
+  if (tools_slot::restore(onProgress, &shownTenth) != firmware_flash::Result::OK) {
     LOG_ERR("MAIN", "Tools app was not restored");
     SkerbStyle::drawEyeAbovePopup(renderer, skerbie_art::Failed64);
     GUI.drawPopup(renderer, tr(STR_SKERB_TOOLS_FAILED));
@@ -1444,6 +1443,13 @@ void setup() {
   BoardConfig::holdPowerRails();
 
   const esp_reset_reason_t rawResetReason = esp_reset_reason();
+  // "Check for updates" in Tools restarts into the Reader. Arm the same minimal network boot that Settings > Check for
+  // updates uses. The RTC words are ours to set here: Tools ran in between, so whatever they held is stale.
+  if (tools_slot::consumeUpdateRequest() && rawResetReason == ESP_RST_SW) {
+    silentRebootMagic = SILENT_REBOOT_MAGIC;
+    silentRebootTarget = static_cast<uint32_t>(NetworkBootTarget::OTA);
+    silentRebootPayload = OTA_PAYLOAD_FROM_TOOLS;
+  }
   if (rawResetReason != ESP_RST_DEEPSLEEP &&
       !(rawResetReason == ESP_RST_SW && silentRebootMagic == SILENT_REBOOT_MAGIC)) {
     ProgressBookIterator::resetLegacyLookups();
@@ -1841,7 +1847,11 @@ void setup() {
       break;
   }
 
-  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) restoreToolsSlot();
+  if (!recoveryFirmwareMode && tools_slot::restoreNeeded()) {
+    restoreToolsSlot();
+  } else if (resume == BootResume::Splash) {
+    BootActivity::powerUp(renderer);
+  }
   // Holding Down while waking opens the SD firmware recovery picker (no hidden jump to Tools; switch from the menu).
   // Skerb: holding BOTH page buttons once the device is starting also opens it. Up is a boot strap pin, so this is
   // read here, after the chip has started, and never at the moment of the power press.
@@ -1868,7 +1878,8 @@ void setup() {
     bool launched = false;
     switch (static_cast<NetworkBootTarget>(snapshotTarget)) {
       case NetworkBootTarget::OTA: {
-        auto otaActivity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInputManager);
+        auto otaActivity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInputManager,
+                                                                snapshotPayload == OTA_PAYLOAD_FROM_TOOLS);
         if (otaActivity) {
           activityManager.replaceActivity(std::move(otaActivity));
           launched = true;
@@ -1959,7 +1970,7 @@ void setup() {
                                                         shouldClearX4WakeGhosting() && !x4WakeCanFastPaint)
                                      ? HalDisplay::HALF_REFRESH
                                      : HalDisplay::FAST_REFRESH;
-    HomeActivity::requestStartHidden();
+    HomeActivity::requestStartLocked();
     activityManager.goHome(HomeMenuItem::NONE, homeRefreshMode);
   } else {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load
@@ -2003,7 +2014,7 @@ static bool handleSlideSwitch() {
       SETTINGS.frontlightOn = Frontlight.isOn();
       break;
     case CrossPointSettings::SlideSwitchAction::NightMode:
-      SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
+      activityManager.toggleDarkTheme();
       break;
     case CrossPointSettings::SlideSwitchAction::TouchControls:
       SETTINGS.disableReaderTouchscreen = SETTINGS.disableReaderTouchscreen ? 0 : 1;

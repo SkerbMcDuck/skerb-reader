@@ -153,6 +153,11 @@ bool NearbyBookTransferActivity::skipLoopDelay() {
 
 bool NearbyBookTransferActivity::startRadio() {
   if (transport_.started()) return true;
+  if (SETTINGS.skerbRadiosOff) {
+    LOG_ERR(LOG_TAG, "Radios off is set; nearby transfer not started");
+    setError(tr(STR_NEARBY_TRANSFER_RADIO_FAILED));
+    return false;
+  }
   radioUsed_ = true;
   if (!transport_.begin(ESPNOW_CHANNEL)) {
     setError(tr(STR_NEARBY_TRANSFER_RADIO_FAILED));

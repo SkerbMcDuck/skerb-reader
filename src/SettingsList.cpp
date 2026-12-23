@@ -34,7 +34,9 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
           .withEnumRawValues({CrossPointSettings::REFRESH_1, CrossPointSettings::REFRESH_5,
                               CrossPointSettings::REFRESH_10, CrossPointSettings::REFRESH_15,
                               CrossPointSettings::REFRESH_30, CrossPointSettings::REFRESH_NEVER}));
-  add(SettingInfo::Toggle(StrId::STR_READER_DARK_MODE, &CrossPointSettings::screenInverted, "screenInverted",
+  add(SettingInfo::Toggle(StrId::STR_SKERB_MENUS_DARK, &CrossPointSettings::screenInverted, "screenInverted",
+                          StrId::STR_CAT_DISPLAY));
+  add(SettingInfo::Toggle(StrId::STR_SKERB_BOOK_DARK, &CrossPointSettings::skerbBookDark, "skerbBookDark",
                           StrId::STR_CAT_DISPLAY));
   add(SettingInfo::Toggle(StrId::STR_SKERB_HOME_SHOW_INFO, &CrossPointSettings::skerbHomeShowInfo, "skerbHomeShowInfo",
                           StrId::STR_CAT_DISPLAY));

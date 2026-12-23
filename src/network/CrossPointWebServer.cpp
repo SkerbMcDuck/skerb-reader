@@ -590,6 +590,9 @@ void CrossPointWebServer::begin() {
     if (!webtransfer::rejectMutationDuringWebSocketUpload(*server)) handlePostStatusBars();
   });
 
+  // The phone or computer sets the clock: no internet needed, works on the reader's own hotspot.
+  server->on("/api/time", HTTP_POST, [this] { handlePostTime(); });
+
   // Font management endpoints
   server->on("/fonts", HTTP_GET, [this] { handleFontsPage(); });
   server->on("/api/fonts", HTTP_GET, [this] { handleFontList(); });
@@ -2373,6 +2376,37 @@ void CrossPointWebServer::handleGetWifiNetworks() const {
 
   server->sendContent("]");
   server->sendContent("");
+}
+
+void CrossPointWebServer::handlePostTime() {
+  JsonDocument doc;
+  if (!server->hasArg("plain") || deserializeJson(doc, server->arg("plain"))) {
+    server->send(400, "text/plain", "Invalid JSON");
+    return;
+  }
+  const int64_t epoch = doc["epoch"] | static_cast<int64_t>(0);
+  const int offsetMinutes = doc["offsetMinutes"] | INT32_MIN;
+  constexpr int64_t kEarliest = 1735689600;  // 2025-01-01, before this firmware existed
+  constexpr int64_t kLatest = 4102444800;    // 2100-01-01, past what the RTC holds
+  if (epoch < kEarliest || epoch >= kLatest || offsetMinutes < -12 * 60 || offsetMinutes > 14 * 60) {
+    server->send(400, "text/plain", "That time does not look right");
+    return;
+  }
+#ifndef SIMULATOR
+  if (!halClock.setFromEpoch(static_cast<time_t>(epoch))) {
+    LOG_ERR("WEB", "Could not set the clock from the browser");
+    server->send(500, "text/plain", "The clock did not accept it");
+    return;
+  }
+#endif
+  // Settings keep the time zone in quarter hours, counted from UTC-12.
+  SETTINGS.clockUtcOffsetQ = static_cast<uint8_t>(48 + offsetMinutes / 15);
+  if (!SETTINGS.saveToFile()) {
+    LOG_ERR("WEB", "Could not save the time zone");
+    server->send(500, "text/plain", "The time zone was not saved");
+    return;
+  }
+  server->send(200, "text/plain", "OK");
 }
 
 void CrossPointWebServer::handlePostWifiNetwork() {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -10,8 +11,8 @@
 class Epub;
 
 // Skerb Reader's own swipe panels, drawn in the 1-bit pixel-corner look over whatever is on screen:
-//  - ReaderCockpitActivity: swipe DOWN or hold Home in an EPUB. Light, status, progress, Jump and Clips.
-//  - JumpActivity: the book's chapters plus a scrubber to any point in the book.
+//  - ReaderCockpitActivity: the Home key panel (book, Home, Books), or with displayOnly the pull-down light tray.
+//  - JumpActivity: Seek. Chapters, a scrubber to any point in the book, one bookmark and the way back after a jump.
 // They return a MenuResult whose action is one of SkerbPanelAction; the reader carries the action out.
 
 enum class SkerbPanelAction : int {
@@ -25,9 +26,12 @@ enum class SkerbPanelAction : int {
   Search,
   Sort,
   BookSettings,
-  BackToPage,  // return to the page saved before the first jump, then forget it
+  BackToPage,  // retrace one jump
   Notes,       // drawerValue = Notes TOC index, drawerPage / 100 = Book number to open at (0 = start)
   BookInfo,    // the book's title, author, chapter and progress
+  Updates,     // Home: check for updates over Wi-Fi
+  LockHome,    // Home: lock it behind the sigil
+  GoToMark,    // Seek: open the page with the bookmark
 };
 
 struct CockpitInfo {
@@ -37,8 +41,13 @@ struct CockpitInfo {
   bool displayOnly = false;
   float percent = -1.0f;
   int pagesLeftInChapter = -1;
-  bool canReturnToPage = false;  // a jump saved a page to go back to
-  bool canRotate = false;        // pull-down tray over an open book: Rotate turns the book
+  bool canRotate = false;  // pull-down tray over an open book: Rotate turns the book
+};
+
+// What Seek knows about the way back and the bookmark.
+struct SeekInfo {
+  std::string returnTo;  // where one tap on Return goes; empty without a jump to retrace
+  std::string mark;      // where the bookmark is; empty when none is placed
 };
 
 namespace SkerbPanels {
@@ -74,28 +83,26 @@ class ReaderCockpitActivity final : public Activity {
     kSettings,
     kTransfer,
     kDictionary,
-    kWarmToggle,
     kSearch,
     kSort,
     kBook,
-    kTools,
-    kBackToPage,
+    kUpdates,
+    kLock,
     kBookInfo,
-    kSun,
     kFlame,
     kRotate,
     kRadios
   };
   void renderTray();
   int railValue(const Rect& rail, int y) const;
-  uint8_t beforeMaxBrightness = 0;  // sun: max, then back to this
-  uint8_t beforeMaxWarmth = 0;      // flame: max, then back to this
+  // The last levels between off and full (1..99), kept apart for light and warmth and saved with the settings.
+  int lightMid = 0;
+  int warmMid = 0;
   void stepLight(int id, int step);
   int heldLightButton = 0;
   unsigned long lightHoldStart = 0;
   unsigned long lastLightRepeat = 0;
   bool repeatedLight = false;
-  uint8_t savedBrightness = 0;
   void close(SkerbPanelAction action = SkerbPanelAction::None);
   void setBrightness(int value);
   void setWarmth(int value);
@@ -106,13 +113,17 @@ class ReaderCockpitActivity final : public Activity {
   bool warmthSupported = false;  // the light can change color
   int panelTop = 0;
   int panelBottom = 0;
-  bool lightChanged = false;
+  bool settingsChanged = false;
 };
 
 class JumpActivity final : public Activity {
  public:
+  enum class MarkAction { Place, Remove };
+  // Carries out a bookmark change and returns what Seek shows afterwards.
+  using MarkHandler = std::function<SeekInfo(MarkAction)>;
+
   JumpActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub, int currentTocIndex,
-               float currentPercent, bool canReturnToPage = false);
+               float currentPercent, SeekInfo seek, MarkHandler onMark);
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -120,9 +131,14 @@ class JumpActivity final : public Activity {
   bool allowFrontlightPanelGesture() const override { return false; }
 
  private:
-  enum Id : int { kClose = 1, kGo, kNotes, kBack, kRowBase = 100 };
+  enum Id : int { kClose = 1, kGo, kNotes, kReturn, kMark, kMoveMark, kRemoveMark, kRowBase = 100 };
+  int drawHeader();
+  void changeMark(MarkAction action);
   std::shared_ptr<Epub> epub;
-  bool canReturnToPage = false;  // Seek offers "Back to page" while a jump saved one
+  SeekInfo seek;
+  MarkHandler onMark;
+  bool markMenuOpen = false;  // Move here / Remove, under a placed bookmark
+  bool returnHeld = false;    // the Return key was held; its release is not a tap
   int currentTocIndex;
   int notesTocIndex = -1;  // the book's own Notes chapter, when it has one
   int bookNumber = 0;      // "Book 4" -> 4, so Notes can open at that Book's notes
@@ -134,15 +150,17 @@ class JumpActivity final : public Activity {
   std::vector<SkerbPanels::Button> buttons;
 };
 
-// Book Info: the book's title, author, current chapter and how far in. Read only; any tap or Back closes it.
+// Book Info: the book's title, author, current chapter, how far in and its own description. Read only; any tap or Back
+// closes it.
 class BookInfoActivity final : public Activity {
  public:
   BookInfoActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title, std::string author,
-                   std::string chapter, float percent, int pagesLeftInChapter)
+                   std::string chapter, std::string description, float percent, int pagesLeftInChapter)
       : Activity("BookInfo", renderer, mappedInput),
         title(std::move(title)),
         author(std::move(author)),
         chapter(std::move(chapter)),
+        description(std::move(description)),
         percent(percent),
         pagesLeftInChapter(pagesLeftInChapter) {}
   void onEnter() override;
@@ -155,6 +173,7 @@ class BookInfoActivity final : public Activity {
   std::string title;
   std::string author;
   std::string chapter;
+  std::string description;
   float percent;
   int pagesLeftInChapter;
 };

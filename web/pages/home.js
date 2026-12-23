@@ -75,13 +75,13 @@ fetch('/api/status').then(r => r.json()).then(data => {
     }
   };
 
-  // Sleep pictures go to the folder the sleep screen actually reads (/.sleep or /sleep), made if missing.
+  // Sleep photos go to the folder the sleep screen actually reads (/.sleep or /sleep), made if missing.
   let sleepFolder = '/sleep';
   fetch('/api/status').then(r => r.json()).then(data => {
     if (typeof data.sleepFolder === 'string' && data.sleepFolder.startsWith('/')) sleepFolder = data.sleepFolder;
     el('sleepFolder').textContent = sleepFolder;
-  }).catch(() => {});
-  function sendTo(folder, file, bar) {
+  }).catch(() => {}).then(listSleep);
+  function sendTo(folder, file, name, bar) {
     return new Promise((resolve, reject) => {
       const req = new XMLHttpRequest();
       req.open('POST', '/upload?path=' + encodeURIComponent(folder));
@@ -92,36 +92,160 @@ fetch('/api/status').then(r => r.json()).then(data => {
         /exist/i.test(req.responseText) ? resolve('skipped') : reject(new Error(req.responseText || 'Upload failed'));
       req.onerror = req.onabort = () => reject(new Error('Connection lost.'));
       const data = new FormData();
-      data.append('file', file, file.name);
+      data.append('file', file, name);
       req.send(data);
     });
   }
+  // The reader shows BMP best. Anything else is cropped to fill 480 x 800 and written as an 8-bit gray BMP here, so
+  // the reader never has to decode a phone photo.
+  async function toSleepBmp(file) {
+    if (/\.bmp$/i.test(file.name)) return file;
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode().catch(() => { throw new Error('This browser cannot open ' + file.name + '.'); });
+      const width = 480, height = 800;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingQuality = 'high';
+      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+      const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+      ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      const rgba = ctx.getImageData(0, 0, width, height).data;
+      const start = 54 + 1024;
+      const bytes = new Uint8Array(start + width * height);
+      const view = new DataView(bytes.buffer);
+      bytes[0] = 0x42; bytes[1] = 0x4d;
+      view.setUint32(2, bytes.length, true);
+      view.setUint32(10, start, true);
+      view.setUint32(14, 40, true);
+      view.setInt32(18, width, true);
+      view.setInt32(22, height, true);
+      view.setUint16(26, 1, true);
+      view.setUint16(28, 8, true);
+      view.setUint32(34, width * height, true);
+      view.setUint32(46, 256, true);
+      for (let i = 0; i < 256; i++) bytes.fill(i, 54 + i * 4, 57 + i * 4);
+      for (let y = 0; y < height; y++) {
+        const out = start + (height - 1 - y) * width;  // BMP rows run bottom up
+        for (let x = 0; x < width; x++) {
+          const at = (y * width + x) * 4;
+          bytes[out + x] = Math.round(rgba[at] * 0.299 + rgba[at + 1] * 0.587 + rgba[at + 2] * 0.114);
+        }
+      }
+      return new Blob([bytes], {type: 'image/bmp'});
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  const bmpName = name => name.replace(/\.[^.]*$/, '') + '.bmp';
+  async function post(url, fields) {
+    const response = await fetch(url, {method: 'POST', body: new URLSearchParams(fields)});
+    if (!response.ok) throw new Error(await response.text());
+  }
+  const sleepBusy = busy => {
+    el('sendSleep').disabled = busy;
+    el('sleepProgress').hidden = !busy;
+    el('sleepList').querySelectorAll('button').forEach(button => { button.disabled = busy; });
+  };
+  async function listSleep() {
+    const list = el('sleepList');
+    const response = await fetch('/api/files?path=' + encodeURIComponent(sleepFolder)).catch(() => null);
+    const files = response && response.ok ? await response.json().catch(() => []) : [];
+    list.textContent = '';
+    for (const item of files) {
+      if (item.isDirectory || !/\.(bmp|png)$/i.test(item.name)) continue;
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      const button = document.createElement('button');
+      name.textContent = item.name;
+      button.type = 'button';
+      button.textContent = 'Replace';
+      button.onclick = () => {
+        replacing = item.name;
+        el('replaceFile').value = '';
+        el('replaceFile').click();
+      };
+      row.append(name, button);
+      list.append(row);
+    }
+  }
+  let replacing = '';
+  // Sends the new photo first under a spare name, so a lost connection never costs the old one.
+  el('replaceFile').onchange = async () => {
+    const file = el('replaceFile').files[0];
+    const old = replacing;
+    if (!file || !old) return;
+    const status = el('sleepStatus');
+    sleepBusy(true);
+    try {
+      status.textContent = 'Replacing ' + old + '…';
+      const spare = bmpName(old).replace(/\.bmp$/, '-new.bmp');
+      if (await sendTo(sleepFolder, await toSleepBmp(file), spare, 'sleepProgress') !== 'sent')
+        throw new Error(spare + ' is already in the folder. Remove it in Files first.');
+      await post('/delete', {path: sleepFolder + '/' + old});
+      await post('/rename', {path: sleepFolder + '/' + spare, name: bmpName(old)});
+      status.textContent = 'Done. Replaced ' + old + '.';
+    } catch (err) {
+      status.textContent = 'Stopped: ' + err.message;
+    } finally {
+      await listSleep();
+      sleepBusy(false);
+      refreshCapacity();
+    }
+  };
   el('sleepForm').onsubmit = async event => {
     event.preventDefault();
     const files = Array.from(el('sleepFiles').files);
     const status = el('sleepStatus');
-    if (!files.length) { status.textContent = 'Choose one or more .bmp or .png pictures first.'; return; }
-    el('sendSleep').disabled = true;
-    el('sleepProgress').hidden = false;
+    if (!files.length) { status.textContent = 'Choose one or more photos first.'; return; }
+    sleepBusy(true);
     let sent = 0, skipped = 0;
     try {
-      const folder = new FormData();
-      folder.append('name', sleepFolder.slice(1));
-      folder.append('path', '/');
-      await fetch('/mkdir', {method: 'POST', body: folder}).catch(() => {});
+      await post('/mkdir', {name: sleepFolder.slice(1), path: '/'}).catch(() => {});
       for (const [i, file] of files.entries()) {
         status.textContent = 'Sending ' + (i + 1) + ' of ' + files.length + ': ' + file.name;
         el('sleepProgress').value = 0;
-        (await sendTo(sleepFolder, file, 'sleepProgress')) === 'sent' ? sent++ : skipped++;
+        const sentNow = await sendTo(sleepFolder, await toSleepBmp(file), bmpName(file.name), 'sleepProgress');
+        sentNow === 'sent' ? sent++ : skipped++;
       }
       el('sleepFiles').value = '';
       status.textContent = 'Done. Added ' + sent + (skipped ? ', skipped ' + skipped + ' already there' : '') + '.';
     } catch (err) {
       status.textContent = 'Added ' + sent + '. Stopped: ' + err.message;
     } finally {
-      el('sendSleep').disabled = false;
-      el('sleepProgress').hidden = true;
+      await listSleep();
+      sleepBusy(false);
       refreshCapacity();
+    }
+  };
+
+  // The relic's own light. Remembered by this browser; the rest of the page stays dark.
+  const setRelic = lit => {
+    el('relic').classList.toggle('lit', lit);
+    el('relicLight').setAttribute('aria-pressed', lit);
+  };
+  setRelic(localStorage.getItem('relicLit') === '1');
+  el('relicLight').onclick = () => {
+    const lit = !el('relic').classList.contains('lit');
+    localStorage.setItem('relicLit', lit ? '1' : '0');
+    setRelic(lit);
+  };
+
+  el('setClock').onclick = async () => {
+    const now = new Date();
+    try {
+      const response = await fetch('/api/time', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({epoch: Math.round(now.getTime() / 1000), offsetMinutes: -now.getTimezoneOffset()})});
+      if (!response.ok) throw new Error(await response.text());
+      el('clockStatus').textContent = 'Reader clock set to ' + now.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + '.';
+    } catch (err) {
+      el('clockStatus').textContent = 'Clock not set: ' + err.message;
     }
   };
 

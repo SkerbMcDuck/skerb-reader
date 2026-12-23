@@ -1,3 +1,7 @@
+<div class="relic card" id="relic">
+  <div class="relic-art" role="img" aria-label="Skerbie relic"></div>
+  <button type="button" id="relicLight" aria-pressed="false">Light</button>
+</div>
 <div class="card">
   <h2>Send books</h2>
   <ol class="steps">
@@ -14,14 +18,16 @@
   <p class="hint">Books go into the Books folder. A book that is already there is skipped. More options in <a href="/files">Files</a>.</p>
 </div>
 <div class="card">
-  <h2>Sleep pictures</h2>
+  <h2>Sleep photos</h2>
   <form id="sleepForm">
-    <p><input style="max-width:100%" type="file" accept=".bmp,.png,image/bmp,image/png" multiple id="sleepFiles"></p>
-    <button type="submit" id="sendSleep">Add sleep pictures</button>
+    <p><input style="max-width:100%" type="file" accept="image/*,.bmp" multiple id="sleepFiles"></p>
+    <button type="submit" id="sendSleep">Add sleep photos</button>
     <progress hidden id="sleepProgress" max="100" style="width:100%"></progress>
     <p role="status" id="sleepStatus"></p>
   </form>
-  <p class="hint">Goes into <span id="sleepFolder">the sleep folder</span>, the one the reader uses. BMP works best (480 x 800). To delete one, open it in <a href="/files">Files</a>.</p>
+  <ul class="photos" id="sleepList"></ul>
+  <input type="file" accept="image/*,.bmp" id="replaceFile" hidden>
+  <p class="hint">Any photo works: it is cropped to fill the screen and turned gray here, before it is sent. They go into <span id="sleepFolder">the sleep folder</span>, the one the reader uses. To delete one, open it in <a href="/files">Files</a>.</p>
 </div>
 <div class="card">
   <div class="info-row">
@@ -32,6 +38,11 @@
     <span class="label">Free on SD card</span>
     <span class="value" id="capacity"></span>
   </div>
+  <div class="info-row">
+    <span class="label">Reader clock</span>
+    <button type="button" id="setClock">Set from this device</button>
+  </div>
+  <p role="status" id="clockStatus"></p>
 </div>
 <details class="card">
   <summary><h2>Firmware update</h2></summary>

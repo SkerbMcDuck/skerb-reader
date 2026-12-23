@@ -89,6 +89,9 @@ class HttpDownloader {
     // ESP_HTTP receive storage, separate from the streamed body chunk. Zero
     // preserves the 4 KiB default; official small-header asset requests use 1 KiB.
     uint16_t httpReceiveBufferSize = 0;
+    // ESP_HTTP transmit storage. The whole request line must fit, so raise it for signed redirect URLs (GitHub
+    // release assets are ~900 characters). Zero preserves the 1 KiB default.
+    uint16_t httpTransmitBufferSize = 0;
     Transport transport;
     // Borrowed only for this synchronous request. Basic credentials are sent
     // only to this origin; empty keeps the request URL as the credential origin.

@@ -75,6 +75,10 @@ class HalClock {
   // so the HAL stays free of any app-layer settings dependency.
   bool syncFromNTP();
 
+  // Set the clock from a time someone else measured (UTC seconds), such as the browser on the File Transfer page.
+  // Boards without an RTC set the ESP32 system clock instead.
+  bool setFromEpoch(time_t now);
+
   // Sync the ESP32 system clock without requiring an external RTC.
   bool syncSystemTimeFromNTP();
 

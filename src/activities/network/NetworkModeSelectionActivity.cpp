@@ -2,6 +2,8 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
@@ -10,6 +12,7 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/SkerbieArt.h"
+#include "components/icons/SkerbieRadios.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readingStatsIcons.h"
 #include "components/icons/syncIcons.h"

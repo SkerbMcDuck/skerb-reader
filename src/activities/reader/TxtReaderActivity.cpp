@@ -447,7 +447,7 @@ bool TxtReaderActivity::applyReaderOrientation(const uint8_t orientation) {
 }
 
 void TxtReaderActivity::toggleDarkMode() {
-  SETTINGS.screenInverted = !SETTINGS.screenInverted;
+  activityManager.toggleDarkTheme();
   SETTINGS.saveToFile();
   requestUpdate();
 }

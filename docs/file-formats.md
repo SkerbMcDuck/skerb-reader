@@ -116,9 +116,9 @@ two- and four-byte page records. The stored page is clamped to the rebuilt index
 ## `epub_<hash>/links.bin`
 
 The EPUB reader writes followed-link Back history on clean exit (Home, sleep,
-or reader replacement for sync). The record has a one-byte depth (1–3), followed
+or reader replacement for sync). The record has a one-byte depth (1–5), followed
 by that many pairs of little-endian `u16` spine index and `u16` page number,
-oldest first: 5, 9, or 13 bytes. Empty history removes the file. A transient
+oldest first: 5 to 21 bytes. Jumps made in Seek leave their page here too. Empty history removes the file. A transient
 footnote preview resumes at its immediate origin and omits that final entry;
 earlier full-section links remain in the record.
 
@@ -128,6 +128,13 @@ consumed. A later clean exit rewrites the current stack; an unclean shutdown
 cannot revive history from a previous session. This new sidecar does not change
 EPUB layout cache formats. As with in-memory Back history, changing font or
 layout may shift the destination page.
+
+## `epub_<hash>/seek_mark.bin`
+
+The one bookmark placed in Seek, 9 bytes, little-endian: `u8` version (1), `u16`
+spine index, `u16` paragraph index (0xFFFF when unknown) and `f32` progress
+through the chapter (0..1). It is changed only by hand, survives a cache clear,
+and is separate from the reading position. A malformed record is ignored.
 
 ## `/.crosspoint/home_carousel_cache_<index>.bin`
 

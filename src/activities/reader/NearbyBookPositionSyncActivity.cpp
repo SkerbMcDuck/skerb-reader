@@ -785,6 +785,10 @@ void NearbyBookPositionSyncActivity::loop() {
 }
 
 bool NearbyBookPositionSyncActivity::beginEspNow() {
+  if (SETTINGS.skerbRadiosOff) {
+    LOG_ERR("WIFI", "Radios off is set; nearby sync not started");
+    return false;
+  }
   WiFi.mode(WIFI_STA);
   radioActivated_ = true;
   WiFi.disconnect(false);

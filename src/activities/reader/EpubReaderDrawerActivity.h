@@ -113,11 +113,11 @@ class EpubReaderDrawerActivity final : public Activity {
   static constexpr freeink::ui::ActionId ACTION_BACK = 4;
   static constexpr freeink::ui::ActionId ACTION_SLIDER = 5;
   static constexpr freeink::ui::ActionId ACTION_STEP = 6;
-  static constexpr freeink::ui::ActionId ACTION_CONFIRM = 7;
   // 8 and 9 are taken by the dual-slider panes' second control (ACTION_SLIDER + 3,
   // ACTION_STEP + 3); the keypad grid's digit/dot/OK keys share one action.
   static constexpr freeink::ui::ActionId ACTION_KEYPAD_KEY = 10;
   static constexpr freeink::ui::ActionId ACTION_KEYPAD_BACKSPACE = 11;
+  static constexpr freeink::ui::ActionId ACTION_APPLY = 7;
   static constexpr size_t WINDOW_SIZE = 20;
 
   std::shared_ptr<Epub> epub;
@@ -228,6 +228,14 @@ class EpubReaderDrawerActivity final : public Activity {
   std::atomic<bool> uiReady{false};
   int visibleRows = 1;
   freeink::ui::Rect drawerHandleRect{};
+  // Where the wordless keys go; drawn after the app has painted the sheet around them.
+  std::array<freeink::ui::Rect, 2> barKeys{};     // Back, Apply
+  std::array<freeink::ui::Rect, 4> sliderKeys{};  // Minus, Plus for up to two sliders
+  void drawKeys() const;
+  // Touch devices open this drawer as Page setup: edits are a draft that Apply saves and Back drops.
+  bool isPageSetup() const { return mappedInput.hasTouchHardware(); }
+  void discardAndReturn();
+  ReaderDrawerPane fontPaneParent() const;
 
   static void drawerScreen(UiApp::ScreenType& screen, void* user);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
@@ -236,7 +244,7 @@ class EpubReaderDrawerActivity final : public Activity {
   static void onBackEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onSliderEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onStepEvent(const freeink::ui::ActionEvent& event, void* user);
-  static void onConfirmEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onApplyEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onKeypadKeyEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onKeypadBackspaceEvent(const freeink::ui::ActionEvent& event, void* user);
 
@@ -262,7 +270,6 @@ class EpubReaderDrawerActivity final : public Activity {
   // devices move focus through the grid and press Confirm on OK.
   void buildDrawerKeypad(UiApp::ScreenType& screen, bool allowDecimal, const char* value);
   void buildAutoPageTurnPane(UiApp::ScreenType& screen);
-  void buildConfirmButton(UiApp::ScreenType& screen);
   void buildDictionaryPane(UiApp::ScreenType& screen);
   int currentFontSelectionIndex() const;
   void buildFontFamilyPane(UiApp::ScreenType& screen);

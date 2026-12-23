@@ -130,11 +130,11 @@ void SavedItemsHomeActivity::onExit() {
 
 void SavedItemsHomeActivity::loop() {
   if (TouchHeaderBackButton::wasTapped(mappedInput, TouchHeaderBackButton::compactHeaderRect(renderer))) {
-    onGoHome();
+    finish();
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    onGoHome();
+    finish();
     return;
   }
 
@@ -220,7 +220,7 @@ void SavedItemsHomeActivity::buildListScreen(UiApp::ScreenType& screen) {
                                  static_cast<int16_t>(UITheme::getButtonHintsReserve(renderer)), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   if (books.empty()) {
-    screen.centeredText(tr(STR_NO_BOOKMARKS), screen.theme().bodyText);
+    screen.centeredText(tr(STR_SKERB_NO_QUOTES), screen.theme().bodyText);
     return;
   }
   std::vector<fui::ListItem> items;
@@ -253,9 +253,9 @@ void SavedItemsHomeActivity::render(RenderLock&&) {
   renderer.clearScreen();
 
   if (mappedInput.hasTouchHardware()) {
-    TouchHeaderBackButton::drawCompact(renderer, tr(STR_BOOKMARKS_AND_CLIPPINGS));
+    TouchHeaderBackButton::drawCompact(renderer, tr(STR_SKERB_SAVED_QUOTES));
   } else {
-    CompactHeader::drawTitle(renderer, tr(STR_BOOKMARKS_AND_CLIPPINGS));
+    CompactHeader::drawTitle(renderer, tr(STR_SKERB_SAVED_QUOTES));
   }
   uiReady = false;
   renderUiApp(app, uiTarget);

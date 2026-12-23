@@ -2801,7 +2801,6 @@ bool EpubReaderActivity::openSkerbCockpit() {
     RenderLock lock(*this);
     info.percent = getCurrentBookProgressPercent();
     if (section && section->pageCount > 0) info.pagesLeftInChapter = section->pageCount - section->currentPage - 1;
-    info.canReturnToPage = canReturnToPage();
   }
   auto cockpit = makeUniqueNoThrow<ReaderCockpitActivity>(renderer, mappedInput, std::move(info));
   if (!cockpit) {
@@ -2822,7 +2821,11 @@ void EpubReaderActivity::openJump() {
     if (section) tocIndex = section->getTocIndexForPage(section->currentPage);
     percent = getCurrentBookProgressPercent();
   }
-  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent, canReturnToPage());
+  auto jump = makeUniqueNoThrow<JumpActivity>(renderer, mappedInput, epub, tocIndex, percent, seekInfo(),
+                                              [this](const JumpActivity::MarkAction action) {
+                                                changeSeekMark(action == JumpActivity::MarkAction::Place);
+                                                return seekInfo();
+                                              });
   if (!jump) {
     LOG_ERR("ERE", "OOM: jump");
     requestUpdate();
@@ -2847,7 +2850,7 @@ void EpubReaderActivity::openBookInfo() {
     percent = getCurrentBookProgressPercent();
   }
   auto info = makeUniqueNoThrow<BookInfoActivity>(renderer, mappedInput, epub->getTitle(), epub->getAuthor(),
-                                                  std::move(chapter), percent, pagesLeft);
+                                                  std::move(chapter), epub->readDescription(), percent, pagesLeft);
   if (!info) {
     LOG_ERR("ERE", "OOM: book info");
     requestUpdate();
@@ -2880,8 +2883,11 @@ void EpubReaderActivity::handleSkerbPanelResult(const ActivityResult& result) {
       openBookInfo();
       return;
     case SkerbPanelAction::BackToPage:
-      returnToFirstJumpPage();
+      returnFromJump();
       return;
+    case SkerbPanelAction::GoToMark:
+      goToSeekMark();
+      break;
     case SkerbPanelAction::Chapter: {
       if (!epub || menu->drawerValue < 0 || menu->drawerValue >= epub->getTocItemsCount()) break;
       const auto item = epub->getTocItem(menu->drawerValue);
@@ -3268,12 +3274,15 @@ void EpubReaderActivity::scanForPendingNotes() {
 }
 
 void EpubReaderActivity::pushJumpReturnPosition() {
-  // Skerb (Dec 19): one saved spot only, the page before the FIRST jump. Later jumps (and footnote links
-  // already on the stack) never overwrite it, so the reader can jump around freely and still get back.
+  // Every jump leaves its page behind, the last five in all (shared with followed links). Return retraces them one at
+  // a time. Jumping twice from the same page keeps one entry.
   int depth = footnoteDepth.load(std::memory_order_relaxed);
-  if (depth > 0) return;
-  EpubLinkReturnState::push(savedPositions, depth,
-                            {currentSpineIndex, section ? section->currentPage : nextPageNumber});
+  const SavedPosition here{currentSpineIndex, section ? section->currentPage : nextPageNumber};
+  if (depth > 0 && savedPositions[depth - 1].spineIndex == here.spineIndex &&
+      savedPositions[depth - 1].pageNumber == here.pageNumber) {
+    return;
+  }
+  EpubLinkReturnState::push(savedPositions, depth, here);
   footnoteDepth.store(depth, std::memory_order_relaxed);
 }
 
@@ -3281,15 +3290,90 @@ bool EpubReaderActivity::canReturnToPage() const {
   return footnoteDepth.load(std::memory_order_relaxed) > 0 && !activeFootnotePreview;
 }
 
-void EpubReaderActivity::returnToFirstJumpPage() {
+void EpubReaderActivity::returnFromJump() {
   {
     RenderLock lock(*this);
-    if (footnoteDepth.load(std::memory_order_relaxed) <= 0) return;
-    // Drop everything above the oldest spot; restoreSavedPosition then returns there and empties the stack.
-    footnoteDepth.store(1, std::memory_order_relaxed);
     pendingNotesPrefix.clear();
   }
   restoreSavedPosition();
+}
+
+std::string EpubReaderActivity::describePlace(const int spineIndex, const float chapterProgress) const {
+  char percent[8];
+  snprintf(percent, sizeof(percent), "%d%%",
+           static_cast<int>(epub->calculateProgress(spineIndex, chapterProgress) * 100.0f + 0.5f));
+  const int tocIndex = epub->getTocIndexForSpineIndex(spineIndex);
+  if (tocIndex < 0 || tocIndex >= epub->getTocItemsCount()) return percent;
+  return std::string(percent) + " · " + epub->getTocItem(tocIndex).title;
+}
+
+SeekInfo EpubReaderActivity::seekInfo() {
+  SeekInfo info;
+  RenderLock lock(*this);
+  if (canReturnToPage()) {
+    const auto& origin = savedPositions[footnoteDepth.load(std::memory_order_relaxed) - 1];
+    // The page count is only known for the open chapter; elsewhere the chapter's own start is close enough.
+    const int pages = section && origin.spineIndex == currentSpineIndex ? section->estimatedTotalPages() : 0;
+    info.returnTo = describePlace(origin.spineIndex,
+                                  pages > 0 ? std::min(1.0f, static_cast<float>(origin.pageNumber) / pages) : 0.0f);
+  }
+  if (const auto mark = SeekBookmark::load(epub->getCachePath(), epub->getSpineItemsCount())) {
+    info.mark = describePlace(mark->spineIndex, mark->progress);
+  }
+  return info;
+}
+
+void EpubReaderActivity::changeSeekMark(const bool place) {
+  RenderLock lock(*this);
+  if (!place) {
+    SeekBookmark::remove(epub->getCachePath());
+    return;
+  }
+  const int pages = section ? section->estimatedTotalPages() : 0;
+  if (activeFootnotePreview || pages <= 0) return;
+  SeekBookmark::Mark mark;
+  mark.spineIndex = static_cast<uint16_t>(currentSpineIndex);
+  mark.progress = std::min(1.0f, static_cast<float>(section->currentPage) / static_cast<float>(pages));
+  if (const auto paragraph = section->getParagraphIndexForPage(static_cast<uint16_t>(section->currentPage))) {
+    mark.paragraphIndex = *paragraph;
+  }
+  SeekBookmark::save(epub->getCachePath(), mark);
+}
+
+void EpubReaderActivity::goToSeekMark() {
+  const auto mark = SeekBookmark::load(epub->getCachePath(), epub->getSpineItemsCount());
+  if (!mark) return;
+  {
+    RenderLock lock(*this);
+    clearFootnotePreviewState();
+    pushJumpReturnPosition();
+  }
+  goToStoredPlace(mark->spineIndex, mark->progress, mark->paragraphIndex);
+}
+
+void EpubReaderActivity::goToStoredPlace(const uint16_t spineIndex, const float progress,
+                                         const uint16_t paragraphIndex) {
+  {
+    RenderLock lock(*this);
+    clearFootnotePreviewState();
+    pendingAnchor.clear();
+    if (section && currentSpineIndex == spineIndex) {
+      const uint16_t fallbackPage =
+          pageFromStoredProgress(progress, static_cast<uint16_t>(section->estimatedTotalPages()));
+      section->currentPage = resolveParagraphJumpPage(*section, paragraphIndex, fallbackPage);
+      nextPageNumber = section->currentPage;
+      pendingPercentJump = false;
+      pendingParagraphIndex = UINT16_MAX;
+    } else {
+      currentSpineIndex = spineIndex;
+      pendingSpineProgress = progress;
+      pendingParagraphIndex = paragraphIndex;
+      pendingPercentJump = true;
+      section.reset();
+    }
+  }
+  armReadingPaceWarmup("bookmark_jump");
+  pauseReadingPaceTimer("bookmark_jump");
 }
 
 void EpubReaderActivity::predrawNextPageWhenIdle() {
@@ -5181,32 +5265,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       startActivityForResult(std::move(bookmarkList), [this, returnToReaderMenu](const ActivityResult& result) {
         if (!result.isCancelled) {
           const auto& bm = std::get<BookmarkResult>(result.data);
-          RenderLock lock(*this);
-          clearFootnotePreviewState();
-          if (section && currentSpineIndex == bm.spineIndex) {
-            bool resolved = false;
-            const uint16_t fallbackPage =
-                pageFromStoredProgress(bm.progress, static_cast<uint16_t>(section->estimatedTotalPages()));
-            if (bm.paragraphIndex != UINT16_MAX) {
-              section->currentPage = resolveParagraphJumpPage(*section, bm.paragraphIndex, fallbackPage);
-              resolved = true;
-              LOG_DBG("ERS", "Resolved bookmark paragraph %u to page %d", bm.paragraphIndex, section->currentPage);
-            }
-            if (!resolved) {
-              section->currentPage = fallbackPage;
-            }
-            nextPageNumber = section->currentPage;
-            pendingPercentJump = false;
-            pendingParagraphIndex = UINT16_MAX;
-          } else {
-            currentSpineIndex = bm.spineIndex;
-            pendingSpineProgress = bm.progress;
-            pendingParagraphIndex = bm.paragraphIndex;
-            pendingPercentJump = true;
-            section.reset();
-          }
-          armReadingPaceWarmup("bookmark_jump");
-          pauseReadingPaceTimer("bookmark_jump");
+          goToStoredPlace(bm.spineIndex, bm.progress, bm.paragraphIndex);
         } else {
           resumeReadingPaceTimer("bookmark_list_cancel");
           if (returnToReaderMenu) {
@@ -5989,7 +6048,7 @@ void EpubReaderActivity::executeReaderQuickAction(CrossPointSettings::LONG_PRESS
     case CrossPointSettings::LONG_MENU_TOGGLE_DARK_MODE: {
       {
         RenderLock lock(*this);
-        SETTINGS.screenInverted = !SETTINGS.screenInverted;
+        activityManager.toggleDarkTheme();
         saveGlobalSettingsPreservingBookOverrides();
       }
       requestUpdate();

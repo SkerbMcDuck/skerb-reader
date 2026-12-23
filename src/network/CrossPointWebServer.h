@@ -159,6 +159,7 @@ class CrossPointWebServer {
 
   // Wi-Fi credential handlers
   void handleGetWifiNetworks() const;
+  void handlePostTime();
   void handlePostWifiNetwork();
   void handleDeleteWifiNetwork();
   // Missing or malformed JSON sends a 400 response and returns false.

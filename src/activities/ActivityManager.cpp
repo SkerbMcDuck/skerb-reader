@@ -538,9 +538,9 @@ void ActivityManager::renderTaskLoop() {
     TouchRegistry::getInstance().beginFrame();
     if (currentActivity) {
       HalPowerManager::Lock powerLock;  // Ensure we don't go into low-power mode while rendering
-      // Apply Night Mode to each activity's normal-polarity frame. SleepActivity
+      // Apply the book or menu theme to each activity's normal-polarity frame. SleepActivity
       // preserves it for retained pages and clears it for generated sleep screens.
-      display.setInverted(SETTINGS.screenInverted != 0);
+      display.setInverted(isDarkTheme());
 #if defined(CROSSINK_LANGUAGE_BENCHMARK)
       language_benchmark::beginFrame(currentActivity->name.c_str());
 #endif
@@ -1336,6 +1336,23 @@ bool ActivityManager::isReaderActivity() const {
 
   return std::any_of(stackActivities.begin(), stackActivities.end(),
                      [](const auto& activity) { return activity && activity->isReaderActivity(); });
+}
+
+namespace {
+uint8_t& themeSetting(const bool inBook) { return inBook ? SETTINGS.skerbBookDark : SETTINGS.screenInverted; }
+}  // namespace
+
+bool ActivityManager::isBookOpen() const {
+  return (currentActivity && currentActivity->isBookReaderActivity()) ||
+         std::any_of(stackActivities.begin(), stackActivities.end(),
+                     [](const auto& activity) { return activity && activity->isBookReaderActivity(); });
+}
+
+bool ActivityManager::isDarkTheme() const { return themeSetting(isBookOpen()) != 0; }
+
+void ActivityManager::toggleDarkTheme() {
+  uint8_t& dark = themeSetting(isBookOpen());
+  dark = dark ? 0 : 1;
 }
 
 bool ActivityManager::openReaderSettingsForTouchscreenEscapeHatch() {

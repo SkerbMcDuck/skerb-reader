@@ -4,6 +4,7 @@
 #include <Logging.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
+#include <sys/time.h>
 #include <time.h>
 
 #include <cassert>
@@ -220,7 +221,19 @@ bool HalClock::syncFromNTP() {
 
   if (!syncSystemTimeFromNTP()) return false;
 
-  time_t now = time(nullptr);
+  return setFromEpoch(time(nullptr));
+}
+
+bool HalClock::setFromEpoch(const time_t now) {
+  if (!_available) {
+    const timeval value{now, 0};
+    if (settimeofday(&value, nullptr) != 0) {
+      LOG_ERR("CLK", "Failed to set the system clock");
+      return false;
+    }
+    return true;
+  }
+
   struct tm timeinfo;
   gmtime_r(&now, &timeinfo);
 

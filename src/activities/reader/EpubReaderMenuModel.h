@@ -172,7 +172,7 @@ struct ReaderDrawerAvailability {
 };
 
 struct ReaderDrawerTabCatalog {
-  std::array<ReaderDrawerCatalogItem, 13> items{};
+  std::array<ReaderDrawerCatalogItem, 40> items{};
   uint8_t count = 0;
 
   constexpr void add(const ReaderDrawerCatalogItem item) { items[count++] = item; }
@@ -254,6 +254,70 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   settings.add(ReaderDrawerCatalogItem::ResetBookReaderSettings);
   return catalog;
 }
+
+// Skerb touch drawer ("Page setup"): the three type choices, the three layout choices, and everything else behind
+// More. Jumping around the book lives in Seek, so the chapter, percent and page keypads are not listed.
+constexpr ReaderDrawerCatalog makePageSetupCatalog(const ReaderDrawerAvailability available) {
+  using Item = ReaderDrawerCatalogItem;
+  ReaderDrawerCatalog catalog{};
+  auto& type = catalog[static_cast<size_t>(ReaderDrawerTab::Font)];
+  type.add(Item::FontFamily);
+  type.add(Item::FontSize);
+  type.add(Item::TextDarkness);
+
+  auto& layout = catalog[static_cast<size_t>(ReaderDrawerTab::Layout)];
+  layout.add(Item::Spacing);
+  layout.add(Item::Margins);
+  layout.add(Item::Alignment);
+
+  auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
+  if (available.hasFootnotes) more.add(Item::Footnotes);
+  more.add(Item::BookDictionary);
+  if (available.hasDictionary) {
+    more.add(Item::Lookup);
+    more.add(Item::LookupHistory);
+  }
+  more.add(Item::DictionaryFont);
+  more.add(Item::BookWordHoldAction);
+  more.add(Item::StatusBar);
+  more.add(Item::Controls);
+  more.add(Item::AutoPageTurn);
+  more.add(Item::BookmarkToggle);
+  if (available.hasBookmarks) {
+    more.add(Item::ViewBookmarks);
+    more.add(Item::DeleteBookmarks);
+  }
+  more.add(Item::SaveClipping);
+  if (available.hasClippings) more.add(Item::ViewClippings);
+  more.add(Item::ReaderFont);  // character spacing and TTF rendering live in its pane
+#if CROSSINK_SCALABLE_FONTS
+  more.add(Item::PublisherFonts);
+#endif
+  more.add(Item::TextAa);
+#if FREEINK_DEVICE_EEGO_A4
+  more.add(Item::TwoToneTextAa);
+#endif
+  more.add(Item::Focus);
+  more.add(Item::GuideDots);
+  more.add(Item::RuledLines);
+  more.add(Item::Orientation);
+  more.add(Item::Images);
+  more.add(Item::Hyphenation);
+  more.add(Item::PublisherPages);
+  more.add(Item::ExtraSpacing);
+  more.add(Item::ForceIndents);
+  more.add(Item::EmbeddedStyle);
+  more.add(Item::RenderMode);
+  more.add(Item::IndexingMethod);
+  more.add(Item::ToggleCompleted);
+  if (available.globalStatsEnabled) more.add(Item::TrackBookStats);
+  more.add(Item::Screenshot);
+  more.add(Item::DeleteCache);
+  if (available.globalStatsEnabled && available.bookStatsEnabled) more.add(Item::DeleteStats);
+  more.add(Item::ResetBookReaderSettings);
+  return catalog;
+}
+constexpr uint8_t PAGE_SETUP_TAB_COUNT = 3;
 
 constexpr bool readerDrawerStepChangesSettings(const ReaderDrawerPane pane) {
   return pane == ReaderDrawerPane::CharacterSpacing || pane == ReaderDrawerPane::Spacing ||

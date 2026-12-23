@@ -5,6 +5,7 @@
 #include <WiFi.h>
 
 #include "AppVersion.h"
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
@@ -15,6 +16,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/OtaUpdater.h"
+#include "network/ToolsSlot.h"
 
 namespace {
 bool hasActiveWifiConnection() { return WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0); }
@@ -39,10 +41,18 @@ TouchActionButtons::Layout getOtaActionLayout(const GfxRenderer& renderer) {
 }
 }  // namespace
 
+void OtaUpdateActivity::leave() {
+  if (returnToTools) {
+    WiFi.disconnect(false);
+    tools_slot::switchToTools();  // restarts; only returns when the slot no longer holds Tools
+  }
+  finish();
+}
+
 void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   if (!success) {
     LOG_ERR("OTA", "WiFi connection failed, exiting");
-    finish();
+    leave();
     return;
   }
 
@@ -97,8 +107,8 @@ void OtaUpdateActivity::onEnter() {
     return;
   }
 
-  // Turn on WiFi immediately
-  WiFi.mode(WIFI_STA);
+  // Turn on WiFi immediately, unless Radios off is set: then the Wi-Fi screen asks first
+  if (!SETTINGS.skerbRadiosOff) WiFi.mode(WIFI_STA);
 
   // Launch WiFi selection subactivity
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
@@ -296,7 +306,7 @@ void OtaUpdateActivity::runUpdateInstall() {
 void OtaUpdateActivity::loop() {
   if ((state == WAITING_CONFIRMATION || state == FAILED || state == NO_UPDATE) &&
       TouchHeaderBackButton::wasTapped(mappedInput, renderer)) {
-    finish();
+    leave();
     return;
   }
 
@@ -311,7 +321,7 @@ void OtaUpdateActivity::loop() {
         return;
       }
       if (action == 1) {
-        finish();
+        leave();
         return;
       }
     }
@@ -322,7 +332,7 @@ void OtaUpdateActivity::loop() {
     }
 
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
-      finish();
+      leave();
     }
 
     return;
@@ -332,7 +342,7 @@ void OtaUpdateActivity::loop() {
     int x = 0;
     int y = 0;
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
-      finish();
+      leave();
     }
     return;
   }
@@ -341,7 +351,7 @@ void OtaUpdateActivity::loop() {
     int x = 0;
     int y = 0;
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
-      finish();
+      leave();
     }
     return;
   }

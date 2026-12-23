@@ -584,7 +584,7 @@ void SleepActivity::onEnter() {
   // Quick Resume and Page Overlay retain the current screen, including its
   // Night Mode output. Generated sleep screens use their normal polarity.
   const bool retainPageColors = renderQuickResume || SETTINGS.sleepScreen == CrossPointSettings::OVERLAY;
-  display.setInverted(retainPageColors && SETTINGS.screenInverted != 0);
+  display.setInverted(retainPageColors && display.isInverted());
 
   if (renderQuickResume) {
     return renderLastScreenSleepScreen();

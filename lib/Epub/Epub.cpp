@@ -26,6 +26,7 @@
 #include <string_view>
 #include <utility>
 
+#include "Epub/OpfDescriptionReader.h"
 #include "Epub/ReferencePageNavigation.h"
 #include "Epub/css/CssCacheSource.h"
 #include "Epub/image/OptimizerCachePublish.h"
@@ -494,6 +495,17 @@ bool Epub::findContentOpfFile(std::string* contentOpfFile) const {
 
   *contentOpfFile = std::move(containerParser.fullPath);
   return true;
+}
+
+std::string Epub::readDescription() const {
+  std::string opfPath;
+  if (!findContentOpfFile(&opfPath)) return {};
+  OpfDescriptionReader reader;
+  if (!readItemContentsToStream(opfPath, reader, 1024, true)) {
+    LOG_ERR("EBP", "Could not read the description from %s", opfPath.c_str());
+    return {};
+  }
+  return utf8ComposeNfc(reader.text());
 }
 
 bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const bool writeSpineEntries,
