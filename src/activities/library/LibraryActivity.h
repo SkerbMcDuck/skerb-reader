@@ -64,6 +64,7 @@ class LibraryActivity final : public Activity {
   enum class Sort : uint8_t { DateAdded, Title, AuthorLast, AuthorFirst, RecentlyRead, Series, Genre };
   // Touch header controls precede the book rows; button-only navigation visits books directly.
   static constexpr int CONTROL_COUNT = 5;
+  static constexpr int CONTROL_BACK = 100;  // the Back key, never a selectable control
   using UiApp = freeink::ui::FreeInkApp<32, 4>;
   freeink::ui::GfxRendererTarget uiTarget;
   UiApp app;
@@ -190,7 +191,10 @@ class LibraryActivity final : public Activity {
   void openBook(int row);
   void openSortPicker(int selectedIndex = -1);
   void openMenu();
-  void openQuotes();
+  // Skerb on touch: no header; a Back and a Sort key along the bottom instead.
+  bool usesKeyRow() const;
+  void drawKeyRow() const;
+  void drawFileCount() const;
   void openSkerbViewMenu();
   void refreshLibrary();
   void openSearch();

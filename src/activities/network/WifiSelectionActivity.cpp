@@ -17,7 +17,6 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
-#include "SavedWifiActivity.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -487,6 +486,21 @@ void WifiSelectionActivity::processWifiScanResults() {
     }
   }
 
+  // Every saved network is listed, also when the scan missed it: it can still be tried, or forgotten by holding it.
+  for (const auto& saved : WIFI_STORE.getCredentialSummaries()) {
+    if (std::any_of(networks.begin(), networks.end(),
+                    [&saved](const WifiNetworkInfo& n) { return n.ssid == saved.ssid; })) {
+      continue;
+    }
+    WifiNetworkInfo network;
+    network.ssid = saved.ssid;
+    network.rssi = INT32_MIN;  // below every network that was heard
+    network.isEncrypted = true;
+    network.hasSavedPassword = true;
+    network.inRange = false;
+    networks.push_back(std::move(network));
+  }
+
   // Sort: saved-password networks first, then by signal strength (strongest first)
   std::sort(networks.begin(), networks.end(), [](const WifiNetworkInfo& a, const WifiNetworkInfo& b) {
     if (a.hasSavedPassword != b.hasSavedPassword) {
@@ -539,8 +553,10 @@ void WifiSelectionActivity::rebuildNetworkRowItems() {
   for (size_t i = 0; i < networks.size(); i++) {
     const auto& network = networks[i];
     if (!network.isHiddenPlaceholder) {
-      networkStatuses[i] = std::string(network.hasSavedPassword ? "+ " : "") + (network.isEncrypted ? "* " : "") +
-                           getSignalStrengthIndicator(network.rssi);
+      networkStatuses[i] = !network.inRange
+                               ? std::string("+ ") + tr(STR_SKERB_WIFI_NOT_IN_RANGE)
+                               : std::string(network.hasSavedPassword ? "+ " : "") + (network.isEncrypted ? "* " : "") +
+                                     getSignalStrengthIndicator(network.rssi);
     }
   }
 
@@ -662,7 +678,7 @@ bool WifiSelectionActivity::tryAutoConnectCredential(const WifiCredential& cred)
 
 bool WifiSelectionActivity::tryNextSavedNetworkFromScan() {
   for (const auto& network : networks) {
-    if (!network.hasSavedPassword || hasAttemptedAutoSsid(network.ssid)) {
+    if (!network.hasSavedPassword || !network.inRange || hasAttemptedAutoSsid(network.ssid)) {
       continue;
     }
 
@@ -1394,7 +1410,6 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
       SkerbStyle::drawIcon(renderer, icon, r.x + (r.width - icon.w) / 2, r.y + (r.height - icon.h) / 2);
     };
     drawButton(rescanButton(), skerbie_art::Rescan58);
-    drawButton(savedButton(), skerbie_art::SavedWifi48);
   }
 
   const bool hasSavedPassword = !networks.empty() && networks[selectedNetworkIndex].hasSavedPassword;
@@ -1446,12 +1461,7 @@ Rect WifiSelectionActivity::rescanButton() const {
   const Rect screen = theme.getScreenSafeArea(renderer, true, false);
   // Just above the legend line; the list leaves this much room (buildListScreen).
   const int bottom = screen.y + screen.height - theme.getMetrics().verticalSpacing * 2 - 8;
-  return Rect{screen.x + screen.width / 2, bottom - kListButtonH, screen.width / 2, kListButtonH};
-}
-
-Rect WifiSelectionActivity::savedButton() const {
-  const Rect r = rescanButton();
-  return Rect{r.x - r.width, r.y, r.width, r.height};
+  return Rect{screen.x + screen.width / 4, bottom - kListButtonH, screen.width / 2, kListButtonH};
 }
 
 bool WifiSelectionActivity::handleListButtons() {
@@ -1465,48 +1475,12 @@ bool WifiSelectionActivity::handleListButtons() {
     rescan();
     return true;
   }
-  if (contains(savedButton())) {
-    openSavedNetworks();
-    return true;
-  }
   return false;
 }
 
 void WifiSelectionActivity::rescan() {
   autoAttemptedSsids.clear();
   startWifiScan(rescanJoinsSaved && WIFI_STORE.getCredentialCount() != 0);
-}
-
-void WifiSelectionActivity::openSavedNetworks() {
-  auto saved = makeUniqueNoThrow<SavedWifiActivity>(renderer, mappedInput, true);
-  if (!saved) {
-    LOG_ERR("WIFI", "OOM: saved networks");
-    return;
-  }
-  startActivityForResult(std::move(saved), [this](const ActivityResult& result) {
-    const auto* picked = std::get_if<WifiResult>(&result.data);
-    if (!result.isCancelled && picked) {
-      const auto cred = WIFI_STORE.findCredential(picked->ssid);
-      if (cred) {
-        selectedSSID = cred->ssid;
-        enteredPassword = cred->password;
-        selectedRequiresPassword = !cred->password.empty();
-        usedSavedPassword = true;
-        autoConnecting = false;
-        attemptConnection();
-        return;
-      }
-    }
-    {
-      // Networks may have been forgotten there: refresh the saved marks.
-      RenderLock lock(*this);
-      for (auto& network : networks) {
-        network.hasSavedPassword = !network.isHiddenPlaceholder && WIFI_STORE.hasSavedCredential(network.ssid);
-      }
-      rebuildNetworkRowItems();
-    }
-    requestUpdate();
-  });
 }
 
 bool WifiSelectionActivity::changeNetworkTapped() const {

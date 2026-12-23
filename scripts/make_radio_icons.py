@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Makes src/components/icons/SkerbieRadios.h, small variants of the Connections sigil:
+"""Makes src/components/icons/SkerbieRadios.h, a variant of the Connections sigil:
 
-  RadiosBlocked58  the sigil inside a circle with a line through it (Radios off)
-  Rescan58         its crystal inside two turning arrows (scan for networks again)
-  SavedWifi48      the sigil with a heart, the same mark Quotes uses for things you keep (saved networks)
+  Rescan58  its crystal inside two turning arrows (scan for networks again)
 
 Reads Connections48 from SkerbieArt.h, so the pictures always match. Run from the repo root:
   python3 scripts/make_radio_icons.py
@@ -14,19 +12,6 @@ from pathlib import Path
 
 ICONS = Path("src/components/icons")
 SRC, RING = 48, 58
-HEART = (
-    "..###...###..",
-    ".#####.#####.",
-    "#############",
-    "#############",
-    "#############",
-    ".###########.",
-    "..#########..",
-    "...#######...",
-    "....#####....",
-    ".....###.....",
-    "......#......",
-)
 
 
 def load(name):
@@ -50,18 +35,6 @@ def ring_pixels():
             yield x, y, x - mid, y - mid, math.hypot(x - mid, y - mid), mid
 
 
-def blocked(sigil):
-    pad = (RING - SRC) // 2
-    ink = {(x + pad, y + pad) for x, y in sigil}
-    for x, y, dx, dy, radius, mid in ring_pixels():
-        off_line = abs(dx + dy) / math.sqrt(2)  # bottom left to top right, like the Radios off art
-        if radius <= mid and off_line < 4:
-            ink.discard((x, y))  # a clear edge, so the line reads over the sigil
-        if mid - 2.2 <= radius <= mid or (radius <= mid and off_line < 1.6):
-            ink.add((x, y))
-    return ink
-
-
 def rescan(sigil):
     pad = (RING - SRC) // 2
     ink = {(x + pad, y + pad) for x, y in sigil if 13 <= x <= 34}  # the crystal without its waves
@@ -73,17 +46,6 @@ def rescan(sigil):
         if 146 <= angle <= 174 and abs(radius - (mid - 4.2)) <= (174 - angle) * 0.24:
             ink.add((x, y))
     return ink
-
-
-def saved(sigil):
-    ink = set(sigil)
-    left, top = SRC - len(HEART[0]) - 1, SRC - len(HEART) - 3
-    cells = {(left + x, top + y) for y, row in enumerate(HEART) for x, c in enumerate(row) if c == "#"}
-    for x, y in cells:
-        for dx in range(-2, 3):
-            for dy in range(-2, 3):
-                ink.discard((x + dx, y + dy))
-    return ink | cells
 
 
 def emit(name, size, ink):
@@ -111,9 +73,7 @@ def main():
         '#include "components/icons/SkerbAssets.h"',
         "",
         "namespace skerbie_art {",
-        *emit("RadiosBlocked58", RING, blocked(sigil)),
         *emit("Rescan58", RING, rescan(sigil)),
-        *emit("SavedWifi48", SRC, saved(sigil)),
         "}  // namespace skerbie_art",
     ]
     (ICONS / "SkerbieRadios.h").write_text("\n".join(lines) + "\n")

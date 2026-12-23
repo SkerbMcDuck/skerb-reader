@@ -645,7 +645,7 @@ bool ClippingSelectionSmokeTest::tick() {
     case 88: {
       auto* drawer = dynamic_cast<EpubReaderDrawerActivity*>(activityManager.simulatorCurrentActivity());
       require(drawer, "Could not open EPUB drawer");
-      drawer->changeTab(ReaderDrawerTab::Settings);
+      drawer->changeTab(ReaderDrawerTab::More);
       const auto& rows = drawer->activeRows();
       constexpr auto row = ReaderDrawerCatalogItem::BookWordHoldAction;
       require(std::find(rows.begin(), rows.end(), row) != rows.end(), "Missing per-book long-press setting");

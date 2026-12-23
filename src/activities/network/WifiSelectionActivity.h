@@ -24,6 +24,7 @@ struct WifiNetworkInfo {
   int32_t rssi;
   bool isEncrypted;
   bool hasSavedPassword;             // Whether we have saved credentials for this network
+  bool inRange = true;               // false: saved, but the last scan did not hear it
   bool isHiddenPlaceholder = false;  // Synthetic "Add hidden network..." list entry
 };
 
@@ -143,12 +144,10 @@ class WifiSelectionActivity final : public Activity {
   void renderForgetPrompt(const Rect* screen, const ThemeMetrics* metrics) const;
 
   void beginSelection();  // everything after the Radios off question
-  // Skerb: the two wordless buttons under the network list on touch devices, scan again and saved networks.
+  // Skerb: the wordless button under the network list on touch devices: scan again.
   Rect rescanButton() const;
-  Rect savedButton() const;
   bool handleListButtons();
   void rescan();
-  void openSavedNetworks();
   // Scan again also joins a saved network that turned up, until he asks to pick one himself (Change network).
   bool rescanJoinsSaved = false;
   void startWifiScan(bool autoScan = false);

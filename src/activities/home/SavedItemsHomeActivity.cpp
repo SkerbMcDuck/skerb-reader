@@ -253,9 +253,9 @@ void SavedItemsHomeActivity::render(RenderLock&&) {
   renderer.clearScreen();
 
   if (mappedInput.hasTouchHardware()) {
-    TouchHeaderBackButton::drawCompact(renderer, tr(STR_BOOKMARKS_AND_CLIPPINGS));
+    TouchHeaderBackButton::drawCompact(renderer, tr(STR_SKERB_SAVED_QUOTES));
   } else {
-    CompactHeader::drawTitle(renderer, tr(STR_BOOKMARKS_AND_CLIPPINGS));
+    CompactHeader::drawTitle(renderer, tr(STR_SKERB_SAVED_QUOTES));
   }
   uiReady = false;
   renderUiApp(app, uiTarget);

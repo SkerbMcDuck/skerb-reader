@@ -54,8 +54,6 @@ class NetworkModeSelectionActivity final : public Activity {
   bool useSkerbGrid() const;
   void renderSkerbGrid();
   Rect skerbTiles[4]{};
-  Rect savedWifiTile{};  // full width under the grid: the saved networks page
-  void openSavedWifi();
   uint8_t menuEntries[MAX_MENU_ROWS]{};    // visible row -> MENU_ENTRIES index
   uint8_t menuListIndex[MAX_MENU_ROWS]{};  // visible row -> list index including headings
   int menuCount = 0;
